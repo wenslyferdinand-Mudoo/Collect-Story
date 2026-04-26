@@ -12,6 +12,9 @@ class AppConstants {
   static const String appName = 'Collect Story';
   static const String tagline = 'Le cerveau de ta vie cinématographique';
   static const String version = '1.0.0';
+  static const String supportEmail = 'support@collectstory.app';
+  static const String privacyPolicyUrl = 'https://collectstory.app/privacy';
+  static const String termsUrl = 'https://collectstory.app/terms';
 
   // API Keys - Use EnvConfig for secure access
   /// Get TMDb API key from environment variables

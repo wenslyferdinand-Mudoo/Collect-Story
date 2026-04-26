@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/datasources/remote/backend_api_service.dart';
+import '../../data/models/collection_item_model.dart';
 import '../../domain/entities/collection_item_entity.dart';
 
 // Collection state
 class CollectionState {
-
   const CollectionState({
     this.items = const [],
     this.favorites = const [],
@@ -52,21 +53,28 @@ class CollectionState {
 
   List<CollectionItemEntity> get filteredItems {
     var filtered = items;
-    
+
     if (selectedType != null) {
       filtered = filtered.where((i) => i.contentType == selectedType).toList();
     }
-    
+
     if (selectedMemoryTag != null) {
-      filtered = filtered.where((i) => i.memoryTag == selectedMemoryTag).toList();
+      filtered =
+          filtered.where((i) => i.memoryTag == selectedMemoryTag).toList();
     }
-    
+
     if (searchQuery != null && searchQuery!.isNotEmpty) {
-      filtered = filtered.where((i) => 
-        i.content?.title.toLowerCase().contains(searchQuery!.toLowerCase()) ?? false,
-      ).toList();
+      filtered = filtered
+          .where(
+            (i) =>
+                i.content?.title
+                    .toLowerCase()
+                    .contains(searchQuery!.toLowerCase()) ??
+                false,
+          )
+          .toList();
     }
-    
+
     return filtered;
   }
 
@@ -82,39 +90,80 @@ class CollectionState {
 
 // Collection notifier
 class CollectionNotifier extends StateNotifier<CollectionState> {
-  CollectionNotifier() : super(const CollectionState());
+  CollectionNotifier(this._api) : super(const CollectionState());
+
+  final BackendApiService _api;
 
   Future<void> loadCollection() async {
     state = state.copyWith(isLoading: true);
     try {
-      // TODO: Implement actual loading
-      await Future.delayed(const Duration(seconds: 1));
-      state = state.copyWith(isLoading: false, items: [], totalCount: 0);
+      final response = await _api.getUserCollections();
+      final raw = response.data ?? <dynamic>[];
+      final items = raw
+          .whereType<Map<String, dynamic>>()
+          .map(CollectionItemModel.fromJson)
+          .toList();
+      state = state.copyWith(
+        isLoading: false,
+        items: items,
+        totalCount: items.length,
+      );
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
   Future<void> addToCollection(CollectionItemEntity item) async {
-    // TODO: Implement actual add
-    final newItems = [...state.items, item];
-    state = state.copyWith(items: newItems, totalCount: newItems.length);
+    try {
+      final body = CollectionItemModel.fromEntity(item).toJson();
+      final response = await _api.addToCollection(body);
+      final created = CollectionItemModel.fromJson(response.data ?? body);
+      final newItems = [...state.items, created];
+      state = state.copyWith(items: newItems, totalCount: newItems.length);
+    } catch (_) {
+      final newItems = [...state.items, item];
+      state = state.copyWith(items: newItems, totalCount: newItems.length);
+    }
   }
 
   Future<void> removeFromCollection(String id) async {
-    // TODO: Implement actual remove
     final newItems = state.items.where((i) => i.id != id).toList();
     state = state.copyWith(items: newItems, totalCount: newItems.length);
+    try {
+      await _api.removeFromCollection(id);
+    } catch (_) {
+      await loadCollection();
+    }
   }
 
   Future<void> toggleFavorite(String id) async {
-    // TODO: Implement actual toggle
+    final idx = state.items.indexWhere((i) => i.id == id);
+    if (idx == -1) return;
+    final updated = state.items[idx].copyWith(
+      isFavorite: !state.items[idx].isFavorite,
+    );
+    final newItems = [...state.items]..[idx] = updated;
+    state = state.copyWith(items: newItems);
+    try {
+      await _api.addToCollection(
+        CollectionItemModel.fromEntity(updated).toJson(),
+      );
+    } catch (_) {
+      await loadCollection();
+    }
   }
 
   Future<void> updateItem(CollectionItemEntity item) async {
-    // TODO: Implement actual update
-    final newItems = state.items.map((i) => i.id == item.id ? item : i).toList();
+    final newItems =
+        state.items.map((i) => i.id == item.id ? item : i).toList();
     state = state.copyWith(items: newItems);
+    try {
+      await _api.addToCollection(
+        CollectionItemModel.fromEntity(item).toJson(),
+      );
+    } catch (_) {
+      // Keep optimistic update
+    }
   }
 
   void setTypeFilter(String? type) {
@@ -130,13 +179,25 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> refreshStats() async {
-    // TODO: Implement stats calculation
+    final items = state.items;
+    final stats = <String, dynamic>{
+      'total': items.length,
+      'movies': items.where((i) => i.contentType == 'movie').length,
+      'series': items.where((i) => i.contentType == 'tv').length,
+      'anime': items.where((i) => i.contentType == 'anime').length,
+      'withReview': items.where((i) => i.hasReview).length,
+      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
+      'favorites': items.where((i) => i.isFavorite).length,
+      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
+    };
+    state = state.copyWith(stats: stats);
   }
 }
 
 // Provider
-final collectionProvider = StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
-  return CollectionNotifier();
+final collectionProvider =
+    StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
+  return CollectionNotifier(BackendApiService());
 });
 
 // Derived providers
@@ -148,6 +209,7 @@ final filteredCollectionProvider = Provider<List<CollectionItemEntity>>((ref) {
   return ref.watch(collectionProvider).filteredItems;
 });
 
-final collectionByMemoryTagProvider = Provider<Map<String, List<CollectionItemEntity>>>((ref) {
+final collectionByMemoryTagProvider =
+    Provider<Map<String, List<CollectionItemEntity>>>((ref) {
   return ref.watch(collectionProvider).groupedByMemoryTag;
 });

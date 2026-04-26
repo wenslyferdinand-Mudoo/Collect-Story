@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class PosterCard extends StatelessWidget {
-
   const PosterCard({
     super.key,
     this.posterUrl,
@@ -37,7 +36,7 @@ class PosterCard extends StatelessWidget {
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withOpacity(0.4),
+                    color: AppColors.primary.withValues(alpha: 0.4),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),
@@ -56,34 +55,37 @@ class PosterCard extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               // Poster Image
-              if (posterUrl != null) CachedNetworkImage(
-                      imageUrl: posterUrl!,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        color: AppColors.surfaceVariant,
-                        child: const Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                      errorWidget: (context, url, error) => Container(
-                        color: AppColors.surfaceVariant,
-                        child: Icon(
-                          Icons.movie_outlined,
-                          color: AppColors.textTertiary,
-                          size: 40,
-                        ),
-                      ),
-                    ) else Container(
-                      color: AppColors.surfaceVariant,
-                      child: Icon(
-                        Icons.movie_outlined,
-                        color: AppColors.textTertiary,
-                        size: 40,
+              if (posterUrl != null)
+                CachedNetworkImage(
+                  imageUrl: posterUrl!,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => const ColoredBox(
+                    color: AppColors.surfaceVariant,
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
                       ),
                     ),
+                  ),
+                  errorWidget: (context, url, error) => const ColoredBox(
+                    color: AppColors.surfaceVariant,
+                    child: Icon(
+                      Icons.movie_outlined,
+                      color: AppColors.textTertiary,
+                      size: 40,
+                    ),
+                  ),
+                )
+              else
+                const ColoredBox(
+                  color: AppColors.surfaceVariant,
+                  child: Icon(
+                    Icons.movie_outlined,
+                    color: AppColors.textTertiary,
+                    size: 40,
+                  ),
+                ),
 
               // Gradient Overlay
               Positioned(
@@ -158,7 +160,7 @@ class PosterCard extends StatelessWidget {
                       Text(
                         subtitle!,
                         style: TextStyle(
-                          color: AppColors.textSecondary.withOpacity(0.8),
+                          color: AppColors.textSecondary.withValues(alpha: 0.8),
                           fontSize: 11,
                         ),
                         maxLines: 1,

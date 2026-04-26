@@ -234,6 +234,126 @@ async def get_popular_anime(
         )
 
 
+@router.get("/movie/{movie_id}/videos")
+async def get_movie_videos(
+    movie_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get trailers and videos for a movie from TMDb."""
+    try:
+        data = await tmdb_service._make_request(f"movie/{movie_id}/videos")
+        videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
+        return {"results": videos, "content_id": movie_id, "content_type": "movie"}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/tv/{series_id}/videos")
+async def get_tv_videos(
+    series_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get trailers and videos for a TV series from TMDb."""
+    try:
+        data = await tmdb_service._make_request(f"tv/{series_id}/videos")
+        videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
+        return {"results": videos, "content_id": series_id, "content_type": "tv"}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/movie/{movie_id}/credits")
+async def get_movie_credits(
+    movie_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get cast and crew for a movie from TMDb."""
+    try:
+        data = await tmdb_service._make_request(f"movie/{movie_id}/credits")
+        cast = data.get("cast", [])[:15]
+        return {"cast": cast, "content_id": movie_id}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/tv/{series_id}/credits")
+async def get_tv_credits(
+    series_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get cast and crew for a TV series from TMDb."""
+    try:
+        data = await tmdb_service._make_request(f"tv/{series_id}/credits")
+        cast = data.get("cast", [])[:15]
+        return {"cast": cast, "content_id": series_id}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/movie/{movie_id}/similar")
+async def get_similar_movies(
+    movie_id: int,
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get similar movies from TMDb."""
+    try:
+        data = await tmdb_service.get_similar(movie_id, "movie", page)
+        return {"results": data.get("results", [])[:10]}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/tv/{series_id}/similar")
+async def get_similar_tv(
+    series_id: int,
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get similar TV series from TMDb."""
+    try:
+        data = await tmdb_service.get_similar(series_id, "tv", page)
+        return {"results": data.get("results", [])[:10]}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/popular")
+async def get_popular_content(
+    media_type: str = Query(default="movie", enum=["movie", "tv"]),
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get popular movies or TV series from TMDb."""
+    try:
+        data = await tmdb_service.get_popular(media_type, page)
+        return {
+            "results": data.get("results", []),
+            "page": data.get("page", 1),
+            "total_pages": data.get("total_pages", 1),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+
+
+@router.get("/top-rated")
+async def get_top_rated_content(
+    media_type: str = Query(default="movie", enum=["movie", "tv"]),
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get top-rated movies or TV series from TMDb."""
+    try:
+        data = await tmdb_service.get_top_rated(media_type, page)
+        return {
+            "results": data.get("results", []),
+            "page": data.get("page", 1),
+            "total_pages": data.get("total_pages", 1),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+
+
 @router.get("/discover")
 async def discover_content(
     media_type: str = Query(..., enum=["movie", "tv"]),

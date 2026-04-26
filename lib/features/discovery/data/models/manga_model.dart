@@ -4,22 +4,6 @@
  */
 
 class MangaModel {
-  final int id;
-  final String title;
-  final String? description;
-  final String? coverImage;
-  final String? bannerImage;
-  final int? chapters;
-  final int? volumes;
-  final String? status;
-  final String? format;
-  final String? source;
-  final List<String>? genres;
-  final double? averageScore;
-  final int? popularity;
-  final String? startDate;
-  final String? endDate;
-  final String type;
 
   MangaModel({
     required this.id,
@@ -95,9 +79,24 @@ class MangaModel {
       endDate: endDate != null
           ? '${endDate['year']}-${endDate['month']?.toString().padLeft(2, '0') ?? '01'}-${endDate['day']?.toString().padLeft(2, '0') ?? '01'}'
           : null,
-      type: 'MANGA',
     );
   }
+  final int id;
+  final String title;
+  final String? description;
+  final String? coverImage;
+  final String? bannerImage;
+  final int? chapters;
+  final int? volumes;
+  final String? status;
+  final String? format;
+  final String? source;
+  final List<String>? genres;
+  final double? averageScore;
+  final int? popularity;
+  final String? startDate;
+  final String? endDate;
+  final String type;
 
   Map<String, dynamic> toJson() => {
         'id': id,

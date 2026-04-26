@@ -86,10 +86,6 @@ final mangaDetailsProvider = FutureProvider.family<MangaModel, int>((ref, mangaI
 
 // Combined search state for unified search UI
 class UnifiedSearchState {
-  final List<AnimeModel> anime;
-  final List<MangaModel> manga;
-  final bool isLoading;
-  final String? error;
 
   const UnifiedSearchState({
     this.anime = const [],
@@ -97,6 +93,10 @@ class UnifiedSearchState {
     this.isLoading = false,
     this.error,
   });
+  final List<AnimeModel> anime;
+  final List<MangaModel> manga;
+  final bool isLoading;
+  final String? error;
 
   UnifiedSearchState copyWith({
     List<AnimeModel>? anime,
@@ -115,9 +115,9 @@ class UnifiedSearchState {
 
 // Unified search notifier
 class UnifiedSearchNotifier extends StateNotifier<UnifiedSearchState> {
-  final AniListRepository _repository;
 
   UnifiedSearchNotifier(this._repository) : super(const UnifiedSearchState());
+  final AniListRepository _repository;
 
   Future<void> search(String query) async {
     if (query.isEmpty) {
@@ -125,7 +125,7 @@ class UnifiedSearchNotifier extends StateNotifier<UnifiedSearchState> {
       return;
     }
 
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(isLoading: true);
 
     final result = await _repository.searchAll(query);
 

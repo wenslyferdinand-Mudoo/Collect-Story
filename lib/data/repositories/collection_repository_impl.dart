@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dartz/dartz.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:logger/logger.dart';
 
 import '../../core/errors/failures.dart';
@@ -9,7 +10,6 @@ import '../models/collection_item_model.dart';
 
 /// Implementation of [CollectionRepository] using Firestore
 class CollectionRepositoryImpl implements CollectionRepository {
-
   CollectionRepositoryImpl({
     FirebaseFirestore? firestore,
     Logger? logger,
@@ -28,7 +28,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -46,7 +48,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to fetch collection'));
     } catch (e) {
       _logger.e('Error fetching collection: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -57,7 +61,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final doc = await _getCollectionRef(userId).doc(collectionItemId).get();
@@ -70,10 +76,14 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(item);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch collection item'));
+      return const Left(
+        ServerFailure(message: 'Failed to fetch collection item'),
+      );
     } catch (e) {
       _logger.e('Error fetching collection item: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -91,7 +101,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final id = '${contentType}_$contentId';
@@ -113,8 +125,12 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
       final existingDoc = await docRef.get();
       if (existingDoc.exists) {
-        return const Left(ValidationFailure(
-            message: 'Item already exists in collection', errors: {},),);
+        return const Left(
+          ValidationFailure(
+            message: 'Item already exists in collection',
+            errors: {},
+          ),
+        );
       }
 
       await docRef.set(model.toJson());
@@ -126,7 +142,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to add to collection'));
     } catch (e) {
       _logger.e('Error adding to collection: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -145,7 +163,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final updates = <String, dynamic>{
@@ -172,20 +192,27 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(model);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to update collection item'));
+      return const Left(
+        ServerFailure(message: 'Failed to update collection item'),
+      );
     } catch (e) {
       _logger.e('Error updating collection item: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
   @override
   Future<Either<Failure, void>> removeFromCollection(
-      String collectionItemId,) async {
+    String collectionItemId,
+  ) async {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       await _getCollectionRef(userId).doc(collectionItemId).delete();
@@ -194,27 +221,36 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Right(null);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to remove from collection'));
+      return const Left(
+        ServerFailure(message: 'Failed to remove from collection'),
+      );
     } catch (e) {
       _logger.e('Error removing from collection: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
   @override
   Future<Either<Failure, CollectionItemEntity>> toggleFavorite(
-      String collectionItemId,) async {
+    String collectionItemId,
+  ) async {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final docRef = _getCollectionRef(userId).doc(collectionItemId);
       final doc = await docRef.get();
 
       if (!doc.exists) {
-        return const Left(NotFoundFailure(message: 'Collection item not found'));
+        return const Left(
+          NotFoundFailure(message: 'Collection item not found'),
+        );
       }
 
       final currentData = doc.data()!;
@@ -232,7 +268,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to toggle favorite'));
     } catch (e) {
       _logger.e('Error toggling favorite: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -241,7 +279,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -260,7 +300,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to fetch favorites'));
     } catch (e) {
       _logger.e('Error fetching favorites: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -269,7 +311,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId).get();
@@ -316,19 +360,24 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(stats);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch collection stats'));
+      return const Left(
+        ServerFailure(message: 'Failed to fetch collection stats'),
+      );
     } catch (e) {
       _logger.e('Error fetching collection stats: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
-  @override
   Future<Either<Failure, List<Map<String, dynamic>>>> getTimelineData() async {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -350,10 +399,14 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(timeline);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch timeline data'));
+      return const Left(
+        ServerFailure(message: 'Failed to fetch timeline data'),
+      );
     } catch (e) {
       _logger.e('Error fetching timeline data: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -364,7 +417,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       // Note: Firestore doesn't support native text search
@@ -374,11 +429,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
       final lowerQuery = query.toLowerCase();
       final items = snapshot.docs
           .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .where((item) =>
-              (item.content?.title.toLowerCase().contains(lowerQuery) ??
-                  false) ||
-              item.recommendations
-                  .any((tag) => tag.toLowerCase().contains(lowerQuery)),)
+          .where(
+            (item) =>
+                (item.content?.title.toLowerCase().contains(lowerQuery) ??
+                    false) ||
+                item.recommendations
+                    .any((tag) => tag.toLowerCase().contains(lowerQuery)),
+          )
           .toList();
 
       _logger.i('Found ${items.length} items matching "$query"');
@@ -388,7 +445,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to search collection'));
     } catch (e) {
       _logger.e('Error searching collection: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -396,11 +455,14 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
   @override
   Future<Either<Failure, List<CollectionItemEntity>>> getCollectionByType(
-      String type,) async {
+    String type,
+  ) async {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -415,20 +477,27 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(items);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch collection by type'));
+      return const Left(
+        ServerFailure(message: 'Failed to fetch collection by type'),
+      );
     } catch (e) {
       _logger.e('Error fetching collection by type: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
   @override
   Future<Either<Failure, List<CollectionItemEntity>>> getByMemoryTag(
-      String tag,) async {
+    String tag,
+  ) async {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -443,10 +512,14 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return Right(items);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch by memory tag'));
+      return const Left(
+        ServerFailure(message: 'Failed to fetch by memory tag'),
+      );
     } catch (e) {
       _logger.e('Error fetching by memory tag: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -458,7 +531,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final id = '${contentType}_$contentId';
@@ -470,7 +545,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to check collection'));
     } catch (e) {
       _logger.e('Error checking collection: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -480,7 +557,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId)
@@ -505,7 +584,9 @@ class CollectionRepositoryImpl implements CollectionRepository {
       return const Left(ServerFailure(message: 'Failed to fetch timeline'));
     } catch (e) {
       _logger.e('Error fetching timeline: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -514,15 +595,18 @@ class CollectionRepositoryImpl implements CollectionRepository {
     final userId = _getCurrentUserId();
     if (userId == null) {
       return Stream.error(
-          const AuthenticationFailure(message: 'User not authenticated'),);
+        const AuthenticationFailure(message: 'User not authenticated'),
+      );
     }
 
     return _getCollectionRef(userId)
         .orderBy('addedAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => CollectionItemModel.fromJson(doc.data()))
-            .toList(),);
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => CollectionItemModel.fromJson(doc.data()))
+              .toList(),
+        );
   }
 
   @override
@@ -530,24 +614,26 @@ class CollectionRepositoryImpl implements CollectionRepository {
     try {
       final userId = _getCurrentUserId();
       if (userId == null) {
-        return const Left(AuthenticationFailure(message: 'User not authenticated'));
+        return const Left(
+          AuthenticationFailure(message: 'User not authenticated'),
+        );
       }
 
       final snapshot = await _getCollectionRef(userId).count().get();
       return Right(snapshot.count ?? 0);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to get collection count'));
+      return const Left(
+        ServerFailure(message: 'Failed to get collection count'),
+      );
     } catch (e) {
       _logger.e('Error getting collection count: $e');
-      return const Left(UnknownFailure(message: 'An unexpected error occurred'));
+      return const Left(
+        UnknownFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
   /// Get current user ID from Firebase Auth
-  String? _getCurrentUserId() {
-    // TODO: Get from FirebaseAuth.instance.currentUser?.uid
-    // This requires injecting FirebaseAuth or using a service locator
-    return null;
-  }
+  String? _getCurrentUserId() => FirebaseAuth.instance.currentUser?.uid;
 }

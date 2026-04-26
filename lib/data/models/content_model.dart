@@ -1,6 +1,32 @@
 import '../../domain/entities/content_entity.dart';
 
 class ContentModel extends ContentEntity {
+  const ContentModel({
+    required super.id,
+    required super.title,
+    super.originalTitle,
+    super.overview,
+    super.posterPath,
+    super.backdropPath,
+    required super.type,
+    super.genres = const [],
+    super.rating,
+    super.releaseYear,
+    super.releaseDate,
+    super.runtime,
+    super.status,
+    super.originalLanguage,
+    super.productionCountries,
+    super.studio,
+    super.episodeCount,
+    super.seasonCount,
+    super.platforms,
+    super.isAdult = false,
+    super.popularity = 0.0,
+    super.voteCount,
+    super.addedAt,
+    super.updatedAt,
+  });
 
   factory ContentModel.fromJson(Map<String, dynamic> json) {
     return ContentModel(
@@ -29,32 +55,6 @@ class ContentModel extends ContentEntity {
       voteCount: json['voteCount'] as int?,
     );
   }
-  const ContentModel({
-    required super.id,
-    required super.title,
-    super.originalTitle,
-    super.overview,
-    super.posterPath,
-    super.backdropPath,
-    required super.type,
-    super.genres = const [],
-    super.rating,
-    super.releaseYear,
-    super.releaseDate,
-    super.runtime,
-    super.status,
-    super.originalLanguage,
-    super.productionCountries,
-    super.studio,
-    super.episodeCount,
-    super.seasonCount,
-    super.platforms,
-    super.isAdult = false,
-    super.popularity = 0.0,
-    super.voteCount,
-    super.addedAt,
-    super.updatedAt,
-  });
 
   /// Create from ContentEntity
   factory ContentModel.fromEntity(ContentEntity entity) {

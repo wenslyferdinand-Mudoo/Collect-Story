@@ -1,5 +1,6 @@
 import 'package:collect_story/core/constants/env_config.dart';
 import 'package:collect_story/core/di/injection.dart';
+import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
 import 'package:collect_story/presentation/app.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -56,6 +57,9 @@ void main() async {
 
   // Initialize Hive
   await Hive.initFlutter();
+
+  // Request startup permissions (notifications etc.)
+  await PermissionService.requestStartupPermissions();
 
   // Initialize dependency injection
   await configureDependencies();

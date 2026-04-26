@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -17,20 +20,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final List<Map<String, dynamic>> _pages = [
     {
       'title': 'Ta Collection Cinématographique',
-      'description': 'Retrouve tous les films, séries, anime et manga que tu as vus dans ta vie.',
+      'description':
+          'Retrouve tous les films, séries, anime et manga que tu as vus dans ta vie.',
       'icon': Icons.movie_creation,
     },
     {
       'title': 'Mémoires & Emotions',
-      'description': 'Ajoute des tags mémoire, des notes et des recommandations personnalisées.',
+      'description':
+          'Ajoute des tags mémoire, des notes et des recommandations personnalisées.',
       'icon': Icons.favorite,
     },
     {
       'title': 'Gamification RPG',
-      'description': 'Gagne de l\'XP, débloque des badges et monte de niveau en collectionnant.',
+      'description':
+          'Gagne de l\'XP, débloque des badges et monte de niveau en collectionnant.',
       'icon': Icons.emoji_events,
     },
   ];
+
+  Future<void> _markOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_seen_onboarding', true);
+  }
 
   void _nextPage() {
     if (_currentPage < _pages.length - 1) {
@@ -39,12 +50,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         curve: Curves.easeInOut,
       );
     } else {
-      // Navigate to login/register
+      _markOnboardingSeen();
+      context.go(AppConstants.routeLogin);
     }
   }
 
   void _skip() {
-    // Navigate to login/register
+    _markOnboardingSeen();
+    context.go(AppConstants.routeLogin);
   }
 
   @override
@@ -62,7 +75,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: const Text('Passer'),
               ),
             ),
-            
+
             // Page content
             Expanded(
               child: PageView.builder(
@@ -79,7 +92,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 },
               ),
             ),
-            
+
             // Page indicators and button
             Padding(
               padding: const EdgeInsets.all(24.0),
@@ -104,7 +117,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
-                  
+
                   // Next/Get Started button
                   SizedBox(
                     width: double.infinity,
@@ -175,7 +188,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             page['description'] as String,
             style: TextStyle(
               fontSize: 16,
-              color: AppColors.textSecondary.withOpacity(0.8),
+              color: AppColors.textSecondary.withValues(alpha: 0.8),
               height: 1.5,
             ),
             textAlign: TextAlign.center,

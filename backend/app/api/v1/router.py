@@ -5,7 +5,7 @@ All v1 endpoints grouped by feature
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, users, collections, gamification, content, search, quiz
+from app.api.v1.endpoints import auth, users, collections, gamification, content, search, quiz, youtube
 
 api_router = APIRouter()
 
@@ -17,3 +17,4 @@ api_router.include_router(gamification.router, prefix="/gamification", tags=["Ga
 api_router.include_router(content.router, prefix="/content", tags=["Content"])
 api_router.include_router(search.router, prefix="/search", tags=["Search"])
 api_router.include_router(quiz.router, prefix="/quiz", tags=["Quiz"])
+api_router.include_router(youtube.router, prefix="/youtube", tags=["YouTube"])

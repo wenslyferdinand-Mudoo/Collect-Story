@@ -1,0 +1,9 @@
+# Configuration alternative pour icône avec fond blanc
+# Usage: flutter pub run flutter_launcher_icons:main -f pubspec_icon_white.yaml
+
+flutter_launcher_icons:
+  android: "launcher_icon_white"
+  ios: false
+  image_path: "assets/icon/collect_story_app_icon.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/collect_story_app_icon.png"

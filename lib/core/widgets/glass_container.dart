@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class GlassContainer extends StatelessWidget {
-
   const GlassContainer({
     super.key,
     required this.child,
@@ -37,7 +36,7 @@ class GlassContainer extends StatelessWidget {
               borderRadius: BorderRadius.circular(borderRadius),
               border: border ??
                   Border.all(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                   ),
             ),
             child: child,
@@ -49,7 +48,6 @@ class GlassContainer extends StatelessWidget {
 }
 
 class PremiumBottomNavBar extends StatelessWidget {
-
   const PremiumBottomNavBar({
     super.key,
     required this.currentIndex,
@@ -64,7 +62,7 @@ class PremiumBottomNavBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       margin: const EdgeInsets.all(16),
       borderRadius: 32,
-      backgroundColor: AppColors.surface.withOpacity(0.9),
+      backgroundColor: AppColors.surface.withValues(alpha: 0.9),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
@@ -110,7 +108,6 @@ class PremiumBottomNavBar extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-
   const _NavItem({
     required this.icon,
     required this.activeIcon,
@@ -132,7 +129,9 @@ class _NavItem extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isActive ? AppColors.primary.withOpacity(0.15) : Colors.transparent,
+          color: isActive
+              ? AppColors.primary.withValues(alpha: 0.15)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(

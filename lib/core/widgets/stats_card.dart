@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class StatsCard extends StatelessWidget {
-
   const StatsCard({
     super.key,
     required this.title,
@@ -40,7 +39,7 @@ class StatsCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.15),
+                    color: color.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -87,7 +86,6 @@ class StatsCard extends StatelessWidget {
 }
 
 class MiniStatCard extends StatelessWidget {
-
   const MiniStatCard({
     super.key,
     required this.label,
@@ -116,7 +114,7 @@ class MiniStatCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
+              color: color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
@@ -155,7 +153,6 @@ class MiniStatCard extends StatelessWidget {
 }
 
 class HeroStatCard extends StatelessWidget {
-
   const HeroStatCard({
     super.key,
     required this.title,
@@ -179,7 +176,7 @@ class HeroStatCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: gradient.colors.first.withOpacity(0.4),
+            color: gradient.colors.first.withValues(alpha: 0.4),
             blurRadius: 24,
             spreadRadius: 4,
             offset: const Offset(0, 8),
@@ -195,7 +192,7 @@ class HeroStatCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
@@ -205,9 +202,10 @@ class HeroStatCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Row(
@@ -236,7 +234,7 @@ class HeroStatCard extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
               fontSize: 14,
             ),
           ),
@@ -254,7 +252,7 @@ class HeroStatCard extends StatelessWidget {
             Text(
               subtitle!,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontSize: 13,
               ),
             ),

@@ -6,7 +6,6 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/glass_container.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
-
   const MainShellScreen({
     super.key,
     required this.child,
@@ -61,7 +60,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         child: GlassContainer(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           borderRadius: 28,
-          backgroundColor: AppColors.surface.withOpacity(0.85),
+          backgroundColor: AppColors.surface.withValues(alpha: 0.85),
           blurStrength: 20,
           child: SafeArea(
             top: false,
@@ -113,7 +112,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 }
 
 class _NavItem extends StatelessWidget {
-
   const _NavItem({
     required this.icon,
     required this.activeIcon,
@@ -137,7 +135,7 @@ class _NavItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isActive
-              ? AppColors.primary.withOpacity(0.15)
+              ? AppColors.primary.withValues(alpha: 0.15)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Network Security Configuration for Collect Story
+    Android 10+ (API 29+) compatible
+    
+    IMPORTANT: This configuration is for DEVELOPMENT.
+    For PRODUCTION, remove the debug-overrides and set cleartextTrafficPermitted="false"
+-->
+<network-security-config>
+    
+    <!-- Base configuration - HTTPS only for production -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </base-config>
+    
+    <!-- Domain-specific configurations -->
+    
+    <!-- Firebase domains (always HTTPS) -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">firebaseapp.com</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </domain-config>
+    
+    <!-- TMDB API -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">themoviedb.org</domain>
+        <domain includeSubdomains="true">api.themoviedb.org</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </domain-config>
+    
+    <!-- AniList API -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">anilist.co</domain>
+        <domain includeSubdomains="true">graphql.anilist.co</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </domain-config>
+    
+    <!-- Backend API (FastAPI) - Replace with your domain -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">your-backend-domain.com</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </domain-config>
+    
+    <!-- Debug configuration for development (REMOVE IN PRODUCTION) -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </debug-overrides>
+    
+</network-security-config>

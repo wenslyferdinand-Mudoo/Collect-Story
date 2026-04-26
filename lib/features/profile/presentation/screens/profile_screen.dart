@@ -1,20 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import 'package:go_router/go_router.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authProvider).user;
+    final displayName = user?.displayName ?? 'Novice Cinéphile';
+    final totalXp = user?.totalXp ?? 0;
+    final level = user?.currentLevel ?? 1;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: CustomScrollView(
         slivers: [
           // Profile Header
           SliverToBoxAdapter(
-            child: _buildProfileHeader(),
+            child: _buildProfileHeader(displayName),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -23,20 +30,20 @@ class ProfileScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Level Info
-                  const Center(
+                  Center(
                     child: Text(
-                      'Niveau 1',
-                      style: TextStyle(
+                      'Niveau $level',
+                      style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.textTertiary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Center(
+                  Center(
                     child: Text(
-                      '0 XP',
-                      style: TextStyle(
+                      '$totalXp XP',
+                      style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.textTertiary,
                       ),
@@ -111,7 +118,7 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildSettingsSection(),
+                  _buildSettingsSection(context, ref),
                   const SizedBox(height: 80),
                 ],
               ),
@@ -122,7 +129,7 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildProfileHeader() {
+  Widget _buildProfileHeader(String displayName) {
     return Container(
       padding: const EdgeInsets.only(top: 60, bottom: 20),
       decoration: BoxDecoration(
@@ -130,46 +137,47 @@ class ProfileScreen extends ConsumerWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            AppColors.primary.withOpacity(0.3),
+            AppColors.primary.withValues(alpha: 0.3),
             Colors.transparent,
           ],
         ),
       ),
       child: Column(
         children: [
-          // Profile Avatar
           Container(
             width: 100,
             height: 100,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  AppColors.accentOrange.withOpacity(0.8),
-                  AppColors.accentOrange.withOpacity(0.4),
+                  AppColors.accentOrange.withValues(alpha: 0.8),
+                  AppColors.accentOrange.withValues(alpha: 0.4),
                 ],
               ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.accentOrange.withOpacity(0.4),
+                  color: AppColors.accentOrange.withValues(alpha: 0.4),
                   blurRadius: 20,
                   spreadRadius: 5,
                 ),
               ],
             ),
-            child: const Center(
-              child: Icon(
-                Icons.cloud,
-                color: Colors.white,
-                size: 50,
+            child: Center(
+              child: Text(
+                displayName.isNotEmpty ? displayName[0].toUpperCase() : 'C',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 40,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          // Profile Title
-          const Text(
-            'Novice Cinéphile',
-            style: TextStyle(
+          Text(
+            displayName,
+            style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
@@ -255,39 +263,82 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSettingsSection() {
+  Widget _buildSettingsSection(BuildContext context, WidgetRef ref) {
     final settings = [
       {
         'icon': Icons.notifications_outlined,
         'title': 'Notifications',
         'color': Colors.blueAccent,
+        'action': null,
       },
       {
         'icon': Icons.lock_outline,
         'title': 'Confidentialité',
         'color': Colors.green,
+        'action': null,
       },
       {
         'icon': Icons.help_outline,
         'title': 'Aide & Support',
         'color': AppColors.accentOrange,
+        'action': null,
       },
       {
         'icon': Icons.info_outline,
         'title': 'À propos',
         'color': Colors.purple,
+        'action': null,
       },
     ];
 
     return Column(
-      children: settings.map((setting) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
+      children: [
+        ...settings.map((setting) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.surfaceVariant,
+              ),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: (setting['color'] as Color).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  setting['icon'] as IconData,
+                  color: setting['color'] as Color,
+                  size: 20,
+                ),
+              ),
+              title: Text(
+                setting['title'] as String,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 15,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: AppColors.textTertiary,
+              ),
+              onTap: () {},
+            ),
+          );
+        }),
+        const SizedBox(height: 8),
+        DecoratedBox(
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: AppColors.error.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: AppColors.surfaceVariant,
+              color: AppColors.error.withValues(alpha: 0.3),
             ),
           ),
           child: ListTile(
@@ -295,30 +346,32 @@ class ProfileScreen extends ConsumerWidget {
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: (setting['color'] as Color).withOpacity(0.1),
+                color: AppColors.error.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(
-                setting['icon'] as IconData,
-                color: setting['color'] as Color,
+              child: const Icon(
+                Icons.logout,
+                color: AppColors.error,
                 size: 20,
               ),
             ),
-            title: Text(
-              setting['title'] as String,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+            title: const Text(
+              'Se déconnecter',
+              style: TextStyle(
+                color: AppColors.error,
                 fontSize: 15,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            trailing: const Icon(
-              Icons.chevron_right,
-              color: AppColors.textTertiary,
-            ),
-            onTap: () {},
+            onTap: () async {
+              await ref.read(authProvider.notifier).signOut();
+              if (context.mounted) {
+                context.go(AppConstants.routeLogin);
+              }
+            },
           ),
-        );
-      }).toList(),
+        ),
+      ],
     );
   }
 }

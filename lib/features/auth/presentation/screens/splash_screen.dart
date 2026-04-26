@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../presentation/providers/auth_provider.dart';
+import '../providers/auth_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -50,17 +53,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _navigateAfterDelay() async {
-    await Future.delayed(const Duration(seconds: 3));
-    
+    await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
-    
-    // Check auth status and navigate accordingly
-    final isAuthenticated = ref.read(isAuthenticatedProvider);
-    
+
+    final isAuthenticated = ref.read(authProvider).isAuthenticated;
+    final prefs = await SharedPreferences.getInstance();
+    final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+
+    if (!mounted) return;
+
     if (isAuthenticated) {
-      // Navigate to home
+      context.go(AppConstants.routeHome);
+    } else if (!hasSeenOnboarding) {
+      context.go(AppConstants.routeOnboarding);
     } else {
-      // Navigate to onboarding
+      context.go(AppConstants.routeLogin);
     }
   }
 
@@ -95,7 +102,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         borderRadius: BorderRadius.circular(24),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.4),
+                            color: AppColors.primary.withValues(alpha: 0.4),
                             blurRadius: 20,
                             offset: const Offset(0, 8),
                           ),
@@ -124,7 +131,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       'Le cerveau de ta vie cinématographique',
                       style: TextStyle(
                         fontSize: 14,
-                        color: AppColors.textSecondary.withOpacity(0.8),
+                        color: AppColors.textSecondary.withValues(alpha: 0.8),
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -135,7 +142,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       height: 40,
                       child: CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColors.primary.withOpacity(0.8),
+                          AppColors.primary.withValues(alpha: 0.8),
                         ),
                         strokeWidth: 3,
                       ),

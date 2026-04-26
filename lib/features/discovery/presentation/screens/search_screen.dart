@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../presentation/providers/discovery_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -13,16 +18,38 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _searchController = TextEditingController();
-  int _selectedCategory = 1; // Film selected by default
+  Timer? _debounce;
+  int _selectedCategory = 0;
+
+  static const _categories = [
+    ('Film', Icons.movie, 'movie'),
+    ('Série', Icons.tv, 'tv'),
+    ('Anime', Icons.animation, 'anime'),
+    ('Manga', Icons.menu_book, 'manga'),
+  ];
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      final type = _categories[_selectedCategory].$3;
+      ref.read(discoveryProvider.notifier).search(value, type: type);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final discovery = ref.watch(discoveryProvider);
+    final results = discovery.searchResults;
+    final isLoading = discovery.isLoading;
+    final hasQuery = _searchController.text.isNotEmpty;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -34,7 +61,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Search Title
                     const Text(
                       'Recherche',
                       style: TextStyle(
@@ -44,103 +70,130 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    // Search Bar
                     PremiumSearchBar(
                       controller: _searchController,
                       onChanged: (value) {
                         setState(() {});
+                        _onSearchChanged(value);
                       },
                       onClear: () {
                         _searchController.clear();
                         setState(() {});
+                        ref.read(discoveryProvider.notifier).search('');
                       },
                     ),
                     const SizedBox(height: 20),
-                    // Category Filters
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: [
-                          CategoryChip(
-                            label: 'Film',
-                            icon: Icons.movie,
-                            isSelected: _selectedCategory == 0,
-                            onTap: () => setState(() => _selectedCategory = 0),
-                          ),
-                          const SizedBox(width: 8),
-                          CategoryChip(
-                            label: 'Série',
-                            icon: Icons.tv,
-                            isSelected: _selectedCategory == 1,
-                            onTap: () => setState(() => _selectedCategory = 1),
-                          ),
-                          const SizedBox(width: 8),
-                          CategoryChip(
-                            label: 'Anime',
-                            icon: Icons.animation,
-                            isSelected: _selectedCategory == 2,
-                            onTap: () => setState(() => _selectedCategory = 2),
-                          ),
-                          const SizedBox(width: 8),
-                          CategoryChip(
-                            label: 'Manga',
-                            icon: Icons.menu_book,
-                            isSelected: _selectedCategory == 3,
-                            onTap: () => setState(() => _selectedCategory = 3),
-                          ),
-                        ],
+                        children: List.generate(_categories.length, (i) {
+                          return Padding(
+                            padding: EdgeInsets.only(
+                                right: i < _categories.length - 1 ? 8 : 0,),
+                            child: CategoryChip(
+                              label: _categories[i].$1,
+                              icon: _categories[i].$2,
+                              isSelected: _selectedCategory == i,
+                              onTap: () {
+                                setState(() => _selectedCategory = i);
+                                if (hasQuery) {
+                                  _onSearchChanged(_searchController.text);
+                                }
+                              },
+                            ),
+                          );
+                        }),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            // Empty State
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
+            if (isLoading && hasQuery)
+              const SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(40),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 100,
-                        height: 100,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
+                  padding: EdgeInsets.all(40),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              )
+            else if (hasQuery && results.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+                sliver: SliverGrid(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final item = results[index];
+                      return GestureDetector(
+                        onTap: () => context.push(
+                          '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
                         ),
-                        child: const Icon(
-                          Icons.movie_filter_outlined,
-                          size: 50,
-                          color: AppColors.textTertiary,
+                        child: PosterCard(
+                          title: item.title,
+                          posterUrl: item.posterPath,
+                          rating: item.rating ?? 0.0,
+                          subtitle: item.type,
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Recherchez des films, séries, anime...',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
+                      );
+                    },
+                    childCount: results.length,
+                  ),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 0.65,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                ),
+              )
+            else
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(40),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Icon(
+                            Icons.movie_filter_outlined,
+                            size: 50,
+                            color: AppColors.textTertiary,
+                          ),
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Commencez à taper pour découvrir votre prochain coup de cœur',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textTertiary,
+                        const SizedBox(height: 24),
+                        Text(
+                          hasQuery
+                              ? 'Aucun résultat pour "${_searchController.text}"'
+                              : 'Recherchez des films, séries, anime...',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        if (!hasQuery)
+                          const Text(
+                            'Commencez à taper pour découvrir votre prochain coup de cœur',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textTertiary,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

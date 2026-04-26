@@ -4,22 +4,29 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:logger/logger.dart';
 
 import '../../core/errors/failures.dart';
+import '../../core/services/token_manager.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../datasources/remote/backend_api_service.dart';
 
-/// Implementation of [AuthRepository] using Firebase Auth
+/// Implementation of [AuthRepository] using Firebase Auth + Backend JWT
 class AuthRepositoryImpl implements AuthRepository {
-
   AuthRepositoryImpl({
     FirebaseAuth? firebaseAuth,
     GoogleSignIn? googleSignIn,
     Logger? logger,
+    BackendApiService? backendApi,
+    TokenManager? tokenManager,
   })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
         _googleSignIn = googleSignIn ?? GoogleSignIn(),
-        _logger = logger ?? Logger();
+        _logger = logger ?? Logger(),
+        _backendApi = backendApi ?? BackendApiService(),
+        _tokenManager = tokenManager ?? TokenManager();
   final FirebaseAuth _firebaseAuth;
   final GoogleSignIn _googleSignIn;
   final Logger _logger;
+  final BackendApiService _backendApi;
+  final TokenManager _tokenManager;
 
   @override
   Future<bool> isSignedIn() async {
@@ -50,7 +57,9 @@ class AuthRepositoryImpl implements AuthRepository {
       return Right(_mapFirebaseUserToEntity(user));
     } catch (e) {
       _logger.e('Error getting current user: $e');
-      return const Left(AuthenticationFailure(message: 'Failed to get current user'));
+      return const Left(
+        AuthenticationFailure(message: 'Failed to get current user'),
+      );
     }
   }
 
@@ -70,6 +79,16 @@ class AuthRepositoryImpl implements AuthRepository {
       }
 
       _logger.i('User signed in: ${credential.user!.uid}');
+
+      // Exchange Firebase token for backend JWT
+      final backendResult = await _exchangeFirebaseTokenForJWT();
+      if (backendResult.isLeft()) {
+        return backendResult.fold(
+          Left.new,
+          (_) => Right(_mapFirebaseUserToEntity(credential.user!)),
+        );
+      }
+
       return Right(_mapFirebaseUserToEntity(credential.user!));
     } on FirebaseAuthException catch (e) {
       _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
@@ -77,7 +96,8 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (e) {
       _logger.e('Error signing in: $e');
       return const Left(
-          AuthenticationFailure(message: 'An unexpected error occurred'),);
+        AuthenticationFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -109,7 +129,8 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (e) {
       _logger.e('Error signing up: $e');
       return const Left(
-          AuthenticationFailure(message: 'An unexpected error occurred'),);
+        AuthenticationFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
@@ -119,11 +140,12 @@ class AuthRepositoryImpl implements AuthRepository {
       final googleUser = await _googleSignIn.signIn();
 
       if (googleUser == null) {
-        return const Left(AuthenticationFailure(message: 'Google sign in cancelled'));
+        return const Left(
+          AuthenticationFailure(message: 'Google sign in cancelled'),
+        );
       }
 
-      final googleAuth =
-          await googleUser.authentication;
+      final googleAuth = await googleUser.authentication;
 
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
@@ -134,7 +156,9 @@ class AuthRepositoryImpl implements AuthRepository {
           await _firebaseAuth.signInWithCredential(credential);
 
       if (userCredential.user == null) {
-        return const Left(AuthenticationFailure(message: 'Google sign in failed'));
+        return const Left(
+          AuthenticationFailure(message: 'Google sign in failed'),
+        );
       }
 
       _logger.i('User signed in with Google: ${userCredential.user!.uid}');
@@ -145,16 +169,17 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (e) {
       _logger.e('Error signing in with Google: $e');
       return const Left(
-          AuthenticationFailure(message: 'An unexpected error occurred'),);
+        AuthenticationFailure(message: 'An unexpected error occurred'),
+      );
     }
   }
 
   @override
   Future<Either<Failure, UserEntity>> signInWithApple() async {
-    // TODO: Implement Apple Sign In
-    // Requires Sign in with Apple capability on iOS
+    // Requires Sign in with Apple capability + sign_in_with_apple package setup on iOS
     return const Left(
-        AuthenticationFailure(message: 'Apple Sign In not implemented yet'),);
+      AuthenticationFailure(message: 'Apple Sign In not implemented yet'),
+    );
   }
 
   @override
@@ -183,8 +208,11 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(_mapFirebaseAuthError(e));
     } catch (e) {
       _logger.e('Error sending password reset: $e');
-      return const Left(AuthenticationFailure(
-          message: 'Failed to send password reset email',),);
+      return const Left(
+        AuthenticationFailure(
+          message: 'Failed to send password reset email',
+        ),
+      );
     }
   }
 
@@ -198,7 +226,8 @@ class AuthRepositoryImpl implements AuthRepository {
 
       if (user == null) {
         return const Left(
-            AuthenticationFailure(message: 'No user is currently signed in'),);
+          AuthenticationFailure(message: 'No user is currently signed in'),
+        );
       }
 
       if (displayName != null) {
@@ -218,7 +247,9 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(_mapFirebaseAuthError(e));
     } catch (e) {
       _logger.e('Error updating profile: $e');
-      return const Left(AuthenticationFailure(message: 'Failed to update profile'));
+      return const Left(
+        AuthenticationFailure(message: 'Failed to update profile'),
+      );
     }
   }
 
@@ -237,28 +268,106 @@ class AuthRepositoryImpl implements AuthRepository {
   Failure _mapFirebaseAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'invalid-email':
-        return const ValidationFailure(message: 'Invalid email address', errors: {});
+        return const ValidationFailure(
+          message: 'Invalid email address',
+          errors: {},
+        );
       case 'user-disabled':
-        return const AuthenticationFailure(message: 'This account has been disabled');
+        return const AuthenticationFailure(
+          message: 'This account has been disabled',
+        );
       case 'user-not-found':
-        return const NotFoundFailure(message: 'No account found with this email');
+        return const NotFoundFailure(
+          message: 'No account found with this email',
+        );
       case 'wrong-password':
         return const AuthenticationFailure(message: 'Incorrect password');
       case 'email-already-in-use':
         return const ValidationFailure(
-            message: 'An account already exists with this email', errors: {},);
+          message: 'An account already exists with this email',
+          errors: {},
+        );
       case 'weak-password':
-        return const ValidationFailure(message: 'Password is too weak', errors: {});
+        return const ValidationFailure(
+          message: 'Password is too weak',
+          errors: {},
+        );
       case 'invalid-credential':
         return const AuthenticationFailure(message: 'Invalid credentials');
       case 'too-many-requests':
         return const RateLimitFailure(
-            message: 'Too many attempts. Please try again later',);
+          message: 'Too many attempts. Please try again later',
+        );
       case 'operation-not-allowed':
-        return const AuthenticationFailure(message: 'This operation is not allowed');
+        return const AuthenticationFailure(
+          message: 'This operation is not allowed',
+        );
       default:
         return AuthenticationFailure(
-            message: e.message ?? 'Authentication failed',);
+          message: e.message ?? 'Authentication failed',
+        );
+    }
+  }
+
+  /// Exchange Firebase ID token for backend JWT tokens
+  Future<Either<Failure, void>> _exchangeFirebaseTokenForJWT() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user == null) {
+        return const Left(AuthenticationFailure(message: 'No user logged in'));
+      }
+
+      // Get Firebase ID token
+      final firebaseToken = await user.getIdToken(true);
+      if (firebaseToken == null || firebaseToken.isEmpty) {
+        return const Left(
+          AuthenticationFailure(message: 'Failed to get Firebase token'),
+        );
+      }
+      _logger.d('Firebase token obtained for backend exchange');
+
+      // Exchange for backend JWT
+      final response = await _backendApi.loginWithFirebase(firebaseToken);
+
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data!;
+        final accessToken = data['access_token'] as String?;
+        final refreshToken = data['refresh_token'] as String?;
+        final expiresIn = data['expires_in'] as int?;
+
+        if (accessToken == null || refreshToken == null) {
+          return const Left(
+            AuthenticationFailure(message: 'Invalid backend response'),
+          );
+        }
+
+        // Calculate expiry
+        final expiry = expiresIn != null
+            ? DateTime.now().add(Duration(seconds: expiresIn))
+            : DateTime.now().add(const Duration(hours: 1));
+
+        // Save tokens
+        await _tokenManager.saveTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          expiry: expiry,
+        );
+
+        _logger.i('Backend JWT tokens saved successfully');
+        return const Right(null);
+      } else {
+        _logger.e('Backend auth failed: ${response.statusCode}');
+        return Left(
+          AuthenticationFailure(
+            message: 'Backend authentication failed: ${response.statusCode}',
+          ),
+        );
+      }
+    } catch (e) {
+      _logger.e('Error exchanging Firebase token: $e');
+      return Left(
+        AuthenticationFailure(message: 'Backend connection failed: $e'),
+      );
     }
   }
 }

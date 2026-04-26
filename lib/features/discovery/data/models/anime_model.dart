@@ -4,24 +4,6 @@
  */
 
 class AnimeModel {
-  final int id;
-  final String title;
-  final String? description;
-  final String? coverImage;
-  final String? bannerImage;
-  final int? episodes;
-  final int? duration;
-  final String? status;
-  final String? season;
-  final int? seasonYear;
-  final String? format;
-  final String? source;
-  final List<String>? genres;
-  final double? averageScore;
-  final int? popularity;
-  final String? startDate;
-  final String? endDate;
-  final String type;
 
   AnimeModel({
     required this.id,
@@ -103,9 +85,26 @@ class AnimeModel {
       endDate: endDate != null
           ? '${endDate['year']}-${endDate['month']?.toString().padLeft(2, '0') ?? '01'}-${endDate['day']?.toString().padLeft(2, '0') ?? '01'}'
           : null,
-      type: 'ANIME',
     );
   }
+  final int id;
+  final String title;
+  final String? description;
+  final String? coverImage;
+  final String? bannerImage;
+  final int? episodes;
+  final int? duration;
+  final String? status;
+  final String? season;
+  final int? seasonYear;
+  final String? format;
+  final String? source;
+  final List<String>? genres;
+  final double? averageScore;
+  final int? popularity;
+  final String? startDate;
+  final String? endDate;
+  final String type;
 
   Map<String, dynamic> toJson() => {
         'id': id,

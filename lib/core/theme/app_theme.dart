@@ -18,6 +18,7 @@ class AppColors {
   // Surface Colors
   static const Color surface = Color(0xFF1C1C1E);
   static const Color surfaceVariant = Color(0xFF2C2C2E);
+  static const Color border = Color(0xFF2C2C2E);
 
   // Text Colors
   static const Color textPrimary = Color(0xFFFFFFFF);
@@ -88,7 +89,6 @@ class AppColors {
   );
 
   static const Gradient xpGradient = LinearGradient(
-    end: Alignment.centerRight,
     colors: [xpGradientStart, xpGradientEnd],
   );
 
@@ -389,7 +389,7 @@ class AppTheme {
         activeTrackColor: AppColors.primary,
         inactiveTrackColor: AppColors.surface,
         thumbColor: AppColors.primary,
-        overlayColor: AppColors.primary.withOpacity(0.2),
+        overlayColor: AppColors.primary.withAlpha(32),
       ),
 
       // Progress Indicator Theme

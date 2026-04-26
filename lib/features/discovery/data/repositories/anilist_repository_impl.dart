@@ -14,13 +14,13 @@ import '../models/manga_model.dart';
 
 @LazySingleton(as: AniListRepository)
 class AniListRepositoryImpl implements AniListRepository {
-  final AniListRemoteSource _remoteSource;
 
   AniListRepositoryImpl(this._remoteSource);
+  final AniListRemoteSource _remoteSource;
 
   @override
   Future<Either<Failure, List<AnimeModel>>> searchAnime(String query,
-      {int page = 1}) async {
+      {int page = 1,}) async {
     try {
       final result = await _remoteSource.searchAnime(query, page: page);
       return Right(result);
@@ -37,7 +37,7 @@ class AniListRepositoryImpl implements AniListRepository {
 
   @override
   Future<Either<Failure, List<MangaModel>>> searchManga(String query,
-      {int page = 1}) async {
+      {int page = 1,}) async {
     try {
       final result = await _remoteSource.searchManga(query, page: page);
       return Right(result);
@@ -82,7 +82,7 @@ class AniListRepositoryImpl implements AniListRepository {
 
   @override
   Future<Either<Failure, List<AnimeModel>>> getTrendingAnime(
-      {int page = 1, int perPage = 20}) async {
+      {int page = 1, int perPage = 20,}) async {
     try {
       final result =
           await _remoteSource.getTrendingAnime(page: page, perPage: perPage);
@@ -96,7 +96,7 @@ class AniListRepositoryImpl implements AniListRepository {
 
   @override
   Future<Either<Failure, List<AnimeModel>>> getPopularAnime(
-      {int page = 1, int perPage = 20}) async {
+      {int page = 1, int perPage = 20,}) async {
     try {
       final result =
           await _remoteSource.getPopularAnime(page: page, perPage: perPage);
@@ -110,7 +110,7 @@ class AniListRepositoryImpl implements AniListRepository {
 
   @override
   Future<Either<Failure, Map<String, List<dynamic>>>> searchAll(String query,
-      {int page = 1}) async {
+      {int page = 1,}) async {
     try {
       final result = await _remoteSource.searchAll(query, page: page);
       return Right(result);

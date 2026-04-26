@@ -24,7 +24,14 @@ class PremiumScreen extends StatelessWidget {
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () {
-                // TODO: Implement premium
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Paiement disponible prochainement !',
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
               },
               child: const Text('9.99€ / mois'),
             ),

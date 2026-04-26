@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/datasources/remote/backend_api_service.dart';
 import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
 
 // Gamification state
 class GamificationState {
-
   const GamificationState({
     this.user,
     this.totalXp = 0,
@@ -88,20 +88,62 @@ class GamificationState {
 
 // Gamification notifier
 class GamificationNotifier extends StateNotifier<GamificationState> {
-  GamificationNotifier() : super(const GamificationState()) {
-    _initializeBadges();
-  }
-
-  void _initializeBadges() {
+  GamificationNotifier(this._api) : super(const GamificationState()) {
     state = state.copyWith(allBadges: BadgeEntity.predefinedBadges);
   }
+
+  final BackendApiService _api;
 
   Future<void> loadUserData() async {
     state = state.copyWith(isLoading: true);
     try {
-      // TODO: Implement actual loading
-      await Future.delayed(const Duration(seconds: 1));
-      state = state.copyWith(isLoading: false);
+      Map<String, dynamic>? statsRaw;
+      List<dynamic>? badgesRaw;
+      Map<String, dynamic>? streakRaw;
+      try {
+        statsRaw = (await _api.getGamificationStats()).data;
+      } catch (_) {}
+      try {
+        badgesRaw = (await _api.getUserBadges()).data;
+      } catch (_) {}
+      try {
+        streakRaw = (await _api.getStreakInfo()).data;
+      } catch (_) {}
+
+      final totalXp = (statsRaw?['total_xp'] as num?)?.toInt() ?? state.totalXp;
+      final newLevel = _calculateLevel(totalXp);
+      final currentStreak = (streakRaw?['current_streak'] as num?)?.toInt() ??
+          state.currentStreak;
+      final longestStreak = (streakRaw?['longest_streak'] as num?)?.toInt() ??
+          state.longestStreak;
+
+      final unlockedIds = <String>{
+        ...(badgesRaw
+                ?.map((b) => (b as Map<String, dynamic>)['badge_id'] as String?)
+                .whereType<String>() ??
+            []),
+      };
+      final unlocked = BadgeEntity.predefinedBadges
+          .where((b) => unlockedIds.contains(b.id))
+          .map(
+            (b) => b.copyWith(
+              isUnlocked: true,
+              unlockedAt: DateTime.now(),
+            ),
+          )
+          .toList();
+
+      state = state.copyWith(
+        isLoading: false,
+        totalXp: totalXp,
+        currentLevel: newLevel,
+        levelTitle: _getLevelTitle(newLevel),
+        levelProgress: _calculateProgress(totalXp, newLevel),
+        xpToNextLevel: _calculateXpToNextLevel(totalXp, newLevel),
+        currentStreak: currentStreak,
+        longestStreak: longestStreak,
+        unlockedBadges: unlocked,
+      );
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
@@ -111,13 +153,13 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
     final newTotal = state.totalXp + amount;
     final newLevel = _calculateLevel(newTotal);
     final didLevelUp = newLevel > state.currentLevel;
-    
+
     final newXpGain = {
       'amount': amount,
       'source': source,
       'timestamp': DateTime.now(),
     };
-    
+
     state = state.copyWith(
       totalXp: newTotal,
       currentLevel: newLevel,
@@ -168,11 +210,82 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
   }
 
   Future<void> _checkBadgeUnlocks() async {
-    // TODO: Implement badge unlock checks
+    final alreadyUnlocked = state.unlockedBadges.map((b) => b.id).toSet();
+    final newlyUnlocked = <BadgeEntity>[];
+
+    void tryUnlock(String id) {
+      if (alreadyUnlocked.contains(id)) return;
+      final badge = BadgeEntity.getById(id);
+      if (badge == null) return;
+      newlyUnlocked.add(
+        badge.copyWith(isUnlocked: true, unlockedAt: DateTime.now()),
+      );
+      alreadyUnlocked.add(id);
+    }
+
+    if (state.totalXp > 0) tryUnlock('first_watch');
+    if (state.currentLevel >= 20) tryUnlock('level_20');
+    if (state.currentLevel >= 50) tryUnlock('level_50');
+    if (state.currentStreak >= 7) tryUnlock('streak_7');
+    if (state.currentStreak >= 30) tryUnlock('consistency_master');
+    if (state.currentStreak >= 365) tryUnlock('streak_365');
+
+    if (newlyUnlocked.isNotEmpty) {
+      final allUnlocked = [...state.unlockedBadges, ...newlyUnlocked];
+      state = state.copyWith(
+        unlockedBadges: allUnlocked,
+        newlyUnlockedBadge: newlyUnlocked.last,
+      );
+    }
   }
 
   Future<void> updateStreak() async {
-    // TODO: Implement streak update
+    try {
+      final response = await _api.getStreakInfo();
+      final data = response.data;
+      if (data == null) return;
+      final current = (data['current_streak'] as num?)?.toInt() ?? 0;
+      final longest = (data['longest_streak'] as num?)?.toInt() ?? 0;
+      state = state.copyWith(
+        currentStreak: current,
+        longestStreak: longest,
+      );
+      await _checkBadgeUnlocks();
+    } catch (_) {
+      // Non-blocking
+    }
+  }
+
+  /// Called when user adds content — also unlocks count-based badges.
+  Future<void> onCollectionItemAdded({
+    required int newTotal,
+    required int movieCount,
+    required bool hasReview,
+    required bool hasMemoryTag,
+  }) async {
+    final alreadyUnlocked = state.unlockedBadges.map((b) => b.id).toSet();
+
+    void tryUnlock(String id) {
+      if (alreadyUnlocked.contains(id)) return;
+      final badge = BadgeEntity.getById(id);
+      if (badge == null) return;
+      state = state.copyWith(
+        unlockedBadges: [
+          ...state.unlockedBadges,
+          badge.copyWith(isUnlocked: true, unlockedAt: DateTime.now()),
+        ],
+        newlyUnlockedBadge: badge.copyWith(isUnlocked: true),
+      );
+      alreadyUnlocked.add(id);
+    }
+
+    if (newTotal >= 1) tryUnlock('first_watch');
+    if (movieCount >= 5) tryUnlock('cinema_explorer');
+    if (newTotal >= 100) tryUnlock('100_collection_club');
+    if (newTotal >= 500) tryUnlock('500_collection_club');
+    if (newTotal >= 1000) tryUnlock('legendary_collector');
+    if (hasReview) await _checkBadgeUnlocks();
+    if (hasMemoryTag) await _checkBadgeUnlocks();
   }
 
   void clearLevelUpAnimation() {
@@ -185,8 +298,9 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
 }
 
 // Provider
-final gamificationProvider = StateNotifierProvider<GamificationNotifier, GamificationState>((ref) {
-  return GamificationNotifier();
+final gamificationProvider =
+    StateNotifierProvider<GamificationNotifier, GamificationState>((ref) {
+  return GamificationNotifier(BackendApiService());
 });
 
 // Derived providers

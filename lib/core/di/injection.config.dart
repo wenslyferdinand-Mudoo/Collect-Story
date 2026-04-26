@@ -5,7 +5,6 @@
 // **************************************************************************
 
 import 'package:get_it/get_it.dart' as i1;
-import 'package:injectable/injectable.dart' as i2;
 
 /// ignore: unnecessary_lambdas
 extension GetItInjectableX on i1.GetIt {

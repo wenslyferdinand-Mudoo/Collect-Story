@@ -16,7 +16,6 @@ enum ButtonSize {
 }
 
 class PremiumButton extends StatelessWidget {
-
   const PremiumButton({
     super.key,
     required this.label,
@@ -141,7 +140,7 @@ class PremiumButton extends StatelessWidget {
           padding: _padding,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(_height / 2),
-            side: BorderSide(color: AppColors.primary.withOpacity(0.5)),
+            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
           ),
         );
       case ButtonVariant.ghost:
@@ -176,7 +175,6 @@ class PremiumButton extends StatelessWidget {
 }
 
 class PremiumButtonWithGradient extends StatelessWidget {
-
   const PremiumButtonWithGradient({
     super.key,
     required this.label,
@@ -205,7 +203,7 @@ class PremiumButtonWithGradient extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: gradientColors.first.withOpacity(0.4),
+            color: gradientColors.first.withValues(alpha: 0.4),
             blurRadius: 20,
             spreadRadius: 2,
             offset: const Offset(0, 4),

@@ -36,9 +36,9 @@ abstract class AniListRemoteSource {
 
 @LazySingleton(as: AniListRemoteSource)
 class AniListRemoteSourceImpl implements AniListRemoteSource {
-  final Dio _dio;
 
   AniListRemoteSourceImpl(this._dio);
+  final Dio _dio;
 
   String get _baseUrl => EnvConfig.fastApiBaseUrl;
 
@@ -63,7 +63,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
       final results = response.data['results'] as List<dynamic>;
       return results
           .where((item) =>
-              item['type'] == 'ANIME' || item['media_type'] == 'anime')
+              item['type'] == 'ANIME' || item['media_type'] == 'anime',)
           .map((json) => AnimeModel.fromJson(json as Map<String, dynamic>))
           .toList();
     } on DioException catch (e) {
@@ -87,7 +87,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
       final results = response.data['results'] as List<dynamic>;
       return results
           .where((item) =>
-              item['type'] == 'MANGA' || item['media_type'] == 'manga')
+              item['type'] == 'MANGA' || item['media_type'] == 'manga',)
           .map((json) => MangaModel.fromJson(json as Map<String, dynamic>))
           .toList();
     } on DioException catch (e) {
@@ -125,7 +125,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
 
   @override
   Future<List<AnimeModel>> getTrendingAnime(
-      {int page = 1, int perPage = 20}) async {
+      {int page = 1, int perPage = 20,}) async {
     try {
       final response = await _dio.get(
         '$_baseUrl/api/v1/content/anime/trending',
@@ -147,7 +147,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
 
   @override
   Future<List<AnimeModel>> getPopularAnime(
-      {int page = 1, int perPage = 20}) async {
+      {int page = 1, int perPage = 20,}) async {
     try {
       final response = await _dio.get(
         '$_baseUrl/api/v1/content/anime/popular',
@@ -169,7 +169,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
 
   @override
   Future<Map<String, List<dynamic>>> searchAll(String query,
-      {int page = 1}) async {
+      {int page = 1,}) async {
     try {
       final response = await _dio.get(
         '$_baseUrl/api/v1/content/search',
@@ -206,14 +206,14 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
   Exception _handleDioError(DioException e, String message) {
     switch (e.response?.statusCode) {
       case 401:
-        return AuthenticationException('Invalid API key or unauthorized');
+        return const AuthenticationException('Invalid API key or unauthorized');
       case 404:
-        return NotFoundException('Content not found');
+        return const NotFoundException('Content not found');
       case 429:
-        return RateLimitException(
-            'Rate limit exceeded. Please try again later');
+        return const RateLimitException(
+            'Rate limit exceeded. Please try again later',);
       case 503:
-        return ServerException('AniList service unavailable');
+        return const ServerException('AniList service unavailable');
       default:
         return ServerException('$message: ${e.message}');
     }

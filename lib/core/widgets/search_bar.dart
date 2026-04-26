@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class PremiumSearchBar extends StatelessWidget {
-
   const PremiumSearchBar({
     super.key,
     this.controller,
@@ -96,7 +95,6 @@ class PremiumSearchBar extends StatelessWidget {
 }
 
 class CategoryChip extends StatelessWidget {
-
   const CategoryChip({
     super.key,
     required this.label,
@@ -150,7 +148,6 @@ class CategoryChip extends StatelessWidget {
 }
 
 class MemoryPhaseChip extends StatelessWidget {
-
   const MemoryPhaseChip({
     super.key,
     required this.label,
@@ -171,7 +168,7 @@ class MemoryPhaseChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? color.withOpacity(0.2) : AppColors.surface,
+          color: isSelected ? color.withValues(alpha: 0.2) : AppColors.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected ? color : AppColors.surfaceVariant,

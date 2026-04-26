@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -108,50 +111,54 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       'Découvre ton prochain coup de cœur',
                       style: TextStyle(
                         fontSize: 14,
-                        color: AppColors.textSecondary.withOpacity(0.8),
+                        color: AppColors.textSecondary.withValues(alpha: 0.8),
                       ),
                     ),
                   ],
                 ),
                 // User XP Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        AppColors.xpGradientStart,
-                        AppColors.xpGradientEnd,
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.star, size: 16, color: Colors.black),
-                      SizedBox(width: 4),
-                      Text(
-                        '1,250 XP',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black,
-                        ),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final user = ref.watch(authProvider).user;
+                    final xp = user?.totalXp ?? 0;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
                       ),
-                    ],
-                  ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            AppColors.xpGradientStart,
+                            AppColors.xpGradientEnd,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star, size: 16, color: Colors.black),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$xp XP',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
             const SizedBox(height: 16),
             // Search Bar
             GestureDetector(
-              onTap: () {
-                // Navigate to search
-              },
+              onTap: () => context.go(AppConstants.routeSearch),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -161,7 +168,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: AppColors.surfaceVariant.withOpacity(0.5),
+                    color: AppColors.surfaceVariant.withValues(alpha: 0.5),
                   ),
                 ),
                 child: const Row(
@@ -210,7 +217,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [AppColors.surface, AppColors.surface.withOpacity(0.8)],
+                colors: [
+                  AppColors.surface,
+                  AppColors.surface.withValues(alpha: 0.8),
+                ],
               ),
             ),
             child: ClipRRect(
@@ -219,9 +229,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 fit: StackFit.expand,
                 children: [
                   // Placeholder for poster
-                  ColoredBox(
+                  const ColoredBox(
                     color: AppColors.surfaceVariant,
-                    child: const Center(
+                    child: Center(
                       child: Icon(
                         Icons.movie,
                         size: 80,
@@ -237,7 +247,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         end: Alignment.bottomCenter,
                         colors: [
                           Colors.transparent,
-                          Colors.black.withOpacity(0.8),
+                          Colors.black.withValues(alpha: 0.8),
                         ],
                         stops: const [0.5, 1.0],
                       ),
@@ -298,7 +308,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             Text(
                               '2024 • Action, Drame',
                               style: TextStyle(
-                                color: AppColors.textSecondary.withOpacity(0.8),
+                                color: AppColors.textSecondary
+                                    .withValues(alpha: 0.8),
                                 fontSize: 12,
                               ),
                             ),
@@ -350,7 +361,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: AppColors.surfaceVariant.withOpacity(0.3),
+                        color: AppColors.surfaceVariant.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Icon(
@@ -441,7 +452,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildPosterCard(dynamic item) {
     return GestureDetector(
       onTap: () {
-        // Navigate to details
+        if (item != null) {
+          context.push(
+            '${AppConstants.routeDetails}/${item.id}?type=${item.type ?? 'movie'}',
+          );
+        }
       },
       child: Container(
         width: 130,
@@ -451,7 +466,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
+              color: Colors.black.withValues(alpha: 0.1),
               blurRadius: 8,
               offset: const Offset(0, 4),
             ),
@@ -462,10 +477,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
+              const Expanded(
                 child: ColoredBox(
                   color: AppColors.surfaceVariant,
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.movie,
                       size: 40,
@@ -502,7 +517,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           '8.5',
                           style: TextStyle(
                             fontSize: 10,
-                            color: AppColors.textSecondary.withOpacity(0.8),
+                            color:
+                                AppColors.textSecondary.withValues(alpha: 0.8),
                           ),
                         ),
                       ],

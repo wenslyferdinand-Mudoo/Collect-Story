@@ -58,6 +58,12 @@ dependencies:
   dartz: ^0.10.1
   get_it: ^7.6.4
   injectable: ^2.3.2
+
+
+
+
+
+  
   logger: ^2.0.2
   intl: ^0.18.1
   uuid: ^4.2.2
@@ -67,6 +73,14 @@ dependencies:
   
   # Animations
   animations: ^2.0.10
+
+  # Permissions & Connectivity
+  permission_handler: ^11.3.1
+  connectivity_plus: ^5.0.2
+
+  # Secure Storage (production tokens)
+  flutter_secure_storage: ^9.2.2
+
   
 dev_dependencies:
   flutter_test:
@@ -114,7 +128,10 @@ flutter:
   #         weight: 900
 
 flutter_launcher_icons:
-  android: "launcher_icon"
-  ios: true
-  image_path: "assets/images/app_icon.png"
+  android: "ic_launcher"
+  image_path_android: "assets/icon/collect_story_app_icon.png"
+  image_path_ios: "assets/icon/collect_story_app_icon.png"
   min_sdk_android: 21
+  remove_alpha_ios: true
+  adaptive_icon_background: "#0D0D0D"
+  adaptive_icon_foreground: "assets/icon/collect_story_app_icon.png"

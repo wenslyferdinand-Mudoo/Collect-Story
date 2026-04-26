@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     TMDB_READ_ACCESS_TOKEN: Optional[str] = Field(default=None, env="TMDB_READ_ACCESS_TOKEN")
     ANILIST_CLIENT_ID: Optional[str] = Field(default=None, env="ANILIST_CLIENT_ID")
     ANILIST_CLIENT_SECRET: Optional[str] = Field(default=None, env="ANILIST_CLIENT_SECRET")
+    YOUTUBE_API_KEY: str = Field(..., env="YOUTUBE_API_KEY")  # Required — never expose in Flutter
     
     # ====================
     # Rate Limiting
@@ -95,6 +96,8 @@ class Settings(BaseSettings):
     TMDB_BASE_URL: str = Field(default="https://api.themoviedb.org/3", env="TMDB_BASE_URL")
     TMDB_IMAGE_BASE_URL: str = Field(default="https://image.tmdb.org/t/p", env="TMDB_IMAGE_BASE_URL")
     ANILIST_GRAPHQL_URL: str = Field(default="https://graphql.anilist.co", env="ANILIST_GRAPHQL_URL")
+    YOUTUBE_API_BASE_URL: str = Field(default="https://www.googleapis.com/youtube/v3", env="YOUTUBE_API_BASE_URL")
+    CACHE_TTL_YOUTUBE: int = Field(default=3600, env="CACHE_TTL_YOUTUBE")  # 1h — trailers don't change often
     
     # Cache TTL (seconds)
     CACHE_TTL_TMDB: int = Field(default=3600, env="CACHE_TTL_TMDB")
@@ -124,6 +127,7 @@ class Settings(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = True
+        extra = "ignore"  # Allow extra fields in .env without validation errors
 
 
 @lru_cache()

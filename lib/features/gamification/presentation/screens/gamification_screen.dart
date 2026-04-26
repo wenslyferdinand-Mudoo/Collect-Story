@@ -3,12 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../domain/entities/badge_entity.dart';
+import '../../../../presentation/providers/gamification_provider.dart';
 
-class GamificationScreen extends ConsumerWidget {
+class GamificationScreen extends ConsumerStatefulWidget {
   const GamificationScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GamificationScreen> createState() => _GamificationScreenState();
+}
+
+class _GamificationScreenState extends ConsumerState<GamificationScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(gamificationProvider.notifier).loadUserData();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gState = ref.watch(gamificationProvider);
     return Scaffold(
       backgroundColor: AppColors.background,
       body: CustomScrollView(
@@ -49,11 +65,8 @@ class GamificationScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Level Card with XP Bar
-                  _buildLevelCard(),
+                  _buildLevelCard(gState),
                   const SizedBox(height: 28),
-
-                  // XP Progress Bar Section
                   const Text(
                     'Progression',
                     style: TextStyle(
@@ -63,27 +76,21 @@ class GamificationScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const XpBar(
-                    currentXp: 100,
-                    requiredXp: 382,
-                    level: 1,
-                    levelTitle: 'Novice Cinéphile',
+                  XpBar(
+                    currentXp:
+                        gState.totalXp - _xpForLevel(gState.currentLevel),
+                    requiredXp: _xpForLevel(gState.currentLevel + 1) -
+                        _xpForLevel(gState.currentLevel),
+                    level: gState.currentLevel,
+                    levelTitle: gState.levelTitle,
                   ),
                   const SizedBox(height: 28),
-
-                  // Stats Grid
-                  _buildStatsGrid(),
+                  _buildStatsGrid(gState),
                   const SizedBox(height: 28),
-
-                  // Badges Showcase
-                  _buildBadgesSection(),
+                  _buildBadgesSection(gState),
                   const SizedBox(height: 28),
-
-                  // Streak Section
-                  _buildStreakSection(),
+                  _buildStreakSection(gState),
                   const SizedBox(height: 28),
-
-                  // Recent XP Gains
                   _buildXpHistory(),
                   const SizedBox(height: 80),
                 ],
@@ -95,7 +102,9 @@ class GamificationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildLevelCard() {
+  static int _xpForLevel(int level) => 100 * level * (level - 1) ~/ 2;
+
+  Widget _buildLevelCard(GamificationState s) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -103,14 +112,14 @@ class GamificationScreen extends ConsumerWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppColors.accentOrange.withOpacity(0.8),
-            AppColors.accentOrange.withOpacity(0.6),
+            AppColors.accentOrange.withValues(alpha: 0.8),
+            AppColors.accentOrange.withValues(alpha: 0.6),
           ],
         ),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.accentOrange.withOpacity(0.3),
+            color: AppColors.accentOrange.withValues(alpha: 0.3),
             blurRadius: 24,
             spreadRadius: 4,
             offset: const Offset(0, 8),
@@ -129,7 +138,7 @@ class GamificationScreen extends ConsumerWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.white.withOpacity(0.3),
+                  color: Colors.white.withValues(alpha: 0.3),
                   blurRadius: 20,
                   spreadRadius: 4,
                 ),
@@ -142,9 +151,9 @@ class GamificationScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Niveau 1',
-            style: TextStyle(
+          Text(
+            'Niveau ${s.currentLevel}',
+            style: const TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
               color: Colors.white,
@@ -152,18 +161,18 @@ class GamificationScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Novice Cinéphile',
+            s.levelTitle,
             style: TextStyle(
               fontSize: 16,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            '0 XP total',
+            '${s.totalXp} XP total',
             style: TextStyle(
               fontSize: 14,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -171,7 +180,7 @@ class GamificationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatsGrid() {
+  Widget _buildStatsGrid(GamificationState s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -191,29 +200,29 @@ class GamificationScreen extends ConsumerWidget {
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
           childAspectRatio: 1.4,
-          children: const [
+          children: [
             MiniStatCard(
-              label: 'Contenus',
-              value: '0',
-              icon: Icons.movie_outlined,
+              label: 'Total XP',
+              value: '${s.totalXp}',
+              icon: Icons.bolt,
               color: AppColors.primary,
             ),
             MiniStatCard(
-              label: 'Heures',
-              value: '0',
-              icon: Icons.schedule,
+              label: 'Niveau',
+              value: '${s.currentLevel}',
+              icon: Icons.emoji_events,
               color: AppColors.accentOrange,
             ),
             MiniStatCard(
-              label: 'Jours de suite',
-              value: '0',
+              label: 'Streak',
+              value: '${s.currentStreak}j',
               icon: Icons.local_fire_department,
               color: AppColors.accentGold,
             ),
             MiniStatCard(
-              label: 'Revient!',
-              value: 'Zzz',
-              icon: Icons.bedtime,
+              label: 'Badges',
+              value: '${s.unlockedBadges.length}',
+              icon: Icons.star_rounded,
               color: AppColors.accentCyan,
             ),
           ],
@@ -222,14 +231,14 @@ class GamificationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBadgesSection() {
+  Widget _buildBadgesSection(GamificationState s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
+            const Text(
               'Badges',
               style: TextStyle(
                 fontSize: 18,
@@ -238,8 +247,8 @@ class GamificationScreen extends ConsumerWidget {
               ),
             ),
             Text(
-              '0/15',
-              style: TextStyle(
+              '${s.unlockedBadges.length}/${BadgeEntity.predefinedBadges.length}',
+              style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textTertiary,
                 fontWeight: FontWeight.w500,
@@ -263,39 +272,37 @@ class GamificationScreen extends ConsumerWidget {
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
           childAspectRatio: 0.8,
-          children: [
-            _buildBadgeItem(Icons.star_outline, 'Premier Pas'),
-            _buildBadgeItem(Icons.movie_filter_outlined, 'Explorateur'),
-            _buildBadgeItem(Icons.auto_awesome, 'Otaku Débutant'),
-            _buildBadgeItem(
-                Icons.psychology_outlined, 'Bâtisseur de Souvenirs',),
-            _buildBadgeItem(
-                Icons.local_fire_department, 'Maître de la Régularité',),
-            _buildBadgeItem(Icons.looks_one, 'Collectionneur 10'),
-            _buildBadgeItem(Icons.looks_3, 'Collectionneur 50'),
-            _buildBadgeItem(Icons.looks_4, 'Collectionneur 100'),
-          ],
+          children: BadgeEntity.predefinedBadges.take(8).map((badge) {
+            final unlocked = s.unlockedBadges.any((b) => b.id == badge.id);
+            return _buildBadgeItem(
+              unlocked ? Icons.star_rounded : Icons.star_outline,
+              badge.name,
+              unlocked: unlocked,
+            );
+          }).toList(),
         ),
       ],
     );
   }
 
-  Widget _buildBadgeItem(IconData icon, String label) {
+  Widget _buildBadgeItem(IconData icon, String label, {bool unlocked = false}) {
     return Column(
       children: [
         Container(
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: unlocked
+                ? AppColors.primary.withValues(alpha: 0.15)
+                : AppColors.surface,
             shape: BoxShape.circle,
             border: Border.all(
-              color: AppColors.surfaceVariant,
+              color: unlocked ? AppColors.primary : AppColors.surfaceVariant,
             ),
           ),
           child: Icon(
             icon,
-            color: AppColors.textTertiary,
+            color: unlocked ? AppColors.primary : AppColors.textTertiary,
             size: 24,
           ),
         ),
@@ -315,7 +322,7 @@ class GamificationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStreakSection() {
+  Widget _buildStreakSection(GamificationState s) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -333,7 +340,7 @@ class GamificationScreen extends ConsumerWidget {
               gradient: LinearGradient(
                 colors: [
                   AppColors.accentOrange,
-                  AppColors.accentOrange.withOpacity(0.7),
+                  AppColors.accentOrange.withValues(alpha: 0.7),
                 ],
               ),
               borderRadius: BorderRadius.circular(16),
@@ -345,30 +352,32 @@ class GamificationScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 20),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '0 jours',
-                  style: TextStyle(
+                  '${s.currentStreak} jour${s.currentStreak != 1 ? 's' : ''}',
+                  style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Record: 0 jours',
-                  style: TextStyle(
+                  'Record: ${s.longestStreak} jours',
+                  style: const TextStyle(
                     fontSize: 14,
                     color: AppColors.textSecondary,
                   ),
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
-                  'Ajoute un film pour commencer ta série!',
-                  style: TextStyle(
+                  s.currentStreak == 0
+                      ? 'Ajoute un film pour commencer ta série!'
+                      : 'Continue comme ça !',
+                  style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textTertiary,
                   ),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class XpBar extends StatelessWidget {
-
   const XpBar({
     super.key,
     required this.currentXp,
@@ -39,7 +38,10 @@ class XpBar extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
+                        colors: [
+                          AppColors.xpGradientStart,
+                          AppColors.xpGradientEnd,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(20),
                     ),
@@ -94,12 +96,15 @@ class XpBar extends StatelessWidget {
                 height: height,
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
+                    colors: [
+                      AppColors.xpGradientStart,
+                      AppColors.xpGradientEnd,
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(height / 2),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.xpPrimary.withOpacity(0.4),
+                      color: AppColors.xpPrimary.withValues(alpha: 0.4),
                       blurRadius: 8,
                       spreadRadius: 1,
                     ),
@@ -115,10 +120,10 @@ class XpBar extends StatelessWidget {
                   height: height + 4,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.xpPrimary.withOpacity(0.6),
+                        color: AppColors.xpPrimary.withValues(alpha: 0.6),
                         blurRadius: 12,
                         spreadRadius: 4,
                       ),
@@ -147,7 +152,6 @@ class XpBar extends StatelessWidget {
 }
 
 class XpGainAnimation extends StatefulWidget {
-
   const XpGainAnimation({
     super.key,
     required this.amount,
@@ -243,12 +247,15 @@ class _XpGainAnimationState extends State<XpGainAnimation>
                 ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
+                    colors: [
+                      AppColors.xpGradientStart,
+                      AppColors.xpGradientEnd,
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(30),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.xpPrimary.withOpacity(0.6),
+                      color: AppColors.xpPrimary.withValues(alpha: 0.6),
                       blurRadius: 20,
                       spreadRadius: 5,
                     ),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class BadgeCard extends StatelessWidget {
-
   const BadgeCard({
     super.key,
     required this.name,
@@ -31,15 +30,17 @@ class BadgeCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isUnlocked ? color.withOpacity(0.1) : AppColors.surface,
+          color: isUnlocked ? color.withValues(alpha: 0.1) : AppColors.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isUnlocked ? color.withOpacity(0.3) : AppColors.surfaceVariant,
+            color: isUnlocked
+                ? color.withValues(alpha: 0.3)
+                : AppColors.surfaceVariant,
           ),
           boxShadow: isUnlocked
               ? [
                   BoxShadow(
-                    color: color.withOpacity(0.2),
+                    color: color.withValues(alpha: 0.2),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),
@@ -57,7 +58,7 @@ class BadgeCard extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: isUnlocked
                     ? LinearGradient(
-                        colors: [color, color.withOpacity(0.7)],
+                        colors: [color, color.withValues(alpha: 0.7)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       )
@@ -67,7 +68,7 @@ class BadgeCard extends StatelessWidget {
                 boxShadow: isUnlocked
                     ? [
                         BoxShadow(
-                          color: color.withOpacity(0.4),
+                          color: color.withValues(alpha: 0.4),
                           blurRadius: 16,
                           spreadRadius: 4,
                         ),
@@ -85,7 +86,8 @@ class BadgeCard extends StatelessWidget {
             Text(
               name,
               style: TextStyle(
-                color: isUnlocked ? AppColors.textPrimary : AppColors.textTertiary,
+                color:
+                    isUnlocked ? AppColors.textPrimary : AppColors.textTertiary,
                 fontSize: 13,
                 fontWeight: isUnlocked ? FontWeight.bold : FontWeight.w500,
               ),
@@ -98,7 +100,7 @@ class BadgeCard extends StatelessWidget {
               Text(
                 description!,
                 style: TextStyle(
-                  color: AppColors.textTertiary.withOpacity(0.7),
+                  color: AppColors.textTertiary.withValues(alpha: 0.7),
                   fontSize: 11,
                 ),
                 textAlign: TextAlign.center,
@@ -114,7 +116,8 @@ class BadgeCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress! / total!,
                   backgroundColor: AppColors.backgroundTertiary,
-                  valueColor: AlwaysStoppedAnimation<Color>(color.withOpacity(0.5)),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                      color.withValues(alpha: 0.5),),
                   minHeight: 6,
                 ),
               ),
@@ -131,7 +134,7 @@ class BadgeCard extends StatelessWidget {
             if (!isUnlocked && progress == null)
               Icon(
                 Icons.lock_outline,
-                color: AppColors.textTertiary.withOpacity(0.5),
+                color: AppColors.textTertiary.withValues(alpha: 0.5),
                 size: 16,
               ),
           ],
@@ -142,7 +145,6 @@ class BadgeCard extends StatelessWidget {
 }
 
 class BadgeUnlockAnimation extends StatefulWidget {
-
   const BadgeUnlockAnimation({
     super.key,
     required this.badgeName,
@@ -253,13 +255,13 @@ class _BadgeUnlockAnimationState extends State<BadgeUnlockAnimation>
                   gradient: LinearGradient(
                     colors: [
                       widget.color,
-                      widget.color.withOpacity(0.8),
+                      widget.color.withValues(alpha: 0.8),
                     ],
                   ),
                   borderRadius: BorderRadius.circular(32),
                   boxShadow: [
                     BoxShadow(
-                      color: widget.color.withOpacity(0.5),
+                      color: widget.color.withValues(alpha: 0.5),
                       blurRadius: 40,
                       spreadRadius: 10,
                     ),
@@ -282,7 +284,7 @@ class _BadgeUnlockAnimationState extends State<BadgeUnlockAnimation>
                       width: 120,
                       height: 120,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(

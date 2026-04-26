@@ -3,12 +3,14 @@ import 'package:equatable/equatable.dart';
 
 import '../errors/failures.dart';
 
-abstract class UseCase<Type, Params> {
-  Future<Either<Failure, Type>> call(Params params);
+// ignore: one_member_abstracts
+abstract interface class UseCase<T, Params> {
+  Future<Either<Failure, T>> call(Params params);
 }
 
-abstract class StreamUseCase<Type, Params> {
-  Stream<Either<Failure, Type>> call(Params params);
+// ignore: one_member_abstracts
+abstract interface class StreamUseCase<T, Params> {
+  Stream<Either<Failure, T>> call(Params params);
 }
 
 class NoParams extends Equatable {

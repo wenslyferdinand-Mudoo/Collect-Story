@@ -18,11 +18,12 @@ from app.api.v1.router import api_router
 # Sentry Configuration
 # ====================
 
-if settings.SENTRY_DSN and settings.is_production:
+if settings.SENTRY_DSN:
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
         environment=settings.ENV,
-        traces_sample_rate=0.1,
+        send_default_pii=True,
+        traces_sample_rate=1.0 if settings.is_development else 0.1,
     )
 
 
@@ -160,6 +161,12 @@ async def test_api_key(api_key: str = Depends(require_internal_api_key)):
         "message": "API key valid",
         "key_preview": f"{api_key[:8]}...",
     }
+
+
+@app.get("/sentry-debug", tags=["Testing"])
+async def trigger_sentry_error():
+    """Intentionally raises an error to verify Sentry error capture"""
+    _ = 1 / 0
 
 
 # ====================
