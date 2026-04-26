@@ -1,0 +1,214 @@
+import '../../domain/entities/collection_item_entity.dart';
+import 'content_model.dart';
+
+class CollectionItemModel extends CollectionItemEntity {
+  const CollectionItemModel({
+    required super.id,
+    required super.userId,
+    required super.contentId,
+    required super.contentType,
+    super.content,
+    super.watchedDate,
+    super.memoryTag,
+    super.rating,
+    super.recommendations = const [],
+    super.review,
+    super.isFavorite = false,
+    super.isRewatched = false,
+    super.rewatchCount = 0,
+    super.xpEarned = 0,
+    super.addedAt,
+    super.updatedAt,
+    super.quizCompleted = false,
+    super.quizScore,
+    super.source,
+  });
+
+  /// Create from entity
+  factory CollectionItemModel.fromEntity(CollectionItemEntity entity) {
+    return CollectionItemModel(
+      id: entity.id,
+      userId: entity.userId,
+      contentId: entity.contentId,
+      contentType: entity.contentType,
+      content: entity.content != null
+          ? ContentModel.fromEntity(entity.content!)
+          : null,
+      watchedDate: entity.watchedDate,
+      memoryTag: entity.memoryTag,
+      rating: entity.rating,
+      recommendations: entity.recommendations,
+      review: entity.review,
+      isFavorite: entity.isFavorite,
+      isRewatched: entity.isRewatched,
+      rewatchCount: entity.rewatchCount,
+      xpEarned: entity.xpEarned,
+      addedAt: entity.addedAt,
+      updatedAt: entity.updatedAt,
+      quizCompleted: entity.quizCompleted,
+      quizScore: entity.quizScore,
+      source: entity.source,
+    );
+  }
+
+  factory CollectionItemModel.fromFirestore(
+      Map<String, dynamic> json, String id,) {
+    return CollectionItemModel(
+      id: id,
+      userId: (json['userId'] as String?) ?? '',
+      contentId: (json['contentId'] as String?) ?? '',
+      contentType: (json['contentType'] as String?) ?? 'movie',
+      content: json['content'] != null
+          ? ContentModel.fromJson(json['content'] as Map<String, dynamic>)
+          : null,
+      watchedDate: json['watchedDate'] != null
+          ? DateTime.parse(json['watchedDate'] as String)
+          : null,
+      memoryTag: json['memoryTag'] as String?,
+      rating: json['rating'] as String?,
+      recommendations:
+          (json['recommendations'] as List<dynamic>?)?.cast<String>() ?? [],
+      review: json['review'] as String?,
+      isFavorite: (json['isFavorite'] as bool?) ?? false,
+      isRewatched: (json['isRewatched'] as bool?) ?? false,
+      rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      xpEarned: (json['xpEarned'] as int?) ?? 0,
+      addedAt: json['addedAt'] != null
+          ? DateTime.parse(json['addedAt'] as String)
+          : null,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'] as String)
+          : null,
+      quizCompleted: (json['quizCompleted'] as bool?) ?? false,
+      quizScore: json['quizScore'] as int?,
+      source: json['source'] as String?,
+    );
+  }
+
+  factory CollectionItemModel.fromJson(Map<String, dynamic> json) {
+    return CollectionItemModel(
+      id: (json['id'] as String?) ?? '',
+      userId: (json['userId'] as String?) ?? '',
+      contentId: (json['contentId'] as String?) ?? '',
+      contentType: (json['contentType'] as String?) ?? 'movie',
+      content: json['content'] != null
+          ? ContentModel.fromJson(json['content'] as Map<String, dynamic>)
+          : null,
+      watchedDate: json['watchedDate'] != null
+          ? DateTime.parse(json['watchedDate'] as String)
+          : null,
+      memoryTag: json['memoryTag'] as String?,
+      rating: json['rating'] as String?,
+      recommendations:
+          (json['recommendations'] as List<dynamic>?)?.cast<String>() ?? [],
+      review: json['review'] as String?,
+      isFavorite: (json['isFavorite'] as bool?) ?? false,
+      isRewatched: (json['isRewatched'] as bool?) ?? false,
+      rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      xpEarned: (json['xpEarned'] as int?) ?? 0,
+      addedAt: json['addedAt'] != null
+          ? DateTime.parse(json['addedAt'] as String)
+          : null,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'] as String)
+          : null,
+      quizCompleted: (json['quizCompleted'] as bool?) ?? false,
+      quizScore: json['quizScore'] as int?,
+      source: json['source'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toFirestore() {
+    return {
+      'userId': userId,
+      'contentId': contentId,
+      'contentType': contentType,
+      'content':
+          content is ContentModel ? (content as ContentModel).toJson() : null,
+      'watchedDate': watchedDate?.toIso8601String(),
+      'memoryTag': memoryTag,
+      'rating': rating,
+      'recommendations': recommendations,
+      'review': review,
+      'isFavorite': isFavorite,
+      'isRewatched': isRewatched,
+      'rewatchCount': rewatchCount,
+      'xpEarned': xpEarned,
+      'addedAt': addedAt?.toIso8601String(),
+      'updatedAt':
+          updatedAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
+      'quizCompleted': quizCompleted,
+      'quizScore': quizScore,
+      'source': source,
+    };
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'userId': userId,
+      'contentId': contentId,
+      'contentType': contentType,
+      'content':
+          content is ContentModel ? (content as ContentModel).toJson() : null,
+      'watchedDate': watchedDate?.toIso8601String(),
+      'memoryTag': memoryTag,
+      'rating': rating,
+      'recommendations': recommendations,
+      'review': review,
+      'isFavorite': isFavorite,
+      'isRewatched': isRewatched,
+      'rewatchCount': rewatchCount,
+      'xpEarned': xpEarned,
+      'addedAt': addedAt?.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
+      'quizCompleted': quizCompleted,
+      'quizScore': quizScore,
+      'source': source,
+    };
+  }
+
+  CollectionItemModel copyWithModel({
+    String? id,
+    String? userId,
+    String? contentId,
+    String? contentType,
+    ContentModel? content,
+    DateTime? watchedDate,
+    String? memoryTag,
+    String? rating,
+    List<String>? recommendations,
+    String? review,
+    bool? isFavorite,
+    bool? isRewatched,
+    int? rewatchCount,
+    int? xpEarned,
+    DateTime? addedAt,
+    DateTime? updatedAt,
+    bool? quizCompleted,
+    int? quizScore,
+    String? source,
+  }) {
+    return CollectionItemModel(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      contentId: contentId ?? this.contentId,
+      contentType: contentType ?? this.contentType,
+      content: content ?? this.content as ContentModel?,
+      watchedDate: watchedDate ?? this.watchedDate,
+      memoryTag: memoryTag ?? this.memoryTag,
+      rating: rating ?? this.rating,
+      recommendations: recommendations ?? this.recommendations,
+      review: review ?? this.review,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isRewatched: isRewatched ?? this.isRewatched,
+      rewatchCount: rewatchCount ?? this.rewatchCount,
+      xpEarned: xpEarned ?? this.xpEarned,
+      addedAt: addedAt ?? this.addedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      quizCompleted: quizCompleted ?? this.quizCompleted,
+      quizScore: quizScore ?? this.quizScore,
+      source: source ?? this.source,
+    );
+  }
+}

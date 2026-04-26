@@ -1,0 +1,120 @@
+name: collect_story
+description: "Collect Story - Le cerveau de ta vie cinématographique"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # State Management
+  flutter_riverpod: ^2.4.9
+  hooks_riverpod: ^2.4.9
+  flutter_hooks: ^0.20.3
+  
+  # Navigation
+  go_router: ^12.1.1
+  
+  # Networking
+  dio: ^5.4.0
+  retrofit: ^4.0.3
+  
+  # Firebase
+  firebase_core: ^3.0.0
+  firebase_auth: ^5.0.0
+  cloud_firestore: ^5.0.0
+  firebase_analytics: ^11.0.0
+  firebase_crashlytics: ^4.0.0
+  google_sign_in: ^6.1.6
+  
+  # Local Storage
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  shared_preferences: ^2.2.2
+  
+  # UI Components
+  cached_network_image: ^3.3.0
+  shimmer: ^3.0.0
+  flutter_animate: ^4.3.0
+  lottie: ^3.0.0
+  confetti: ^0.7.0
+  flutter_slidable: ^3.0.1
+  pull_to_refresh_flutter3: ^2.0.2
+  
+  # Charts & Visualization
+  fl_chart: ^0.66.0
+  syncfusion_flutter_charts: ^23.2.7
+  
+  # Environment Variables
+  flutter_dotenv: ^5.1.0
+  
+  # Utilities
+  freezed_annotation: ^2.4.1
+  json_annotation: ^4.8.1
+  equatable: ^2.0.5
+  dartz: ^0.10.1
+  get_it: ^7.6.4
+  injectable: ^2.3.2
+  logger: ^2.0.2
+  intl: ^0.18.1
+  uuid: ^4.2.2
+  url_launcher: ^6.2.2
+  package_info_plus: ^9.0.1
+  device_info_plus: ^9.1.1
+  
+  # Animations
+  animations: ^2.0.10
+  
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+  build_runner: ^2.4.7
+  freezed: ^2.4.6
+  json_serializable: ^6.7.1
+  retrofit_generator: ^8.0.6
+  injectable_generator: ^2.4.1
+  hive_generator: ^2.0.1
+  mockito: ^5.4.4
+  flutter_launcher_icons: ^0.13.1
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - .env
+    - assets/images/
+    - assets/icons/
+    - assets/animations/
+    - assets/fonts/
+  
+  # fonts:
+  #   - family: Inter
+  #     fonts:
+  #       - asset: assets/fonts/Inter-Thin.ttf
+  #         weight: 100
+  #       - asset: assets/fonts/Inter-ExtraLight.ttf
+  #         weight: 200
+  #       - asset: assets/fonts/Inter-Light.ttf
+  #         weight: 300
+  #       - asset: assets/fonts/Inter-Regular.ttf
+  #         weight: 400
+  #       - asset: assets/fonts/Inter-Medium.ttf
+  #         weight: 500
+  #       - asset: assets/fonts/Inter-SemiBold.ttf
+  #         weight: 600
+  #       - asset: assets/fonts/Inter-Bold.ttf
+  #         weight: 700
+  #       - asset: assets/fonts/Inter-ExtraBold.ttf
+  #         weight: 800
+  #       - asset: assets/fonts/Inter-Black.ttf
+  #         weight: 900
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/images/app_icon.png"
+  min_sdk_android: 21
