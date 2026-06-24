@@ -92,6 +92,15 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
       );
     }
 
+    if (state.details == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
     final d = state.details!;
 
     return Scaffold(

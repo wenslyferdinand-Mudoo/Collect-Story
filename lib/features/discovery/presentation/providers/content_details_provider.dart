@@ -148,7 +148,7 @@ class ContentDetailsState {
 }
 
 class ContentDetailsNotifier extends StateNotifier<ContentDetailsState> {
-  ContentDetailsNotifier(this._api) : super(const ContentDetailsState());
+  ContentDetailsNotifier(this._api) : super(const ContentDetailsState(isLoading: true));
 
   final BackendApiService _api;
 
