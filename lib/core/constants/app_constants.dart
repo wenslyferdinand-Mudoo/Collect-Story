@@ -110,6 +110,7 @@ class AppConstants {
   static const String routeHome = '/home';
   static const String routeSearch = '/search';
   static const String routeDetails = '/details';
+  static const String routeMedia = '/media';
   static const String routeCollection = '/collection';
   static const String routeAddToCollection = '/add-to-collection';
   static const String routeGamification = '/gamification';

@@ -318,6 +318,60 @@ async def get_similar_tv(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
+@router.get("/movie/{movie_id}/recommendations")
+async def get_movie_recommendations(
+    movie_id: int,
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get movie recommendations from TMDb."""
+    try:
+        data = await tmdb_service.get_recommendations(movie_id, "movie", page)
+        return {"results": data.get("results", [])[:10]}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/tv/{series_id}/recommendations")
+async def get_tv_recommendations(
+    series_id: int,
+    page: int = Query(default=1, ge=1),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get TV series recommendations from TMDb."""
+    try:
+        data = await tmdb_service.get_recommendations(series_id, "tv", page)
+        return {"results": data.get("results", [])[:10]}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/anime/{anime_id}/recommendations")
+async def get_anime_recommendations(
+    anime_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get anime recommendations from AniList."""
+    try:
+        data = await anilist_service.get_recommendations(anime_id, "anime")
+        return {"results": data}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/manga/{manga_id}/recommendations")
+async def get_manga_recommendations(
+    manga_id: int,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get manga recommendations from AniList."""
+    try:
+        data = await anilist_service.get_recommendations(manga_id, "manga")
+        return {"results": data}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
 @router.get("/popular")
 async def get_popular_content(
     media_type: str = Query(default="movie", enum=["movie", "tv"]),

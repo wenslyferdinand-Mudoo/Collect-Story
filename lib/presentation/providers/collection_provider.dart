@@ -266,11 +266,20 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> toggleFavorite(String id) async {
+    await _toggleBoolean(id, (item) => item.copyWith(isFavorite: !item.isFavorite));
+  }
+
+  Future<void> toggleWatchlist(String id) async {
+    await _toggleBoolean(id, (item) => item.copyWith(watchlist: !item.watchlist));
+  }
+
+  Future<void> _toggleBoolean(
+    String id,
+    CollectionItemEntity Function(CollectionItemEntity) transform,
+  ) async {
     final idx = state.items.indexWhere((i) => i.id == id);
     if (idx == -1) return;
-    final updated = state.items[idx].copyWith(
-      isFavorite: !state.items[idx].isFavorite,
-    );
+    final updated = transform(state.items[idx]);
     final newItems = [...state.items]..[idx] = updated;
     state = state.copyWith(items: newItems);
     await _persistCache(newItems);

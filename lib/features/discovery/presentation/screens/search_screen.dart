@@ -257,7 +257,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       final item = results[index];
                       return GestureDetector(
                         onTap: () => context.push(
-                          '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+                          '${AppConstants.routeMedia}/${item.type}/${item.id}',
                         ),
                         child: PosterCard(
                           title: item.title,

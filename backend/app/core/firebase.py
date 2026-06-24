@@ -191,7 +191,50 @@ class FirestoreService:
         """Delete a collection item"""
         self.db.collection("collections").document(item_id).delete()
         return {"message": "Item removed", "item_id": item_id}
-    
+
+    # Viewing History
+    def get_viewing_history(
+        self,
+        user_id: str,
+        content_id: Optional[str] = None,
+        content_type: Optional[str] = None,
+        limit: int = 100,
+    ) -> list:
+        """Get user's viewing history, optionally filtered by content."""
+        query = self.db.collection("viewingHistory").where("userId", "==", user_id)
+        if content_id is not None:
+            query = query.where("contentId", "==", content_id)
+        if content_type is not None:
+            query = query.where("contentType", "==", content_type)
+        docs = (
+            query.orderBy("viewedAt", direction=firestore.Query.DESCENDING)
+            .limit(limit)
+            .stream()
+        )
+        return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+
+    def create_viewing_history(self, user_id: str, data: Dict[str, Any]):
+        """Create a viewing history entry."""
+        data["userId"] = user_id
+        data["viewedAt"] = data.get("viewedAt") or firestore.SERVER_TIMESTAMP
+        doc_ref = self.db.collection("viewingHistory").document()
+        doc_ref.set(data)
+        data["id"] = doc_ref.id
+        return data
+
+    def update_viewing_history(self, entry_id: str, data: Dict[str, Any]):
+        """Update a viewing history entry."""
+        data["updatedAt"] = firestore.SERVER_TIMESTAMP
+        doc_ref = self.db.collection("viewingHistory").document(entry_id)
+        doc_ref.update(data)
+        data["id"] = entry_id
+        return data
+
+    def delete_viewing_history(self, entry_id: str):
+        """Delete a viewing history entry."""
+        self.db.collection("viewingHistory").document(entry_id).delete()
+        return {"message": "Entry removed", "entry_id": entry_id}
+
     # Gamification - User Stats
     def get_user_stats(self, user_id: str) -> Optional[Dict[str, Any]]:
         """Get user's gamification stats"""

@@ -18,6 +18,7 @@ class CollectionItemCreate(BaseModel):
     content_type: str  # movie, tv, anime, manga
     title: str
     poster_url: Optional[str] = None
+    posterPath: Optional[str] = None
     rating: Optional[int] = None
     memory_tags: Optional[List[str]] = []
     notes: Optional[str] = None
@@ -26,10 +27,12 @@ class CollectionItemCreate(BaseModel):
 class CollectionItemUpdate(BaseModel):
     title: Optional[str] = None
     poster_url: Optional[str] = None
+    posterPath: Optional[str] = None
     rating: Optional[int] = None
     memory_tags: Optional[List[str]] = None
     notes: Optional[str] = None
     isFavorite: Optional[bool] = None
+    watchlist: Optional[bool] = None
     isRewatched: Optional[bool] = None
     rewatchCount: Optional[int] = None
     watchedDate: Optional[str] = None
@@ -67,7 +70,7 @@ async def add_to_collection(
         "contentId": item.content_id,
         "contentType": item.content_type,
         "title": item.title,
-        "posterUrl": item.poster_url,
+        "posterUrl": item.poster_url or item.posterPath,
         "rating": item.rating,
         "memoryTags": item.memory_tags,
         "notes": item.notes,
@@ -121,9 +124,11 @@ async def update_collection_item(
         updates["memoryTags"] = [tag] if tag else []
     if "review" in updates and "notes" not in updates:
         updates["notes"] = updates.pop("review")
+    if "posterPath" in updates and "poster_url" not in updates:
+        updates["posterUrl"] = updates.pop("posterPath")
     if "watchedDate" in updates:
         updates["watchedDate"] = updates["watchedDate"]
-    
+
     result = db.update_collection(item_id, updates)
     return result
 

@@ -836,7 +836,7 @@ class _SimilarSection extends StatelessWidget {
               final item = similar[i];
               return GestureDetector(
                 onTap: () => context.push(
-                  '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+                  '${AppConstants.routeMedia}/${item.type}/${item.id}',
                 ),
                 child: PosterCard(
                   title: item.title,

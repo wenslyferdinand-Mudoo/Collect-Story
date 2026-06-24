@@ -1182,9 +1182,13 @@ class _RecentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final poster = TmdbImage.poster(item.content?.posterPath, size: 'w500');
     final rating = item.content?.rating;
-    return SizedBox(
-      width: 132,
-      child: Column(
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${item.contentType}/${item.contentId}',
+      ),
+      child: SizedBox(
+        width: 132,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
@@ -1262,6 +1266,7 @@ class _RecentCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

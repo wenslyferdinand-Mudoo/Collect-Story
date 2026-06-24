@@ -9,6 +9,8 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
     required this.userId,
     required this.contentId,
     required this.contentType,
+    this.title = '',
+    this.posterPath,
     this.content,
     this.watchedDate,
     this.memoryTag,
@@ -16,6 +18,7 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
     this.recommendations = const [],
     this.review,
     this.isFavorite = false,
+    this.watchlist = false,
     this.isRewatched = false,
     this.rewatchCount = 0,
     this.xpEarned = 0,
@@ -29,8 +32,10 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
   final String userId;
   final String contentId;
   final String contentType;
+  final String title;
+  final String? posterPath;
   final ContentEntity? content;
-  
+
   // User data
   final DateTime? watchedDate;
   final String? memoryTag; // enfance, adolescence, adulte, etc.
@@ -38,6 +43,7 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
   final List<String> recommendations; // à conseiller, pour amis, etc.
   final String? review;
   final bool isFavorite;
+  final bool watchlist;
   final bool isRewatched;
   final int? rewatchCount;
   
@@ -66,6 +72,8 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
     String? userId,
     String? contentId,
     String? contentType,
+    String? title,
+    String? posterPath,
     ContentEntity? content,
     DateTime? watchedDate,
     String? memoryTag,
@@ -73,6 +81,7 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
     List<String>? recommendations,
     String? review,
     bool? isFavorite,
+    bool? watchlist,
     bool? isRewatched,
     int? rewatchCount,
     int? xpEarned,
@@ -87,6 +96,8 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
       userId: userId ?? this.userId,
       contentId: contentId ?? this.contentId,
       contentType: contentType ?? this.contentType,
+      title: title ?? this.title,
+      posterPath: posterPath ?? this.posterPath,
       content: content ?? this.content,
       watchedDate: watchedDate ?? this.watchedDate,
       memoryTag: memoryTag ?? this.memoryTag,
@@ -94,6 +105,7 @@ class CollectionItemEntity extends Equatable { // tmdb, anilist, manual
       recommendations: recommendations ?? this.recommendations,
       review: review ?? this.review,
       isFavorite: isFavorite ?? this.isFavorite,
+      watchlist: watchlist ?? this.watchlist,
       isRewatched: isRewatched ?? this.isRewatched,
       rewatchCount: rewatchCount ?? this.rewatchCount,
       xpEarned: xpEarned ?? this.xpEarned,

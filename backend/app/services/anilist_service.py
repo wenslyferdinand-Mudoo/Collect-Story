@@ -269,7 +269,50 @@ class AniListService:
         result = await self._make_request(query, {"page": page, "perPage": per_page})
         media_list = result.get("data", {}).get("Page", {}).get("media", [])
         return [self._transform_media(m) for m in media_list]
-    
+
+    async def get_recommendations(self, media_id: int, media_type: str = "anime") -> List[Dict[str, Any]]:
+        """Get recommendations for an anime/manga from AniList."""
+        type_filter = "ANIME" if media_type in [None, "anime"] else "MANGA"
+        query = """
+        query ($id: Int, $type: MediaType) {
+            Media(id: $id, type: $type) {
+                recommendations(sort: RATING_DESC) {
+                    nodes {
+                        mediaRecommendation {
+                            id
+                            title {
+                                romaji
+                                english
+                                native
+                            }
+                            type
+                            coverImage {
+                                large
+                                medium
+                            }
+                            averageScore
+                            genres
+                            description
+                        }
+                    }
+                }
+            }
+        }
+        """
+
+        result = await self._make_request(query, {"id": media_id, "type": type_filter})
+        media = result.get("data", {}).get("Media")
+        if not media:
+            return []
+
+        nodes = media.get("recommendations", {}).get("nodes", [])
+        recommendations = []
+        for node in nodes:
+            rec = node.get("mediaRecommendation")
+            if rec:
+                recommendations.append(self._transform_media(rec))
+        return recommendations[:10]
+
     def _transform_media(self, media: Dict[str, Any]) -> Dict[str, Any]:
         """Transform AniList media to standard format"""
         title = media.get("title", {})

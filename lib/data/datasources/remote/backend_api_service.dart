@@ -202,6 +202,24 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>(path);
   }
 
+  Future<Response<Map<String, dynamic>>> getRecommendations(
+    String contentId,
+    String contentType,
+  ) async {
+    String path;
+    switch (contentType) {
+      case 'tv':
+        path = '/api/v1/content/tv/$contentId/recommendations';
+      case 'anime':
+        path = '/api/v1/content/anime/$contentId/recommendations';
+      case 'manga':
+        path = '/api/v1/content/manga/$contentId/recommendations';
+      default:
+        path = '/api/v1/content/movie/$contentId/recommendations';
+    }
+    return _dio.get<Map<String, dynamic>>(path);
+  }
+
   Future<Response<Map<String, dynamic>>> getContentDetails(
     String contentId,
     String contentType,
@@ -364,6 +382,48 @@ class BackendApiService {
 
   Future<Response<Map<String, dynamic>>> getCollectionStats() async {
     return _dio.get<Map<String, dynamic>>('/api/v1/collections/stats');
+  }
+
+  // ====================
+  // Viewing History
+  // ====================
+
+  Future<Response<List<dynamic>>> getViewingHistory({
+    String? contentId,
+    String? contentType,
+    int limit = 100,
+  }) async {
+    return _dio.get<List<dynamic>>(
+      '/api/v1/viewing-history',
+      queryParameters: {
+        if (contentId != null) 'content_id': contentId,
+        if (contentType != null) 'content_type': contentType,
+        'limit': limit,
+      },
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> addViewingHistory(
+    Map<String, dynamic> body,
+  ) async {
+    return _dio.post<Map<String, dynamic>>(
+      '/api/v1/viewing-history',
+      data: body,
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> updateViewingHistory(
+    String entryId,
+    Map<String, dynamic> body,
+  ) async {
+    return _dio.put<Map<String, dynamic>>(
+      '/api/v1/viewing-history/$entryId',
+      data: body,
+    );
+  }
+
+  Future<Response<void>> deleteViewingHistory(String entryId) async {
+    return _dio.delete<void>('/api/v1/viewing-history/$entryId');
   }
 
   // ====================

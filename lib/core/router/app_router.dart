@@ -14,6 +14,7 @@ import '../../features/collection/presentation/screens/collection_screen.dart';
 import '../../features/discovery/presentation/screens/details_screen.dart';
 import '../../features/discovery/presentation/screens/home_screen.dart';
 import '../../features/discovery/presentation/screens/search_screen.dart';
+import '../../features/media/presentation/screens/media_details_screen.dart';
 import '../../features/gamification/presentation/screens/badges_screen.dart';
 import '../../features/gamification/presentation/screens/gamification_screen.dart';
 import '../../features/gamification/presentation/screens/quiz_screen.dart';
@@ -166,7 +167,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
-      // Details
+      // Details (legacy route, kept for backward compatibility)
       GoRoute(
         path: '${AppConstants.routeDetails}/:id',
         name: 'details',
@@ -174,6 +175,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           final type = state.uri.queryParameters['type'] ?? 'movie';
           return DetailsScreen(contentId: id, contentType: type);
+        },
+      ),
+
+      // Media Details (production route)
+      GoRoute(
+        path: '${AppConstants.routeMedia}/:type/:id',
+        name: 'media-details',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          final type = state.pathParameters['type'] ?? 'movie';
+          return MediaDetailsScreen(contentId: id, contentType: type);
         },
       ),
 

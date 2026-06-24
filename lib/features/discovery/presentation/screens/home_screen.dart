@@ -323,7 +323,7 @@ class _HeroCard extends StatelessWidget {
         TmdbImage.poster(item.posterPath);
     return GestureDetector(
       onTap: () => context.push(
-        '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+        '${AppConstants.routeMedia}/${_routeType(item.type)}/${item.id}',
       ),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 8),
@@ -617,7 +617,7 @@ class _PosterCard extends StatelessWidget {
     final url = TmdbImage.poster(item.posterPath);
     return GestureDetector(
       onTap: () => context.push(
-        '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+        '${AppConstants.routeMedia}/${_routeType(item.type)}/${item.id}',
       ),
       child: SizedBox(
         width: _w,
@@ -803,6 +803,22 @@ class _PosterFallback extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+String _routeType(String type) {
+  switch (type) {
+    case 'series':
+    case 'tv':
+      return 'tv';
+    case 'anime':
+      return 'anime';
+    case 'manga':
+      return 'manga';
+    case 'comic':
+      return 'comic';
+    default:
+      return 'movie';
   }
 }
 
