@@ -146,7 +146,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(
           AppConstants.routeAddToCollection,
-          extra: {'content': d},
+          extra: {'content': d.toContentEntity()},
         ),
         backgroundColor: AppColors.primary,
         icon: const Icon(Icons.add, color: Colors.white),
@@ -323,10 +323,49 @@ class _HeaderSection extends StatelessWidget {
                 const SizedBox(height: 8),
                 _StatusBadge(status: details.status!),
               ],
+              const SizedBox(height: 16),
+              _AddButton(content: details),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.content});
+  final ContentDetails content;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => context.push(
+        AppConstants.routeAddToCollection,
+        extra: {'content': content.toContentEntity()},
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add, color: Colors.white, size: 18),
+            SizedBox(width: 6),
+            Text(
+              'Ajouter à ma collection',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

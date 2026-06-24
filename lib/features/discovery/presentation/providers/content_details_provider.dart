@@ -68,6 +68,23 @@ class ContentDetails {
   bool get hasVideos =>
       videosByCategory.values.any((list) => list.isNotEmpty) ||
       videos.isNotEmpty;
+
+  ContentEntity toContentEntity() => ContentEntity(
+        id: id,
+        title: title,
+        type: type,
+        originalTitle: originalTitle,
+        overview: overview,
+        posterPath: posterPath,
+        backdropPath: backdropPath,
+        rating: rating,
+        releaseDate: releaseDate,
+        releaseYear: releaseYear,
+        runtime: runtime,
+        genres: genres,
+        status: status,
+        originalLanguage: originalLanguage,
+      );
 }
 
 class CastMember {
