@@ -67,8 +67,28 @@ async def get_search_suggestions(
     limit: int = Query(10, ge=1, le=20),
     current_user: Optional[dict] = Depends(get_current_user_optional)
 ):
-    """Get search suggestions (autocomplete)"""
-    # This would use a cached search index
-    return {
-        "suggestions": []
-    }
+    """Get search suggestions (autocomplete) from TMDb and AniList."""
+    suggestions = []
+    seen = set()
+
+    try:
+        tmdb_results = await tmdb_service.search(q, None, 1)
+        for item in tmdb_results.get("results", []):
+            title = item.get("title") or item.get("name") or item.get("original_title") or item.get("original_name")
+            if title and title.lower() not in seen:
+                seen.add(title.lower())
+                suggestions.append(title)
+    except Exception:
+        pass
+
+    try:
+        anilist_results = await anilist_service.search(q, None, 1)
+        for item in anilist_results:
+            title = item.get("title", {}).get("romaji") or item.get("title", {}).get("english")
+            if title and title.lower() not in seen:
+                seen.add(title.lower())
+                suggestions.append(title)
+    except Exception:
+        pass
+
+    return {"suggestions": suggestions[:limit]}
