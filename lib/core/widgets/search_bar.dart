@@ -5,15 +5,19 @@ class PremiumSearchBar extends StatelessWidget {
   const PremiumSearchBar({
     super.key,
     this.controller,
+    this.focusNode,
     this.hintText = 'Rechercher...',
     this.onChanged,
+    this.onSubmitted,
     this.onClear,
     this.onTap,
     this.isReadOnly = false,
   });
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final String hintText;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
   final VoidCallback? onTap;
   final bool isReadOnly;
@@ -51,7 +55,10 @@ class PremiumSearchBar extends StatelessWidget {
                     )
                   : TextField(
                       controller: controller,
+                      focusNode: focusNode,
                       onChanged: onChanged,
+                      onSubmitted: onSubmitted,
+                      textInputAction: TextInputAction.search,
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 16,
