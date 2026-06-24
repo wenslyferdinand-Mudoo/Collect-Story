@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/constants/ui_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
@@ -21,7 +22,7 @@ class ProfileScreen extends ConsumerWidget {
         slivers: [
           // Profile Header
           SliverToBoxAdapter(
-            child: _buildProfileHeader(displayName),
+            child: _buildProfileHeader(context, user?.photoUrl, displayName),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -119,7 +120,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   _buildSettingsSection(context, ref),
-                  const SizedBox(height: 80),
+                  const SizedBox(height: kBottomNavSpace),
                 ],
               ),
             ),
@@ -129,7 +130,12 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildProfileHeader(String displayName) {
+  Widget _buildProfileHeader(
+    BuildContext context,
+    String? photoUrl,
+    String displayName,
+  ) {
+    final hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
     return Container(
       padding: const EdgeInsets.only(top: 60, bottom: 20),
       decoration: BoxDecoration(
@@ -148,13 +154,21 @@ class ProfileScreen extends ConsumerWidget {
             width: 100,
             height: 100,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.accentOrange.withValues(alpha: 0.8),
-                  AppColors.accentOrange.withValues(alpha: 0.4),
-                ],
-              ),
+              gradient: hasPhoto
+                  ? null
+                  : LinearGradient(
+                      colors: [
+                        AppColors.accentOrange.withValues(alpha: 0.8),
+                        AppColors.accentOrange.withValues(alpha: 0.4),
+                      ],
+                    ),
               shape: BoxShape.circle,
+              image: hasPhoto
+                  ? DecorationImage(
+                      image: NetworkImage(photoUrl),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
               boxShadow: [
                 BoxShadow(
                   color: AppColors.accentOrange.withValues(alpha: 0.4),
@@ -163,16 +177,20 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            child: Center(
-              child: Text(
-                displayName.isNotEmpty ? displayName[0].toUpperCase() : 'C',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 40,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            child: hasPhoto
+                ? null
+                : Center(
+                    child: Text(
+                      displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'C',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 40,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 16),
           Text(
@@ -181,6 +199,19 @@ class ProfileScreen extends ConsumerWidget {
               fontSize: 22,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => context.push(AppConstants.routeEditProfile),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Modifier le profil'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.textPrimary,
+              side: const BorderSide(color: AppColors.surfaceVariant),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
             ),
           ),
         ],
@@ -264,30 +295,34 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Widget _buildSettingsSection(BuildContext context, WidgetRef ref) {
-    final settings = [
+    // Each tile now has a real `action` callback. Tapping any of the four
+    // entries opens the central Settings screen — sub-screens (notifications,
+    // privacy, help, about) will be added in P2 and routed from there.
+    void openSettings() => context.push(AppConstants.routeSettings);
+    final settings = <Map<String, Object>>[
       {
         'icon': Icons.notifications_outlined,
         'title': 'Notifications',
         'color': Colors.blueAccent,
-        'action': null,
+        'action': openSettings,
       },
       {
         'icon': Icons.lock_outline,
         'title': 'Confidentialité',
         'color': Colors.green,
-        'action': null,
+        'action': openSettings,
       },
       {
         'icon': Icons.help_outline,
         'title': 'Aide & Support',
         'color': AppColors.accentOrange,
-        'action': null,
+        'action': openSettings,
       },
       {
         'icon': Icons.info_outline,
         'title': 'À propos',
         'color': Colors.purple,
-        'action': null,
+        'action': openSettings,
       },
     ];
 
@@ -328,7 +363,7 @@ class ProfileScreen extends ConsumerWidget {
                 Icons.chevron_right,
                 color: AppColors.textTertiary,
               ),
-              onTap: () {},
+              onTap: setting['action'] as VoidCallback?,
             ),
           );
         }),

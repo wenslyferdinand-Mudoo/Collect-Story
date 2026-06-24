@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/router/app_router.dart';
 import '../core/services/connectivity_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/theme_provider.dart';
+import '../core/widgets/gamification_listener.dart';
 
 class CollectStoryApp extends ConsumerWidget {
   const CollectStoryApp({super.key});
@@ -11,37 +13,46 @@ class CollectStoryApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    // Guard against stream errors: default to online during loading/error
     final isOnline = ref.watch(isOnlineProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp.router(
       title: 'Collect Story',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.dark,
+      themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) {
-        return Column(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              height: isOnline ? 0 : 28,
-              color: AppColors.error,
-              child: isOnline
-                  ? const SizedBox.shrink()
-                  : const Center(
-                      child: Text(
-                        'Pas de connexion internet',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                height: isOnline ? 0 : 28,
+                color: AppColors.error,
+                child: isOnline
+                    ? const SizedBox.shrink()
+                    : const Center(
+                        child: Text(
+                          'Pas de connexion internet',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-            ),
-            Expanded(child: child ?? const SizedBox.shrink()),
-          ],
+              ),
+              Expanded(
+                child: GamificationListener(
+                  child: child ?? const SizedBox(),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

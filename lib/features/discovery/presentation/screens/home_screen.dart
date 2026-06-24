@@ -1,9 +1,14 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/constants/ui_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/tmdb_image.dart';
+import '../../../../domain/entities/content_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
 
@@ -15,8 +20,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final ScrollController _scrollController = ScrollController();
-
   @override
   void initState() {
     super.initState();
@@ -26,160 +29,136 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final discoveryState = ref.watch(discoveryProvider);
+    final state = ref.watch(discoveryProvider);
+    final hero = state.trending.take(5).toList(growable: false);
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        controller: _scrollController,
-        slivers: [
-          // App Bar with Search
-          SliverToBoxAdapter(child: _buildHeader()),
-
-          // Hero Carousel
-          SliverToBoxAdapter(
-            child: _buildHeroSection(discoveryState.trending.take(5).toList()),
-          ),
-
-          // Categories
-          SliverToBoxAdapter(child: _buildCategories()),
-
-          // Trending Section
-          SliverToBoxAdapter(
-            child: _buildContentSection(
-              title: 'Tendances',
-              items: discoveryState.trending,
-              onSeeAll: () {},
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => ref.read(discoveryProvider.notifier).refresh(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _Header()),
+            SliverToBoxAdapter(
+              child: _HeroSection(items: hero, isLoading: state.isLoading),
             ),
-          ),
-
-          // Popular Section
-          SliverToBoxAdapter(
-            child: _buildContentSection(
-              title: 'Populaire',
-              items: discoveryState.popular,
-              onSeeAll: () {},
+            const SliverToBoxAdapter(child: _Categories()),
+            SliverToBoxAdapter(
+              child: _ContentRail(
+                title: 'Tendances',
+                items: state.trending,
+                isLoading: state.isLoading,
+              ),
             ),
-          ),
-
-          // Top Rated Section
-          SliverToBoxAdapter(
-            child: _buildContentSection(
-              title: 'Les Mieux Notés',
-              items: discoveryState.topRated,
-              onSeeAll: () {},
+            SliverToBoxAdapter(
+              child: _ContentRail(
+                title: 'Populaire',
+                items: state.popular,
+                isLoading: state.isLoading,
+              ),
             ),
-          ),
-
-          // Bottom padding
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
+            SliverToBoxAdapter(
+              child: _ContentRail(
+                title: 'Les mieux notés',
+                items: state.topRated,
+                isLoading: state.isLoading,
+              ),
+            ),
+            if (state.error != null && !state.hasContent)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _ErrorState(
+                  message: state.error!,
+                  onRetry: () =>
+                      ref.read(discoveryProvider.notifier).loadHomeData(),
+                ),
+              ),
+            const SliverToBoxAdapter(
+              child: SizedBox(height: kBottomNavSpace),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Widget _buildHeader() {
+// ============================================================================
+// Header
+// ============================================================================
+
+class _Header extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     return SafeArea(
+      bottom: false,
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Collect Story',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Découvre ton prochain coup de cœur',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textSecondary.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  ],
-                ),
-                // User XP Badge
-                Consumer(
-                  builder: (context, ref, _) {
-                    final user = ref.watch(authProvider).user;
-                    final xp = user?.totalXp ?? 0;
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            AppColors.xpGradientStart,
-                            AppColors.xpGradientEnd,
-                          ],
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Collect Story',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
-                        borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star, size: 16, color: Colors.black),
-                          const SizedBox(width: 4),
-                          Text(
-                            '$xp XP',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black,
-                            ),
-                          ),
-                        ],
+                      SizedBox(height: 2),
+                      Text(
+                        'Découvre ton prochain coup de cœur',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
+                _XpBadge(),
               ],
             ),
             const SizedBox(height: 16),
-            // Search Bar
             GestureDetector(
               onTap: () => context.go(AppConstants.routeSearch),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 12,
+                  vertical: 14,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                    color: AppColors.surfaceVariant.withValues(alpha: 0.4),
                   ),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.search, color: AppColors.textTertiary),
+                    Icon(Icons.search, color: AppColors.textTertiary, size: 20),
                     SizedBox(width: 12),
-                    Text(
-                      'Rechercher films, séries, anime...',
-                      style: TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 14,
+                    Expanded(
+                      child: Text(
+                        'Rechercher films, séries, anime…',
+                        style: TextStyle(
+                          color: AppColors.textTertiary,
+                          fontSize: 14,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -191,213 +170,397 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
   }
+}
 
-  Widget _buildHeroSection(List<dynamic> items) {
-    if (items.isEmpty) {
-      return Container(
-        height: 200,
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+class _XpBadge extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authProvider).user;
+    final xp = user?.totalXp ?? 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
         ),
-        child: const Center(child: CircularProgressIndicator()),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star, size: 16, color: Colors.black),
+          const SizedBox(width: 4),
+          Text(
+            '$xp XP',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Hero Carousel
+// ============================================================================
+
+class _HeroSection extends StatefulWidget {
+  const _HeroSection({required this.items, required this.isLoading});
+  final List<ContentEntity> items;
+  final bool isLoading;
+
+  @override
+  State<_HeroSection> createState() => _HeroSectionState();
+}
+
+class _HeroSectionState extends State<_HeroSection> {
+  final _controller = PageController(viewportFraction: 0.92);
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.items.isEmpty) {
+      if (!widget.isLoading) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Container(
+            height: 220,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+              ),
+            ),
+            child: const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.live_tv_rounded,
+                    color: AppColors.textTertiary,
+                    size: 36,
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Aucune tendance disponible',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: _ShimmerBox(
+          height: 220,
+          borderRadius: BorderRadius.circular(20),
+        ),
       );
     }
 
-    return SizedBox(
-      height: 280,
-      child: PageView.builder(
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          return Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.surface,
-                  AppColors.surface.withValues(alpha: 0.8),
-                ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 220,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: widget.items.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, i) => _HeroCard(item: widget.items[i]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              widget.items.length,
+              (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _index ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: i == _index
+                      ? AppColors.primary
+                      : AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(3),
+                ),
               ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Placeholder for poster
-                  const ColoredBox(
-                    color: AppColors.surfaceVariant,
-                    child: Center(
-                      child: Icon(
-                        Icons.movie,
-                        size: 80,
-                        color: AppColors.textTertiary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.item});
+  final ContentEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = TmdbImage.backdrop(item.backdropPath) ??
+        TmdbImage.poster(item.posterPath);
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+      ),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: AppColors.surface,
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.shadowMedium,
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (url != null)
+                CachedNetworkImage(
+                  imageUrl: url,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => const _ShimmerFill(),
+                  errorWidget: (_, __, ___) => const _PosterFallback(),
+                )
+              else
+                const _PosterFallback(),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xCC000000)],
+                    stops: [0.45, 1.0],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'TENDANCE',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: 0.6,
+                        ),
                       ),
                     ),
-                  ),
-                  // Gradient overlay
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.8),
-                        ],
-                        stops: const [0.5, 1.0],
+                    const SizedBox(height: 8),
+                    Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  // Content info
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 6),
+                    Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                        if (item.rating != null) ...[
+                          const Icon(
+                            Icons.star,
+                            size: 16,
+                            color: AppColors.accentGold,
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'TENDANCE',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                          const SizedBox(width: 4),
+                          Text(
+                            item.rating!.toStringAsFixed(1),
+                            style: const TextStyle(
                               color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Titre du Film',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                          const SizedBox(width: 12),
+                        ],
+                        if (item.releaseYear != null)
+                          Text(
+                            '${item.releaseYear}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.star,
-                              size: 16,
-                              color: AppColors.accentGold,
-                            ),
-                            const SizedBox(width: 4),
-                            const Text(
-                              '8.5',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Text(
-                              '2024 • Action, Drame',
-                              style: TextStyle(
-                                color: AppColors.textSecondary
-                                    .withValues(alpha: 0.8),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
     );
   }
+}
 
-  Widget _buildCategories() {
-    final categories = [
-      {'icon': Icons.movie, 'label': 'Films', 'type': 'movie'},
-      {'icon': Icons.tv, 'label': 'Séries', 'type': 'series'},
-      {'icon': Icons.animation, 'label': 'Anime', 'type': 'anime'},
-      {'icon': Icons.menu_book, 'label': 'Manga', 'type': 'manga'},
-      {'icon': Icons.favorite, 'label': 'Favoris', 'type': 'favorites'},
+// ============================================================================
+// Categories
+// ============================================================================
+
+class _Categories extends StatelessWidget {
+  const _Categories();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      _CatData(Icons.movie_rounded, 'Films', 'movie'),
+      _CatData(Icons.tv_rounded, 'Séries', 'series'),
+      _CatData(Icons.animation, 'Anime', 'anime'),
+      _CatData(Icons.menu_book_rounded, 'Manga', 'manga'),
+      _CatData(Icons.favorite_rounded, 'Favoris', 'favorites'),
     ];
-
-    return Container(
-      height: 100,
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: categories.length,
-        itemBuilder: (context, index) {
-          final category = categories[index];
-          return GestureDetector(
-            onTap: () {
-              // Filter by category
-            },
-            child: Container(
-              width: 72,
-              margin: const EdgeInsets.only(right: 12),
-              child: Column(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.surfaceVariant.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Icon(
-                      category['icon'] as IconData,
-                      color: AppColors.primary,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    category['label'] as String,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: SizedBox(
+        height: 88,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => _CategoryChip(data: items[i]),
+        ),
       ),
     );
   }
+}
 
-  Widget _buildContentSection({
-    required String title,
-    required List<dynamic> items,
-    required VoidCallback onSeeAll,
-  }) {
+class _CatData {
+  const _CatData(this.icon, this.label, this.type);
+  final IconData icon;
+  final String label;
+  final String type;
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({required this.data});
+  final _CatData data;
+
+  void _onTap(BuildContext context) {
+    // 'favorites' has no search analog yet → fall back to collection.
+    if (data.type == 'favorites') {
+      context.go(AppConstants.routeCollection);
+      return;
+    }
+    // Push search screen (it will handle category selection in P2 via query
+    // params). For now we just go there so the chip is no longer dead.
+    context.go(AppConstants.routeSearch);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _onTap(context),
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.surfaceVariant.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Icon(data.icon, color: AppColors.primary, size: 26),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              data.label,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Content rail (Trending / Popular / Top rated)
+// ============================================================================
+
+class _ContentRail extends StatelessWidget {
+  const _ContentRail({
+    required this.title,
+    required this.items,
+    required this.isLoading,
+  });
+
+  final String title;
+  final List<ContentEntity> items;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final showSkeleton = items.isEmpty && isLoading;
+    final empty = items.isEmpty && !isLoading;
+    if (empty) return const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -409,126 +572,273 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: AppColors.textPrimary,
                 ),
               ),
-              TextButton(onPressed: onSeeAll, child: const Text('Voir tout')),
+              TextButton(
+                onPressed: () => context.go(AppConstants.routeSearch),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Voir tout'),
+              ),
             ],
           ),
         ),
         SizedBox(
-          height: 200,
-          child: items.isEmpty
-              ? ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: 5,
-                  itemBuilder: (context, index) {
-                    return _buildPosterPlaceholder();
-                  },
-                )
-              : ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    return _buildPosterCard(items[index]);
-                  },
-                ),
+          height: 250,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: showSkeleton ? 6 : items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => showSkeleton
+                ? const _PosterSkeleton()
+                : _PosterCard(item: items[i]),
+          ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildPosterPlaceholder() {
-    return Container(
-      width: 130,
-      margin: const EdgeInsets.only(right: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-    );
-  }
+// ============================================================================
+// Poster card (real data)
+// ============================================================================
 
-  Widget _buildPosterCard(dynamic item) {
+class _PosterCard extends StatelessWidget {
+  const _PosterCard({required this.item});
+  final ContentEntity item;
+
+  static const double _w = 140;
+  static const double _imgH = 190;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = TmdbImage.poster(item.posterPath);
     return GestureDetector(
-      onTap: () {
-        if (item != null) {
-          context.push(
-            '${AppConstants.routeDetails}/${item.id}?type=${item.type ?? 'movie'}',
-          );
-        }
-      },
-      child: Container(
-        width: 130,
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
-                child: ColoredBox(
-                  color: AppColors.surfaceVariant,
-                  child: Center(
-                    child: Icon(
-                      Icons.movie,
-                      size: 40,
-                      color: AppColors.textTertiary,
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: () => context.push(
+        '${AppConstants.routeDetails}/${item.id}?type=${item.type}',
+      ),
+      child: SizedBox(
+        width: _w,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: _w,
+                height: _imgH,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    const Text(
-                      'Titre',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.star,
-                          size: 12,
-                          color: AppColors.accentGold,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          '8.5',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color:
-                                AppColors.textSecondary.withValues(alpha: 0.8),
+                    if (url != null)
+                      CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => const _ShimmerFill(),
+                        errorWidget: (_, __, ___) => const _PosterFallback(),
+                      )
+                    else
+                      const _PosterFallback(),
+                    if (item.rating != null && item.rating! > 0)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star,
+                                size: 11,
+                                color: AppColors.accentGold,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                item.rating!.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              item.title,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (item.releaseYear != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${item.releaseYear}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textTertiary,
+                  ),
+                  maxLines: 1,
+                ),
+              ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Skeletons / fallbacks
+// ============================================================================
+
+class _PosterSkeleton extends StatelessWidget {
+  const _PosterSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 140,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ShimmerBox(
+            height: 190,
+            width: 140,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          const SizedBox(height: 6),
+          _ShimmerBox(
+            height: 12,
+            width: 110,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          const SizedBox(height: 4),
+          _ShimmerBox(
+            height: 10,
+            width: 60,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShimmerBox extends StatelessWidget {
+  const _ShimmerBox({
+    required this.height,
+    this.width,
+    required this.borderRadius,
+  });
+  final double height;
+  final double? width;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer.fromColors(
+      baseColor: AppColors.surface,
+      highlightColor: AppColors.surfaceVariant,
+      child: Container(
+        height: height,
+        width: width,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: borderRadius,
+        ),
+      ),
+    );
+  }
+}
+
+class _ShimmerFill extends StatelessWidget {
+  const _ShimmerFill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer.fromColors(
+      baseColor: AppColors.surface,
+      highlightColor: AppColors.surfaceVariant,
+      child: Container(color: AppColors.surface),
+    );
+  }
+}
+
+class _PosterFallback extends StatelessWidget {
+  const _PosterFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: AppColors.surfaceVariant,
+      child: Center(
+        child: Icon(
+          Icons.movie_outlined,
+          size: 36,
+          color: AppColors.textTertiary,
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 48,
+            color: AppColors.textTertiary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Réessayer'),
+          ),
+        ],
       ),
     );
   }

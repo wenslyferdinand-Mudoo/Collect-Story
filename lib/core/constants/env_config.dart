@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Environment Configuration
@@ -40,12 +43,34 @@ class EnvConfig {
   // Backend URLs
   // ====================
 
-  /// FastAPI Backend Base URL
-  static String get fastApiBaseUrl =>
-      dotenv.env['FASTAPI_BASE_URL'] ?? 'https://api.collectstory.app';
+  /// FastAPI Backend Base URL.
+  ///
+  /// Behavior:
+  /// - Reads `FASTAPI_BASE_URL` from `.env` if present.
+  /// - On Android emulator (debug), `localhost`/`127.0.0.1` are rewritten to
+  ///   `10.0.2.2` so calls actually reach the host machine.
+  /// - Falls back to `https://api.collectstory.app` (production default).
+  static String get fastApiBaseUrl {
+    final raw = (dotenv.env['FASTAPI_BASE_URL'] ?? '').trim();
+    final base = raw.isNotEmpty ? raw : 'https://api.collectstory.app';
 
-  /// FastAPI API Key
-  static String get fastApiApiKey => dotenv.env['FASTAPI_API_KEY'] ?? '';
+    if (kDebugMode && !kIsWeb) {
+      try {
+        if (Platform.isAndroid &&
+            (base.contains('localhost') || base.contains('127.0.0.1'))) {
+          return base
+              .replaceFirst('localhost', '10.0.2.2')
+              .replaceFirst('127.0.0.1', '10.0.2.2');
+        }
+      } catch (_) {/* Platform may be unavailable in some test envs */}
+    }
+    return base;
+  }
+
+  /// FastAPI internal API key. Falls back to legacy `INTERNAL_API_KEY` so the
+  /// app keeps working even if the .env still uses the old variable name.
+  static String get fastApiApiKey =>
+      dotenv.env['FASTAPI_API_KEY'] ?? dotenv.env['INTERNAL_API_KEY'] ?? '';
 
   // ====================
   // Firebase - Web

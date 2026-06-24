@@ -4,8 +4,9 @@ JWT authentication, API key validation, and security utilities
 """
 
 import secrets
+import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Set
 
 import jwt
 from fastapi import Depends, HTTPException, Security, status
@@ -28,25 +29,57 @@ internal_key_header = APIKeyHeader(name="X-Internal-Key", auto_error=False)
 # JWT Utilities
 # ====================
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Refresh token revocation list
+# ─────────────────────────────────────────────────────────────────────────────
+# In-memory list of revoked refresh-token JTIs (jwt id). Production deployments
+# should swap this for Redis (set with TTL = refresh expiry) so revocations
+# survive restarts and are shared across workers. The interface intentionally
+# stays a tiny set of free functions so the swap is a one-file change.
+
+_revoked_refresh_jtis: Set[str] = set()
+
+
+def revoke_refresh_jti(jti: str) -> None:
+    """Mark a refresh token's JTI as revoked. No-op if already revoked."""
+    if jti:
+        _revoked_refresh_jtis.add(jti)
+
+
+def is_refresh_jti_revoked(jti: str) -> bool:
+    """Check whether a refresh token has been revoked."""
+    return bool(jti) and jti in _revoked_refresh_jtis
+
+
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
     """Create JWT access token"""
     to_encode = data.copy()
-    
+
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
-    
-    to_encode.update({"exp": expire, "type": "access"})
+
+    to_encode.update({
+        "exp": expire,
+        "iat": datetime.utcnow(),
+        "type": "access",
+        "jti": uuid.uuid4().hex,
+    })
     encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 
 
 def create_refresh_token(data: Dict[str, Any]) -> str:
-    """Create JWT refresh token"""
+    """Create JWT refresh token with a unique `jti` so it can be revoked."""
     to_encode = data.copy()
     expire = datetime.utcnow() + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire, "type": "refresh"})
+    to_encode.update({
+        "exp": expire,
+        "iat": datetime.utcnow(),
+        "type": "refresh",
+        "jti": uuid.uuid4().hex,
+    })
     encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 

@@ -43,20 +43,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     await prefs.setBool('has_seen_onboarding', true);
   }
 
-  void _nextPage() {
+  Future<void> _nextPage() async {
     if (_currentPage < _pages.length - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
     } else {
-      _markOnboardingSeen();
+      await _markOnboardingSeen();
+      if (!mounted) return;
       context.go(AppConstants.routeLogin);
     }
   }
 
-  void _skip() {
-    _markOnboardingSeen();
+  Future<void> _skip() async {
+    await _markOnboardingSeen();
+    if (!mounted) return;
     context.go(AppConstants.routeLogin);
   }
 

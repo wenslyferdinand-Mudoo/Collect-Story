@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logger/logger.dart';
 
 import '../../domain/entities/content_entity.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
@@ -17,30 +18,97 @@ import '../../features/gamification/presentation/screens/badges_screen.dart';
 import '../../features/gamification/presentation/screens/gamification_screen.dart';
 import '../../features/gamification/presentation/screens/quiz_screen.dart';
 import '../../features/profile/presentation/screens/dashboard_screen.dart';
+import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/profile/presentation/screens/premium_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/profile/presentation/screens/settings_screen.dart';
+import '../../features/profile/presentation/screens/sub/language_settings_screen.dart';
+import '../../features/profile/presentation/screens/sub/notifications_settings_screen.dart';
+import '../../features/profile/presentation/screens/sub/privacy_settings_screen.dart';
 import '../../features/shell/presentation/screens/main_shell_screen.dart';
 import '../constants/app_constants.dart';
+import '../theme/app_theme.dart';
+import 'router_providers.dart';
+
+/// Single source of truth for navigation. Listens to:
+///   - [authProvider]       (auth state machine: initial/loading/auth/unauth/error)
+///   - [splashCompletedProvider] (splash animation finished)
+///
+/// All navigation decisions live here. Screens (Splash, Login, Register)
+/// never call `context.go()` to change auth-related routes — that would
+/// race with the redirect and cause loops/black screens.
+class _RouterNotifier extends ChangeNotifier {
+  _RouterNotifier(this._ref) {
+    _ref
+      ..listen<AuthState>(authProvider, (prev, next) {
+        _logger.d('[Router] auth: ${prev?.status} → ${next.status}');
+        notifyListeners();
+      })
+      ..listen<bool>(splashCompletedProvider, (_, completed) {
+        _logger.d('[Router] splashCompleted = $completed');
+        notifyListeners();
+      });
+  }
+
+  final Ref _ref;
+  final Logger _logger = Logger();
+
+  String? redirect(BuildContext context, GoRouterState state) {
+    final auth = _ref.read(authProvider);
+    final splashCompleted = _ref.read(splashCompletedProvider);
+    final hasSeenOnboarding = _ref.read(hasSeenOnboardingProvider);
+    final path = state.matchedLocation;
+
+    final isSplash = path == AppConstants.routeSplash;
+    final isOnboarding = path == AppConstants.routeOnboarding;
+    final isLogin = path == AppConstants.routeLogin;
+    final isRegister = path == AppConstants.routeRegister;
+    final isAuthRoute = isLogin || isRegister;
+
+    _logger.d('[Router] redirect path=$path '
+        'auth=${auth.status} splash=$splashCompleted onboarded=$hasSeenOnboarding');
+
+    // ── Phase 1: Wait for Firebase first event AND splash animation ─────────
+    // Both gates must be open before any auth-driven redirect happens.
+    if (auth.isInitial || !splashCompleted) {
+      return isSplash ? null : AppConstants.routeSplash;
+    }
+
+    // ── Phase 2: An auth operation is mid-flight ────────────────────────────
+    // Don't redirect — let the screen show its loading indicator.
+    if (auth.isLoading) return null;
+
+    // ── Phase 3: Authenticated user ─────────────────────────────────────────
+    if (auth.isAuthenticated) {
+      if (isSplash || isOnboarding || isAuthRoute) {
+        _logger.i('[Router] authenticated → routeHome');
+        return AppConstants.routeHome;
+      }
+      return null;
+    }
+
+    // ── Phase 4: Unauthenticated (incl. error state) ────────────────────────
+    if (isSplash) {
+      final dest = hasSeenOnboarding
+          ? AppConstants.routeLogin
+          : AppConstants.routeOnboarding;
+      _logger.i('[Router] unauth from splash → $dest');
+      return dest;
+    }
+    if (isOnboarding || isAuthRoute) return null;
+
+    _logger.i('[Router] unauth on protected route → routeLogin');
+    return AppConstants.routeLogin;
+  }
+}
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authProvider);
+  final notifier = _RouterNotifier(ref);
 
   return GoRouter(
     initialLocation: AppConstants.routeSplash,
-    redirect: (context, state) {
-      final isLoggedIn = authState.isAuthenticated;
-      final isSplash = state.matchedLocation == AppConstants.routeSplash;
-      final isOnboarding =
-          state.matchedLocation == AppConstants.routeOnboarding;
-      final isAuthRoute = state.matchedLocation == AppConstants.routeLogin ||
-          state.matchedLocation == AppConstants.routeRegister;
-
-      if (isSplash || isOnboarding) return null;
-      if (!isLoggedIn && !isAuthRoute) return AppConstants.routeLogin;
-      if (isLoggedIn && isAuthRoute) return AppConstants.routeHome;
-      return null;
-    },
+    refreshListenable: notifier,
+    redirect: notifier.redirect,
     routes: [
       // Splash & Onboarding
       GoRoute(
@@ -116,7 +184,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
           final content = extra?['content'] as ContentEntity?;
-          if (content == null) return const SizedBox.shrink();
+          if (content == null) {
+            return const Scaffold(
+              backgroundColor: AppColors.background,
+              body: Center(
+                child: Text(
+                  'Contenu introuvable',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            );
+          }
           return AddToCollectionScreen(content: content);
         },
       ),
@@ -150,6 +228,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
+        path: AppConstants.routeSettingsNotifications,
+        name: 'settings-notifications',
+        builder: (context, state) => const NotificationsSettingsScreen(),
+      ),
+      GoRoute(
+        path: AppConstants.routeSettingsPrivacy,
+        name: 'settings-privacy',
+        builder: (context, state) => const PrivacySettingsScreen(),
+      ),
+      GoRoute(
+        path: AppConstants.routeSettingsLanguage,
+        name: 'settings-language',
+        builder: (context, state) => const LanguageSettingsScreen(),
+      ),
+      GoRoute(
+        path: AppConstants.routeEditProfile,
+        name: 'edit-profile',
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
         path: AppConstants.routePremium,
         name: 'premium',
         builder: (context, state) => const PremiumScreen(),
@@ -158,9 +256,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
     // Error page
     errorBuilder: (context, state) => Scaffold(
+      backgroundColor: AppColors.background,
       body: Center(
         child: Text(
-          'Page not found: ${state.uri.path}',
+          'Page introuvable: ${state.uri.path}',
           style: const TextStyle(color: Colors.white),
         ),
       ),

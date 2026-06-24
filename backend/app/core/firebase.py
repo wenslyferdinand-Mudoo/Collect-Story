@@ -47,6 +47,19 @@ def initialize_firebase():
         })
 
 
+def is_firebase_initialized() -> bool:
+    """Return True if the Firebase Admin SDK has a default app registered.
+
+    Used by the readiness probe so the orchestrator can stop routing traffic
+    if the SDK failed to start (e.g. invalid service account credentials).
+    """
+    try:
+        firebase_admin.get_app()
+        return True
+    except ValueError:
+        return False
+
+
 def get_firestore_client():
     """Get Firestore client"""
     initialize_firebase()
@@ -157,6 +170,27 @@ class FirestoreService:
         doc_ref.set(collection_data)
         collection_data["id"] = doc_ref.id
         return collection_data
+    
+    def get_collection_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
+        """Get a collection item by its document id."""
+        doc = self.db.collection("collections").document(item_id).get()
+        if not doc.exists:
+            return None
+        data = doc.to_dict()
+        data["id"] = doc.id
+        return data
+    
+    def update_collection(self, item_id: str, collection_data: Dict[str, Any]):
+        """Update an existing collection item"""
+        collection_data["updatedAt"] = firestore.SERVER_TIMESTAMP
+        doc_ref = self.db.collection("collections").document(item_id)
+        doc_ref.update(collection_data)
+        return {**collection_data, "id": item_id}
+    
+    def delete_collection(self, item_id: str):
+        """Delete a collection item"""
+        self.db.collection("collections").document(item_id).delete()
+        return {"message": "Item removed", "item_id": item_id}
     
     # Gamification - User Stats
     def get_user_stats(self, user_id: str) -> Optional[Dict[str, Any]]:

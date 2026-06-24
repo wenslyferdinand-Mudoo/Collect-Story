@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:collect_story/core/constants/env_config.dart';
 import 'package:collect_story/core/di/injection.dart';
 import 'package:collect_story/core/services/permission_service.dart';
@@ -11,7 +13,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:logger/logger.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/router/router_providers.dart';
 import 'firebase_options.dart';
 
 final logger = Logger();
@@ -40,29 +44,45 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Initialize Firebase
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // Initialize Firebase — try env options first, fall back to native google-services.json
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    logger.i('[main] ✅ Firebase initialized with env options');
+  } catch (e) {
+    logger.w(
+      '[main] Firebase env options failed ($e), retrying with native config',
+    );
+    try {
+      await Firebase.initializeApp();
+      logger.i('[main] ✅ Firebase initialized with native config');
+    } catch (e2) {
+      logger.e('[main] ❌ Firebase initialization failed: $e2');
+      // Continue — app will run without Firebase features
+    }
+  }
 
-  // Initialize Crashlytics
-  FlutterError.onError = (errorDetails) {
-    FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-  };
-
-  PlatformDispatcher.instance.onError = (error, stack) {
-    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-    return true;
-  };
+  // Initialize Crashlytics (only if Firebase initialized)
+  try {
+    FlutterError.onError = (errorDetails) {
+      FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  } catch (e) {
+    logger.w('Crashlytics setup failed: $e');
+  }
 
   // Initialize Hive
   await Hive.initFlutter();
-
-  // Request startup permissions (notifications etc.)
-  await PermissionService.requestStartupPermissions();
+  logger.i('[main] ✅ Hive initialized');
 
   // Initialize dependency injection
   await configureDependencies();
+  logger.i('[main] ✅ DI initialized');
 
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
@@ -74,9 +94,28 @@ void main() async {
     ),
   );
 
+  // Pre-load onboarding flag synchronously so the GoRouter redirect can
+  // read it without async work (prevents flicker / race conditions).
+  var hasSeenOnboarding = false;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+    logger.i('[main] ✅ hasSeenOnboarding=$hasSeenOnboarding');
+  } catch (e) {
+    logger.w('[main] Could not read hasSeenOnboarding: $e');
+  }
+
+  logger.i('[main] ✅ runApp starting');
+
   runApp(
-    const ProviderScope(
-      child: CollectStoryApp(),
+    ProviderScope(
+      overrides: [
+        hasSeenOnboardingProvider.overrideWithValue(hasSeenOnboarding),
+      ],
+      child: const CollectStoryApp(),
     ),
   );
+
+  // Defer permission requests — NEVER block runApp with dialogs
+  unawaited(PermissionService.requestStartupPermissions());
 }

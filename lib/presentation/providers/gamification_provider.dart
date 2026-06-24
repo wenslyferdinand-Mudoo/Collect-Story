@@ -94,11 +94,45 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
 
   final BackendApiService _api;
 
+  int _readInt(Map<String, dynamic>? map, List<String> keys, int fallback) {
+    if (map == null) return fallback;
+    for (final key in keys) {
+      final value = map[key];
+      if (value is num) return value.toInt();
+    }
+    return fallback;
+  }
+
+  Set<String> _extractBadgeIds(dynamic raw) {
+    final ids = <String>{};
+
+    Iterable<dynamic> source;
+    if (raw is List) {
+      source = raw;
+    } else if (raw is Map<String, dynamic>) {
+      final nested = raw['badges'];
+      source = nested is List ? nested : const [];
+    } else {
+      source = const [];
+    }
+
+    for (final item in source) {
+      if (item is! Map) continue;
+      final badge = Map<String, dynamic>.from(item);
+      final id = (badge['badge_id'] ?? badge['id'])?.toString();
+      if (id != null && id.isNotEmpty) {
+        ids.add(id);
+      }
+    }
+
+    return ids;
+  }
+
   Future<void> loadUserData() async {
     state = state.copyWith(isLoading: true);
     try {
       Map<String, dynamic>? statsRaw;
-      List<dynamic>? badgesRaw;
+      dynamic badgesRaw;
       Map<String, dynamic>? streakRaw;
       try {
         statsRaw = (await _api.getGamificationStats()).data;
@@ -110,19 +144,24 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
         streakRaw = (await _api.getStreakInfo()).data;
       } catch (_) {}
 
-      final totalXp = (statsRaw?['total_xp'] as num?)?.toInt() ?? state.totalXp;
+      final totalXp = _readInt(
+        statsRaw,
+        const ['total_xp', 'totalXp', 'xp'],
+        state.totalXp,
+      );
       final newLevel = _calculateLevel(totalXp);
-      final currentStreak = (streakRaw?['current_streak'] as num?)?.toInt() ??
-          state.currentStreak;
-      final longestStreak = (streakRaw?['longest_streak'] as num?)?.toInt() ??
-          state.longestStreak;
+      final currentStreak = _readInt(
+        streakRaw,
+        const ['current_streak', 'currentStreak'],
+        state.currentStreak,
+      );
+      final longestStreak = _readInt(
+        streakRaw,
+        const ['longest_streak', 'longestStreak'],
+        state.longestStreak,
+      );
 
-      final unlockedIds = <String>{
-        ...(badgesRaw
-                ?.map((b) => (b as Map<String, dynamic>)['badge_id'] as String?)
-                .whereType<String>() ??
-            []),
-      };
+      final unlockedIds = _extractBadgeIds(badgesRaw);
       final unlocked = BadgeEntity.predefinedBadges
           .where((b) => unlockedIds.contains(b.id))
           .map(
@@ -295,6 +334,8 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
   void clearNewBadge() {
     state = state.copyWith();
   }
+
+  Future<void> refresh() => loadUserData();
 }
 
 // Provider

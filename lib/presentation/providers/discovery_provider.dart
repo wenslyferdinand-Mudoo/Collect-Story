@@ -1,10 +1,16 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/remote/backend_api_service.dart';
+import '../../data/datasources/remote/tmdb_direct_service.dart';
 import '../../domain/entities/content_entity.dart';
 
-// Discovery state
+/// Discovery state — separate lists for trending, popular and top rated so the
+/// home screen can render three distinct rails (instead of repeating the same
+/// dataset).
 class DiscoveryState {
   const DiscoveryState({
     this.trending = const [],
@@ -33,6 +39,9 @@ class DiscoveryState {
   final int currentPage;
   final bool hasMorePages;
 
+  bool get hasContent =>
+      trending.isNotEmpty || popular.isNotEmpty || topRated.isNotEmpty;
+
   DiscoveryState copyWith({
     List<ContentEntity>? trending,
     List<ContentEntity>? popular,
@@ -40,7 +49,7 @@ class DiscoveryState {
     List<ContentEntity>? searchResults,
     List<ContentEntity>? newReleases,
     bool? isLoading,
-    String? error,
+    Object? error = _sentinel,
     String? selectedType,
     String? selectedGenre,
     String? searchQuery,
@@ -54,7 +63,7 @@ class DiscoveryState {
       searchResults: searchResults ?? this.searchResults,
       newReleases: newReleases ?? this.newReleases,
       isLoading: isLoading ?? this.isLoading,
-      error: error,
+      error: identical(error, _sentinel) ? this.error : error as String?,
       selectedType: selectedType ?? this.selectedType,
       selectedGenre: selectedGenre ?? this.selectedGenre,
       searchQuery: searchQuery ?? this.searchQuery,
@@ -64,57 +73,170 @@ class DiscoveryState {
   }
 }
 
-// Discovery notifier
+const _sentinel = Object();
+
 class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
-  DiscoveryNotifier(this._api) : super(const DiscoveryState());
+  DiscoveryNotifier(this._api, this._tmdb) : super(const DiscoveryState());
 
   final BackendApiService _api;
+  final TmdbDirectService _tmdb;
 
-  List<ContentEntity> _parseContentList(dynamic data) {
-    try {
-      final list = data as List<dynamic>? ?? [];
-      return list
-          .map((item) => _parseContent(item as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      return [];
+  // ---------------------------------------------------------------------------
+  // Parsing
+  // ---------------------------------------------------------------------------
+
+  List<ContentEntity> _parseList(List<Map<String, dynamic>> raw) => raw
+      .where((m) {
+        final mediaType =
+            (m['media_type'] as String?) ?? (m['type'] as String?) ?? 'movie';
+        if (mediaType == 'person') return false;
+        final id = m['id'];
+        return id != null && id.toString().isNotEmpty;
+      })
+      .map(_parseOne)
+      .toList(growable: false);
+
+  void _logDioError(String scope, Object error) {
+    if (!kDebugMode) return;
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final body = error.response?.data;
+      debugPrint(
+        '[Discovery] $scope DioError status=$status message=${error.message}',
+      );
+      debugPrint('[Discovery] $scope response=$body');
+      return;
     }
+    debugPrint('[Discovery] $scope failed: $error');
   }
 
-  ContentEntity _parseContent(Map<String, dynamic> map) {
+  ContentEntity _parseOne(Map<String, dynamic> map) {
+    final mediaType =
+        (map['media_type'] as String?) ?? (map['type'] as String?) ?? 'movie';
+    final type = mediaType == 'tv' ? 'series' : mediaType;
+    final dateStr =
+        (map['release_date'] as String?) ?? (map['first_air_date'] as String?);
+    int? year;
+    if (dateStr != null && dateStr.length >= 4) {
+      year = int.tryParse(dateStr.substring(0, 4));
+    }
     return ContentEntity(
       id: map['id']?.toString() ?? '',
-      title: (map['title'] as String?) ?? (map['name'] as String?) ?? '',
-      originalTitle: map['original_title'] as String?,
+      title: (map['title'] as String?) ??
+          (map['name'] as String?) ??
+          (map['original_title'] as String?) ??
+          (map['original_name'] as String?) ??
+          '',
+      originalTitle: (map['original_title'] as String?) ??
+          (map['original_name'] as String?),
       overview: map['overview'] as String?,
       posterPath: map['poster_path'] as String?,
       backdropPath: map['backdrop_path'] as String?,
-      type:
-          (map['media_type'] as String?) ?? (map['type'] as String?) ?? 'movie',
+      type: type,
       rating: (map['vote_average'] as num?)?.toDouble(),
-      releaseYear: map['release_year'] as int?,
-      releaseDate: (map['release_date'] as String?) ??
-          (map['first_air_date'] as String?),
+      releaseYear: year,
+      releaseDate: dateStr,
       popularity: (map['popularity'] as num?)?.toDouble() ?? 0.0,
       voteCount: map['vote_count'] as int?,
     );
   }
 
-  Future<void> loadHomeData() async {
-    state = state.copyWith(isLoading: true);
+  // ---------------------------------------------------------------------------
+  // Backend → TMDB direct fallback
+  // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> _fetchTrendingRaw() async {
     try {
-      final response = await _api.getTrendingContent();
-      final data = response.data;
-      final results = data?['results'];
-      final trending = _parseContentList(results);
+      final res =
+          await _api.getTrendingContent().timeout(const Duration(seconds: 8));
+      final results = (res.data?['results'] as List<dynamic>?) ?? const [];
+      if (results.isNotEmpty) {
+        return results.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (e) {
+      _logDioError('backend trending', e);
+    }
+    if (_tmdb.isAvailable) {
+      try {
+        return await _tmdb.getTrending(window: 'week');
+      } catch (e) {
+        _logDioError('tmdb trending', e);
+      }
+    }
+    return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchPopularRaw() async {
+    try {
+      final res =
+          await _api.getPopularContent().timeout(const Duration(seconds: 8));
+      final results = (res.data?['results'] as List<dynamic>?) ?? const [];
+      if (results.isNotEmpty) {
+        return results.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (e) {
+      _logDioError('backend popular', e);
+    }
+    if (_tmdb.isAvailable) {
+      try {
+        return await _tmdb.getPopularMovies();
+      } catch (e) {
+        _logDioError('tmdb popular', e);
+      }
+    }
+    return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchTopRatedRaw() async {
+    try {
+      final res =
+          await _api.getTopRatedContent().timeout(const Duration(seconds: 8));
+      final results = (res.data?['results'] as List<dynamic>?) ?? const [];
+      if (results.isNotEmpty) {
+        return results.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (e) {
+      _logDioError('backend top-rated', e);
+    }
+    if (_tmdb.isAvailable) {
+      try {
+        return await _tmdb.getTopRatedMovies();
+      } catch (e) {
+        _logDioError('tmdb top-rated', e);
+      }
+    }
+    return const [];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public API
+  // ---------------------------------------------------------------------------
+
+  Future<void> loadHomeData() async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final results = await Future.wait([
+        _fetchTrendingRaw(),
+        _fetchPopularRaw(),
+        _fetchTopRatedRaw(),
+      ]);
+      final trending = _parseList(results[0]);
+      final popular = _parseList(results[1]);
+      final topRated = _parseList(results[2]);
+
+      final allEmpty = trending.isEmpty && popular.isEmpty && topRated.isEmpty;
       state = state.copyWith(
         isLoading: false,
         trending: trending,
-        popular: trending,
+        popular: popular,
+        topRated: topRated,
         newReleases: trending,
+        error: allEmpty
+            ? 'Aucun contenu disponible. Vérifiez votre connexion.'
+            : null,
       );
     } catch (e) {
-      if (kDebugMode) print('DiscoveryNotifier.loadHomeData error: $e');
+      if (kDebugMode) print('[Discovery] loadHomeData fatal: $e');
       state = state.copyWith(
         isLoading: false,
         error: 'Impossible de charger les contenus. Vérifiez votre connexion.',
@@ -122,20 +244,33 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
     }
   }
 
+  Future<void> refresh() => loadHomeData();
+
   Future<void> search(String query, {String type = 'movie'}) async {
     if (query.isEmpty) {
-      state = state.copyWith(searchResults: [], searchQuery: '');
+      state = state.copyWith(searchResults: const [], searchQuery: '');
       return;
     }
-    state = state.copyWith(isLoading: true, searchQuery: query);
+    state = state.copyWith(isLoading: true, searchQuery: query, error: null);
     try {
-      final response = await _api.searchContent(query, type, 1);
-      final data = response.data;
-      final results = data?['results'];
-      final items = _parseContentList(results);
-      state = state.copyWith(isLoading: false, searchResults: items);
+      var raw = const <Map<String, dynamic>>[];
+      try {
+        final res = await _api.searchContent(query, type, 1);
+        raw = ((res.data?['results'] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      } catch (e) {
+        if (kDebugMode) print('[Discovery] backend search failed: $e');
+      }
+      if (raw.isEmpty && _tmdb.isAvailable) {
+        raw = await _tmdb.search(query);
+      }
+      state = state.copyWith(
+        isLoading: false,
+        searchResults: _parseList(raw),
+      );
     } catch (e) {
-      if (kDebugMode) print('DiscoveryNotifier.search error: $e');
+      if (kDebugMode) print('[Discovery] search fatal: $e');
       state = state.copyWith(
         isLoading: false,
         error: 'Recherche indisponible. Vérifiez votre connexion.',
@@ -152,31 +287,38 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
     state = state.copyWith(selectedGenre: genre);
     loadHomeData();
   }
-
-  Future<void> loadMore() async {
-    if (!state.hasMorePages || state.isLoading) return;
-  }
 }
 
+// ---------------------------------------------------------------------------
 // Providers
-final _backendApiServiceProvider = Provider<BackendApiService>((ref) {
-  return BackendApiService();
-});
+// ---------------------------------------------------------------------------
+
+final _backendApiServiceProvider =
+    Provider<BackendApiService>((ref) => BackendApiService());
+
+final _tmdbDirectServiceProvider =
+    Provider<TmdbDirectService>((ref) => TmdbDirectService());
 
 final discoveryProvider =
     StateNotifierProvider<DiscoveryNotifier, DiscoveryState>((ref) {
-  return DiscoveryNotifier(ref.read(_backendApiServiceProvider));
+  return DiscoveryNotifier(
+    ref.read(_backendApiServiceProvider),
+    ref.read(_tmdbDirectServiceProvider),
+  );
 });
 
-// Derived providers
-final trendingProvider = Provider<List<ContentEntity>>((ref) {
-  return ref.watch(discoveryProvider).trending;
-});
+final trendingProvider = Provider<List<ContentEntity>>(
+  (ref) => ref.watch(discoveryProvider).trending,
+);
 
-final popularProvider = Provider<List<ContentEntity>>((ref) {
-  return ref.watch(discoveryProvider).popular;
-});
+final popularProvider = Provider<List<ContentEntity>>(
+  (ref) => ref.watch(discoveryProvider).popular,
+);
 
-final searchResultsProvider = Provider<List<ContentEntity>>((ref) {
-  return ref.watch(discoveryProvider).searchResults;
-});
+final topRatedProvider = Provider<List<ContentEntity>>(
+  (ref) => ref.watch(discoveryProvider).topRated,
+);
+
+final searchResultsProvider = Provider<List<ContentEntity>>(
+  (ref) => ref.watch(discoveryProvider).searchResults,
+);

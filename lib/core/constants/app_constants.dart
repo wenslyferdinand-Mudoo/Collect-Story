@@ -117,7 +117,11 @@ class AppConstants {
   static const String routeQuiz = '/quiz';
   static const String routeDashboard = '/dashboard';
   static const String routeProfile = '/profile';
+  static const String routeEditProfile = '/profile/edit';
   static const String routeSettings = '/settings';
+  static const String routeSettingsNotifications = '/settings/notifications';
+  static const String routeSettingsPrivacy = '/settings/privacy';
+  static const String routeSettingsLanguage = '/settings/language';
   static const String routePremium = '/premium';
 
   // Premium Limits

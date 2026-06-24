@@ -10,6 +10,10 @@
 .env
 .env.*
 !.env.example
+backend/.env
+backend/.env.local
+backend/.env.*
+!backend/.env.example
 
 # =========================
 # FIREBASE SECRETS (CRITICAL)
@@ -19,7 +23,9 @@ firebase-key.json
 serviceAccountKey.json
 admin-sdk.json
 google-services.json
-GoogleService-Info.plist
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+lib/core/constants/firebase_config.dart
 firebase_app_id_file.json
 
 # =========================

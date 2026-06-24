@@ -1,14 +1,45 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Token storage manager using SharedPreferences
-/// Note: For production, use flutter_secure_storage instead
+/// Token storage manager using flutter_secure_storage.
+///
+/// A one-time migration from the previous SharedPreferences-backed storage is
+/// performed lazily so existing sessions are not invalidated by the upgrade.
 class TokenManager {
   static const String _accessTokenKey = 'access_token';
   static const String _refreshTokenKey = 'refresh_token';
   static const String _tokenExpiryKey = 'token_expiry';
+  static const String _migrationDoneKey = 'token_storage_migration_done';
 
-  Future<SharedPreferences> get _prefs async =>
-      SharedPreferences.getInstance();
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+
+  Future<void> _migrateFromSharedPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_migrationDoneKey) ?? false) return;
+
+    final accessToken = prefs.getString(_accessTokenKey);
+    final refreshToken = prefs.getString(_refreshTokenKey);
+    final expiryStr = prefs.getString(_tokenExpiryKey);
+
+    if (accessToken != null && accessToken.isNotEmpty) {
+      await _secureStorage.write(key: _accessTokenKey, value: accessToken);
+    }
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      await _secureStorage.write(key: _refreshTokenKey, value: refreshToken);
+    }
+    if (expiryStr != null && expiryStr.isNotEmpty) {
+      await _secureStorage.write(key: _tokenExpiryKey, value: expiryStr);
+    }
+
+    await prefs.remove(_accessTokenKey);
+    await prefs.remove(_refreshTokenKey);
+    await prefs.remove(_tokenExpiryKey);
+    await prefs.setBool(_migrationDoneKey, true);
+  }
 
   /// Save both access and refresh tokens
   Future<void> saveTokens({
@@ -16,30 +47,33 @@ class TokenManager {
     required String refreshToken,
     DateTime? expiry,
   }) async {
-    final prefs = await _prefs;
-    await prefs.setString(_accessTokenKey, accessToken);
-    await prefs.setString(_refreshTokenKey, refreshToken);
+    await _migrateFromSharedPreferences();
+    await _secureStorage.write(key: _accessTokenKey, value: accessToken);
+    await _secureStorage.write(key: _refreshTokenKey, value: refreshToken);
     if (expiry != null) {
-      await prefs.setString(_tokenExpiryKey, expiry.toIso8601String());
+      await _secureStorage.write(
+        key: _tokenExpiryKey,
+        value: expiry.toIso8601String(),
+      );
     }
   }
 
   /// Get access token
   Future<String?> getAccessToken() async {
-    final prefs = await _prefs;
-    return prefs.getString(_accessTokenKey);
+    await _migrateFromSharedPreferences();
+    return _secureStorage.read(key: _accessTokenKey);
   }
 
   /// Get refresh token
   Future<String?> getRefreshToken() async {
-    final prefs = await _prefs;
-    return prefs.getString(_refreshTokenKey);
+    await _migrateFromSharedPreferences();
+    return _secureStorage.read(key: _refreshTokenKey);
   }
 
   /// Get token expiry
   Future<DateTime?> getTokenExpiry() async {
-    final prefs = await _prefs;
-    final expiryStr = prefs.getString(_tokenExpiryKey);
+    await _migrateFromSharedPreferences();
+    final expiryStr = await _secureStorage.read(key: _tokenExpiryKey);
     if (expiryStr != null) {
       return DateTime.tryParse(expiryStr);
     }
@@ -61,18 +95,21 @@ class TokenManager {
 
   /// Clear all tokens (logout)
   Future<void> clearTokens() async {
-    final prefs = await _prefs;
-    await prefs.remove(_accessTokenKey);
-    await prefs.remove(_refreshTokenKey);
-    await prefs.remove(_tokenExpiryKey);
+    await _migrateFromSharedPreferences();
+    await _secureStorage.delete(key: _accessTokenKey);
+    await _secureStorage.delete(key: _refreshTokenKey);
+    await _secureStorage.delete(key: _tokenExpiryKey);
   }
 
   /// Update only access token (after refresh)
   Future<void> updateAccessToken(String accessToken, {DateTime? expiry}) async {
-    final prefs = await _prefs;
-    await prefs.setString(_accessTokenKey, accessToken);
+    await _migrateFromSharedPreferences();
+    await _secureStorage.write(key: _accessTokenKey, value: accessToken);
     if (expiry != null) {
-      await prefs.setString(_tokenExpiryKey, expiry.toIso8601String());
+      await _secureStorage.write(
+        key: _tokenExpiryKey,
+        value: expiry.toIso8601String(),
+      );
     }
   }
 }

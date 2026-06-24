@@ -9,10 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer
 
 from app.core.security import (
-    create_access_token, 
-    create_refresh_token, 
+    create_access_token,
+    create_refresh_token,
     get_current_user,
-    verify_internal_api_key
+    is_refresh_jti_revoked,
+    revoke_refresh_jti,
+    verify_internal_api_key,
 )
 from app.core.firebase import verify_firebase_token, get_user_by_uid
 from app.schemas.auth import TokenResponse, FirebaseAuthRequest, RefreshTokenRequest
@@ -67,28 +69,46 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_access_token(refresh_request: RefreshTokenRequest):
     """
-    Refresh access token using refresh token.
+    Rotate refresh + access tokens.
+
+    Security model:
+    - The refresh token must validate cryptographically and be of type
+      ``refresh``.
+    - Its ``jti`` must NOT be in the revocation list. We immediately revoke
+      the presented JTI ("rotation") so an attacker who steals an *old*
+      refresh token cannot reuse it after a legitimate refresh.
+    - Issuance of a fresh refresh token gives the client a brand new ``jti``.
     """
     from app.core.security import decode_token, verify_token_type
-    
+
     payload = decode_token(refresh_request.refresh_token)
-    
+
     if not payload or not verify_token_type(payload, "refresh"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token"
+            detail="Invalid or expired refresh token",
         )
-    
-    # Create new tokens
+
+    presented_jti = payload.get("jti")
+    if presented_jti and is_refresh_jti_revoked(presented_jti):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token has been revoked",
+        )
+
+    # Rotate: invalidate the old refresh token before minting new ones.
+    if presented_jti:
+        revoke_refresh_jti(presented_jti)
+
     token_data = {
         "sub": payload["sub"],
         "email": payload.get("email"),
-        "firebase_claims": payload.get("firebase_claims", {})
+        "firebase_claims": payload.get("firebase_claims", {}),
     }
-    
+
     access_token = create_access_token(token_data)
     refresh_token = create_refresh_token(token_data)
-    
+
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
@@ -100,15 +120,29 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
 
 
 @router.post("/logout")
-async def logout(current_user: dict = Depends(get_current_user)):
-    """
-    Logout user - revokes Firebase tokens.
-    Note: JWT tokens can't be revoked server-side, use short expiry.
+async def logout(
+    current_user: dict = Depends(get_current_user),
+    refresh_request: Optional[RefreshTokenRequest] = None,
+):
+    """Logout user — revokes Firebase tokens AND the presented refresh JTI.
+
+    The Flutter client should pass its current refresh token in the body so
+    we can blacklist it. If omitted (older clients), Firebase revocation
+    still kicks in as a best-effort.
     """
     from app.core.firebase import revoke_refresh_tokens
-    
+    from app.core.security import decode_token, verify_token_type
+
+    # Best-effort: revoke the presented refresh JTI.
+    if refresh_request and refresh_request.refresh_token:
+        payload = decode_token(refresh_request.refresh_token)
+        if payload and verify_token_type(payload, "refresh"):
+            jti = payload.get("jti")
+            if jti:
+                revoke_refresh_jti(jti)
+
     await revoke_refresh_tokens(current_user["id"])
-    
+
     return {"message": "Logged out successfully"}
 
 

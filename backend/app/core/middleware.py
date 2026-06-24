@@ -4,6 +4,7 @@ Rate limiting, CORS, security headers, and request logging
 """
 
 import time
+import uuid
 from typing import Callable, Optional
 
 from fastapi import FastAPI, Request, Response
@@ -12,7 +13,34 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
+from app.core.logging_config import request_id_ctx
 from app.core.security import get_security_headers, get_rate_limit_key
+
+
+# ====================
+# Request ID Middleware
+# ====================
+
+class RequestIdMiddleware(BaseHTTPMiddleware):
+    """
+    Generate (or accept from upstream) a unique request id and propagate it
+    via a contextvar so all log lines and the response header carry it.
+
+    Header:
+        Incoming  X-Request-Id  → reused if present (LB / proxy correlation).
+        Outgoing  X-Request-Id  → always set.
+    """
+
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        rid = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+        token = request_id_ctx.set(rid)
+        request.state.request_id = rid
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_ctx.reset(token)
+        response.headers["X-Request-Id"] = rid
+        return response
 
 
 # ====================
@@ -47,12 +75,25 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.requests = {}  # In-memory storage (use Redis in production)
     
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Skip rate limiting for health checks
-        if request.url.path in ["/health", "/docs", "/openapi.json"]:
+        # Skip rate limiting for health and docs (and the new readiness probe).
+        if request.url.path in {
+            "/health",
+            "/health/ready",
+            "/health/auth",
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+        }:
             return await call_next(request)
-        
-        # Get client identifier
-        client_ip = request.headers.get("X-Forwarded-For", request.client.host)
+
+        # Get client identifier — `request.client` can be None in some proxy
+        # configurations, so guard against AttributeError.
+        forwarded = request.headers.get("X-Forwarded-For")
+        client_ip = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
+        )
         user_id = getattr(request.state, "user_id", None)
         key = get_rate_limit_key(user_id, client_ip)
         
@@ -97,13 +138,18 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         start_time = time.time()
-        
+
         # Log request
         import structlog
-        logger = structlog.get_logger()
-        
-        # Get request details
-        client_ip = request.headers.get("X-Forwarded-For", request.client.host)
+        logger = structlog.get_logger("http")
+
+        # Get request details (resilient to None request.client / proxy chains).
+        forwarded = request.headers.get("X-Forwarded-For")
+        client_ip = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
+        )
         user_agent = request.headers.get("User-Agent", "Unknown")
         
         try:
@@ -176,30 +222,61 @@ class UserContextMiddleware(BaseHTTPMiddleware):
 # ====================
 
 def setup_middleware(app: FastAPI):
-    """Configure all middleware for the application"""
-    
-    # CORS - Must be first
+    """Configure all middleware for the application.
+
+    Middleware are applied in reverse registration order, so the *last*
+    `add_middleware(...)` call is the outermost layer. We register the
+    `RequestIdMiddleware` last so every other middleware (logging, rate
+    limit, etc.) sees the contextvar populated.
+    """
+
+    # CORS - Must be first to register, but it ends up inside the middleware
+    # stack; that is the correct position for preflight handling.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
-        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-Process-Time"],
+        expose_headers=[
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-Process-Time",
+            "X-Request-Id",
+        ],
     )
-    
-    # Trusted Host
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=["*.collectstory.app", "localhost", "127.0.0.1", "*"] if settings.is_development else ["*.collectstory.app"]
-    )
-    
-    # Custom middleware
+
+    # Trusted Host. In production we only allow requests addressed to known
+    # hostnames so attackers can't probe with arbitrary `Host:` headers.
+    if settings.is_production:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[
+                "collectstory.app",
+                "*.collectstory.app",
+            ],
+        )
+    else:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[
+                "localhost",
+                "127.0.0.1",
+                "10.0.2.2",
+                "*.collectstory.app",
+                "*",
+            ],
+        )
+
+    # Custom middleware (added inside-out; outermost is registered last).
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(UserContextMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(
         RateLimitMiddleware,
         requests_per_minute=settings.RATE_LIMIT_REQUESTS_PER_MINUTE,
-        burst_size=settings.RATE_LIMIT_BURST_SIZE
+        burst_size=settings.RATE_LIMIT_BURST_SIZE,
     )
+    # MUST stay outermost so request_id is set before any other middleware
+    # tries to log.
+    app.add_middleware(RequestIdMiddleware)

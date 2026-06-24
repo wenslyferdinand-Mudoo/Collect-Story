@@ -1,7 +1,11 @@
 import 'package:dio/dio.dart';
 import '../../../core/network/dio_client.dart';
 
-/// Backend API Service - Direct Dio implementation
+/// Backend API Service - Direct Dio implementation.
+///
+/// This class mirrors the FastAPI endpoints under `/api/v1`. All paths and
+/// query parameters are kept in sync with the backend routers so the Flutter
+/// client never has to guess the contract.
 class BackendApiService {
   BackendApiService({Dio? dio}) : _dio = dio ?? DioClient().dio;
   final Dio _dio;
@@ -40,12 +44,42 @@ class BackendApiService {
     );
   }
 
-  Future<Response<void>> logout() async {
-    return _dio.post<void>('/api/v1/auth/logout');
+  Future<Response<void>> logout(String refreshToken) async {
+    return _dio.post<void>(
+      '/api/v1/auth/logout',
+      data: {'refresh_token': refreshToken},
+    );
   }
 
   Future<Response<Map<String, dynamic>>> getCurrentUser() async {
     return _dio.get<Map<String, dynamic>>('/api/v1/auth/me');
+  }
+
+  // ====================
+  // Users
+  // ====================
+
+  Future<Response<Map<String, dynamic>>> getMyProfile() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/users/me');
+  }
+
+  Future<Response<Map<String, dynamic>>> updateMyProfile({
+    String? displayName,
+    Map<String, dynamic>? preferences,
+  }) async {
+    return _dio.patch<Map<String, dynamic>>(
+      '/api/v1/users/me',
+      queryParameters: {
+        if (displayName != null) 'display_name': displayName,
+        if (preferences != null) 'preferences': preferences,
+      },
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> getUserProfile(
+    String userId,
+  ) async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/users/$userId');
   }
 
   // ====================
@@ -65,7 +99,26 @@ class BackendApiService {
       '/api/v1/content/search',
       queryParameters: {
         'query': query,
-        'type': type,
+        'media_type': type,
+        'page': page,
+      },
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> discoverContent({
+    required String mediaType,
+    String? genre,
+    int? year,
+    double? minRating,
+    int page = 1,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/content/discover',
+      queryParameters: {
+        'media_type': mediaType,
+        if (genre != null) 'genre': genre,
+        if (year != null) 'year': year,
+        if (minRating != null) 'min_rating': minRating,
         'page': page,
       },
     );
@@ -166,6 +219,41 @@ class BackendApiService {
   }
 
   // ====================
+  // Search (advanced cross-source search)
+  // ====================
+
+  Future<Response<Map<String, dynamic>>> searchAll(
+    String query, {
+    String? type,
+    String? genre,
+    int? year,
+    double? minRating,
+    int page = 1,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/search/',
+      queryParameters: {
+        'q': query,
+        if (type != null) 'type': type,
+        if (genre != null) 'genre': genre,
+        if (year != null) 'year': year,
+        if (minRating != null) 'min_rating': minRating,
+        'page': page,
+      },
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> getSearchSuggestions(
+    String query, {
+    int limit = 10,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/search/suggestions',
+      queryParameters: {'q': query, 'limit': limit},
+    );
+  }
+
+  // ====================
   // YouTube (trailers/search via backend — API key never exposed to Flutter)
   // ====================
 
@@ -238,14 +326,44 @@ class BackendApiService {
   Future<Response<Map<String, dynamic>>> addToCollection(
     Map<String, dynamic> body,
   ) async {
+    final content = body['content'] as Map<String, dynamic>?;
+    final backendBody = <String, dynamic>{
+      'content_id': body['contentId'] ?? body['content_id'] ?? '',
+      'content_type': body['contentType'] ?? body['content_type'] ?? 'movie',
+      'title': content?['title'] ?? body['title'] ?? '',
+      'poster_url': content?['posterPath'] ?? body['poster_url'],
+      'rating': int.tryParse(body['rating']?.toString() ?? ''),
+      'memory_tags': (body['memoryTag'] as String?) != null
+          ? [body['memoryTag']]
+          : const <String>[],
+      'notes': body['review'] ?? body['notes'],
+    };
     return _dio.post<Map<String, dynamic>>(
-      '/api/v1/collections',
-      data: body,
+      '/api/v1/collections/items',
+      data: backendBody,
     );
   }
 
   Future<Response<void>> removeFromCollection(String itemId) async {
-    return _dio.delete<void>('/api/v1/collections/$itemId');
+    return _dio.delete<void>('/api/v1/collections/items/$itemId');
+  }
+
+  Future<Response<Map<String, dynamic>>> updateCollection(
+    String itemId,
+    Map<String, dynamic> body,
+  ) async {
+    return _dio.put<Map<String, dynamic>>(
+      '/api/v1/collections/items/$itemId',
+      data: body,
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> getCollectionItem(String itemId) async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/collections/items/$itemId');
+  }
+
+  Future<Response<Map<String, dynamic>>> getCollectionStats() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/collections/stats');
   }
 
   // ====================
@@ -260,29 +378,90 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak');
   }
 
-  Future<Response<List<dynamic>>> getUserBadges() async {
-    return _dio.get<List<dynamic>>('/api/v1/gamification/badges');
-  }
-
-  Future<Response<Map<String, dynamic>>> completeQuiz(
-    Map<String, dynamic> body,
-  ) async {
+  Future<Response<Map<String, dynamic>>> awardXp({
+    required int amount,
+    String? source,
+  }) async {
     return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/quiz-complete',
-      data: body,
+      '/api/v1/gamification/award-xp',
+      data: {
+        'amount': amount,
+        if (source != null) 'source': source,
+      },
     );
   }
 
-  Future<Response<Map<String, dynamic>>> addMemoryTag(
-    Map<String, dynamic> body,
-  ) async {
+  Future<Response<Map<String, dynamic>>> recordActivity() async {
+    return _dio.post<Map<String, dynamic>>('/api/v1/gamification/record-activity');
+  }
+
+  Future<Response<Map<String, dynamic>>> getAvailableBadges() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges');
+  }
+
+  Future<Response<Map<String, dynamic>>> getUserBadges() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges/my');
+  }
+
+  Future<Response<Map<String, dynamic>>> completeQuiz({
+    required String quizId,
+    required int score,
+    required int correctAnswers,
+    required int totalQuestions,
+  }) async {
     return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/memory-tag',
-      data: body,
+      '/api/v1/gamification/quiz/complete',
+      queryParameters: {
+        'quiz_id': quizId,
+        'score': score,
+        'correct_answers': correctAnswers,
+        'total_questions': totalQuestions,
+      },
     );
   }
 
   Future<Response<List<dynamic>>> getLeaderboard() async {
     return _dio.get<List<dynamic>>('/api/v1/gamification/leaderboard');
+  }
+
+  // ====================
+  // Quiz
+  // ====================
+
+  Future<Response<Map<String, dynamic>>> getAvailableQuizzes() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/available');
+  }
+
+  Future<Response<Map<String, dynamic>>> getQuizDetails(String quizId) async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/$quizId');
+  }
+
+  Future<Response<Map<String, dynamic>>> generateQuiz({
+    required String contentId,
+    required String contentType,
+    int numQuestions = 10,
+  }) async {
+    return _dio.post<Map<String, dynamic>>(
+      '/api/v1/quiz/generate',
+      queryParameters: {
+        'content_id': contentId,
+        'content_type': contentType,
+        'num_questions': numQuestions,
+      },
+    );
+  }
+
+  Future<Response<Map<String, dynamic>>> submitQuiz({
+    required String quizId,
+    required List<int> answers,
+    required int timeTaken,
+  }) async {
+    return _dio.post<Map<String, dynamic>>(
+      '/api/v1/quiz/$quizId/submit',
+      data: {
+        'answers': answers,
+        'time_taken': timeTaken,
+      },
+    );
   }
 }

@@ -82,6 +82,24 @@ class Settings(BaseSettings):
     TMDB_READ_ACCESS_TOKEN: Optional[str] = Field(default=None, env="TMDB_READ_ACCESS_TOKEN")
     ANILIST_CLIENT_ID: Optional[str] = Field(default=None, env="ANILIST_CLIENT_ID")
     ANILIST_CLIENT_SECRET: Optional[str] = Field(default=None, env="ANILIST_CLIENT_SECRET")
+    ANILIST_REDIRECT_URL: str = Field(
+        default="https://anilist.co/api/v2/oauth/pin",
+        env="ANILIST_REDIRECT_URL",
+    )
+    ANILIST_AUTHORIZE_URL: str = Field(
+        default="https://anilist.co/api/v2/oauth/authorize",
+        env="ANILIST_AUTHORIZE_URL",
+    )
+    ANILIST_TOKEN_URL: str = Field(
+        default="https://anilist.co/api/v2/oauth/token",
+        env="ANILIST_TOKEN_URL",
+    )
+    # Optional Fernet key for at-rest encryption of stored AniList tokens.
+    # If unset, a key is derived deterministically from JWT_SECRET so existing
+    # deployments keep working without an extra env var.
+    ANILIST_TOKEN_ENCRYPTION_KEY: Optional[str] = Field(
+        default=None, env="ANILIST_TOKEN_ENCRYPTION_KEY"
+    )
     YOUTUBE_API_KEY: str = Field(..., env="YOUTUBE_API_KEY")  # Required — never expose in Flutter
     
     # ====================

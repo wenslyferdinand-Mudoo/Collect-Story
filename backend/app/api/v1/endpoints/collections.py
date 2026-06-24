@@ -23,6 +23,20 @@ class CollectionItemCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class CollectionItemUpdate(BaseModel):
+    title: Optional[str] = None
+    poster_url: Optional[str] = None
+    rating: Optional[int] = None
+    memory_tags: Optional[List[str]] = None
+    notes: Optional[str] = None
+    isFavorite: Optional[bool] = None
+    isRewatched: Optional[bool] = None
+    rewatchCount: Optional[int] = None
+    watchedDate: Optional[str] = None
+    memoryTag: Optional[str] = None
+    review: Optional[str] = None
+
+
 @router.get("/")
 async def get_my_collections(current_user: dict = Depends(get_current_user)):
     """Get all user's collections"""
@@ -38,7 +52,17 @@ async def add_to_collection(
 ):
     """Add an item to user's collection"""
     db = get_db_service()
-    
+
+    # Avoid creating duplicate collection entries for the same content.
+    existing = db.get_user_collections(current_user["id"])
+    for entry in existing:
+        if (entry.get("contentId") == item.content_id and
+                entry.get("contentType") == item.content_type):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Item already exists in collection",
+            )
+
     collection_data = {
         "contentId": item.content_id,
         "contentType": item.content_type,
@@ -49,13 +73,58 @@ async def add_to_collection(
         "notes": item.notes,
         "addedAt": "__server_timestamp__"
     }
-    
+
     result = db.create_collection(current_user["id"], collection_data)
-    
+
     # Add XP for adding to collection
     from app.services.gamification_service import add_xp_for_collection
     await add_xp_for_collection(current_user["id"], item.content_type)
+
+    return result
+
+
+@router.get("/items/{item_id}")
+async def get_collection_item(item_id: str, current_user: dict = Depends(get_current_user)):
+    """Get a single collection item"""
+    db = get_db_service()
+    existing = db.get_collection_by_id(item_id)
+    if not existing or existing.get("userId") != current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found"
+        )
+    return existing
+
+
+@router.put("/items/{item_id}")
+async def update_collection_item(
+    item_id: str,
+    item: CollectionItemUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """Update an item in the user's collection"""
+    db = get_db_service()
+    existing = db.get_collection_by_id(item_id)
+    if not existing or existing.get("userId") != current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found"
+        )
     
+    updates = item.dict(exclude_unset=True)
+    if not updates:
+        return existing
+    
+    # Normalize frontend fields that differ from the stored schema
+    if "memoryTag" in updates and "memory_tags" not in updates:
+        tag = updates.pop("memoryTag")
+        updates["memoryTags"] = [tag] if tag else []
+    if "review" in updates and "notes" not in updates:
+        updates["notes"] = updates.pop("review")
+    if "watchedDate" in updates:
+        updates["watchedDate"] = updates["watchedDate"]
+    
+    result = db.update_collection(item_id, updates)
     return result
 
 
@@ -63,8 +132,13 @@ async def add_to_collection(
 async def remove_from_collection(item_id: str, current_user: dict = Depends(get_current_user)):
     """Remove item from collection"""
     db = get_db_service()
-    # Soft delete or remove
-    return {"message": "Item removed", "item_id": item_id}
+    existing = db.get_collection_by_id(item_id)
+    if not existing or existing.get("userId") != current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found"
+        )
+    return db.delete_collection(item_id)
 
 
 @router.get("/stats")

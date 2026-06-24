@@ -1,4 +1,4 @@
-package com.collectstory.collect_story
+package com.wensly.collectstory
 
 import io.flutter.embedding.android.FlutterActivity
 

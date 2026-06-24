@@ -20,8 +20,8 @@ class ConnectivityService {
   bool get isOnline => _current == NetworkStatus.online;
 
   void _init() {
-    _connectivity.onConnectivityChanged.listen((result) {
-      final status = _fromResult(result);
+    _connectivity.onConnectivityChanged.listen((results) {
+      final status = _fromResults(results);
       _current = status;
       _controller.add(status);
     });
@@ -30,8 +30,8 @@ class ConnectivityService {
 
   Future<NetworkStatus> checkConnectivity() async {
     try {
-      final result = await _connectivity.checkConnectivity();
-      _current = _fromResult(result);
+      final results = await _connectivity.checkConnectivity();
+      _current = _fromResults(results);
       return _current;
     } catch (e) {
       if (kDebugMode) print('ConnectivityService.checkConnectivity: $e');
@@ -40,8 +40,11 @@ class ConnectivityService {
     }
   }
 
-  NetworkStatus _fromResult(ConnectivityResult result) {
-    if (result == ConnectivityResult.none) return NetworkStatus.offline;
+  NetworkStatus _fromResults(List<ConnectivityResult> results) {
+    if (results.isEmpty) return NetworkStatus.unknown;
+    if (results.length == 1 && results.first == ConnectivityResult.none) {
+      return NetworkStatus.offline;
+    }
     return NetworkStatus.online;
   }
 

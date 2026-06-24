@@ -30,24 +30,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
+    ref.read(authProvider.notifier).clearError();
     await ref.read(authProvider.notifier).signUp(
           _emailController.text.trim(),
           _passwordController.text,
           _displayNameController.text.trim(),
         );
-    if (!mounted) return;
-    final error = ref.read(authProvider).error;
-    if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: AppColors.error),
-      );
-    } else {
-      context.go(AppConstants.routeHome);
-    }
+    // No manual navigation — GoRouter redirects on AuthState.authenticated.
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthState>(authProvider, (prev, next) {
+      if (next.hasError && next.error != null && next.error != prev?.error) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(next.error!),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    });
+
     final authState = ref.watch(authProvider);
 
     return Scaffold(
@@ -63,8 +70,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 20),
                 IconButton(
                   onPressed: () => context.go(AppConstants.routeLogin),
-                  icon: const Icon(Icons.arrow_back,
-                      color: AppColors.textPrimary,),
+                  icon: const Icon(
+                    Icons.arrow_back,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Text(
