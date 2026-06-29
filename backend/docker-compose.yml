@@ -1,0 +1,88 @@
+# Collect Story - FastAPI Docker Compose
+# Full stack with PostgreSQL and Redis
+
+version: '3.8'
+
+services:
+  # ====================
+  # PostgreSQL Database
+  # ====================
+  postgres:
+    image: postgres:15-alpine
+    container_name: collect-story-db
+    environment:
+      POSTGRES_USER: ${DB_USER:-collectstory}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+      POSTGRES_DB: ${DB_NAME:-collectstory}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-collectstory} -d ${DB_NAME:-collectstory}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ====================
+  # Redis Cache
+  # ====================
+  redis:
+    image: redis:7-alpine
+    container_name: collect-story-redis
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ====================
+  # FastAPI Backend
+  # ====================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: collect-story-api
+    environment:
+      # Database
+      DATABASE_URL: postgresql://${DB_USER:-collectstory}:${DB_PASSWORD:-changeme}@postgres:5432/${DB_NAME:-collectstory}
+      REDIS_URL: redis://redis:6379/0
+
+      # Environment
+      ENV: ${ENV:-development}
+      DEBUG: ${DEBUG:-true}
+
+      # Security (override with .env file)
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+
+      # Firebase
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL}
+
+      # External APIs
+      TMDB_API_KEY: ${TMDB_API_KEY}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN}
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app  # For development hot-reload
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
+  redis_data:

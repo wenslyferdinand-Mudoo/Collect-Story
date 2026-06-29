@@ -1,0 +1,1429 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/tmdb_image.dart';
+import '../../../../domain/entities/collection_item_entity.dart';
+import '../../../../presentation/providers/collection_provider.dart';
+
+class CollectionScreen extends ConsumerStatefulWidget {
+  const CollectionScreen({super.key});
+
+  @override
+  ConsumerState<CollectionScreen> createState() => _CollectionScreenState();
+}
+
+class _CollectionScreenState extends ConsumerState<CollectionScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(collectionProvider.notifier).initialize();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(collectionProvider);
+    final items = state.filteredItems;
+    final all = state.items;
+    final smart = _smartCollections(all);
+    final genres = _topGenres(all);
+
+    final tabs = [
+      _CategoryTabData('Films', Icons.movie_creation_outlined, 'movie', all),
+      _CategoryTabData('Séries', Icons.live_tv_outlined, 'tv', all),
+      _CategoryTabData('Animes', Icons.animation_outlined, 'anime', all),
+      _CategoryTabData('Mangas', Icons.menu_book_outlined, 'manga', all),
+      _CategoryTabData(
+        'Comics',
+        Icons.collections_bookmark_outlined,
+        'comic',
+        all,
+      ),
+    ];
+
+    final total = all.length;
+    final favorites = all.where((i) => i.isFavorite).length;
+    final activeDays = all
+        .map((e) => e.addedAt)
+        .whereType<DateTime>()
+        .map((d) => '${d.year}-${d.month}-${d.day}')
+        .toSet()
+        .length;
+    final ratings =
+        all.map(_numericRating).whereType<double>().toList(growable: false);
+    final avgRating = ratings.isEmpty
+        ? 0.0
+        : ratings.reduce((a, b) => a + b) / ratings.length;
+    final totalWatchMinutes = all.fold<int>(
+      0,
+      (sum, e) =>
+          sum + (e.content?.runtime ?? _defaultRuntimeByType(e.contentType)),
+    );
+
+    final watched = all.where((e) => e.watchedDate != null).length;
+    final abandoned = all.where(_isAbandoned).length;
+    final toWatch = (total - watched - abandoned).clamp(0, total);
+    final customList = all.where((e) => e.hasMemoryTag || e.hasReview).length;
+
+    final recent = [...items]..sort((a, b) {
+        final ad = a.addedAt;
+        final bd = b.addedAt;
+        if (ad == null && bd == null) return 0;
+        if (ad == null) return 1;
+        if (bd == null) return -1;
+        return bd.compareTo(ad);
+      });
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => ref.read(collectionProvider.notifier).refresh(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  MediaQuery.of(context).padding.top + 10,
+                  20,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Ma Collection',
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                    _HeaderAction(
+                      icon: Icons.search,
+                      onTap: () => context.push(AppConstants.routeSearch),
+                    ),
+                    const SizedBox(width: 10),
+                    _HeaderAction(
+                      icon: Icons.filter_alt_outlined,
+                      onTap: () => _showFiltersSheet(context, ref, state),
+                    ),
+                    const SizedBox(width: 10),
+                    _HeaderAction(
+                      icon: Icons.more_vert,
+                      onTap: () => _showOptionsMenu(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 14)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 66,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: tabs.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final t = tabs[i];
+                    final selected = state.selectedType == t.filterType;
+                    return _CategoryPill(
+                      data: t,
+                      selected: selected,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        ref
+                            .read(collectionProvider.notifier)
+                            .setTypeFilter(selected ? null : t.filterType);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 18)),
+            _SectionTitleSliver(
+              title: 'Vue d\'ensemble',
+              cta: 'Voir tout',
+              onTap: () => context.push(AppConstants.routeDashboard),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 5,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 0.66,
+                ),
+                delegate: SliverChildListDelegate(
+                  [
+                    _KpiCard(
+                      icon: Icons.movie_filter,
+                      color: const Color(0xFFFF2B2B),
+                      value: total.toDouble(),
+                      label: 'Contenus',
+                      formatter: (v) => v.toInt().toString(),
+                    ),
+                    _KpiCard(
+                      icon: Icons.star_border,
+                      color: const Color(0xFFFCC419),
+                      value: avgRating,
+                      label: 'Note moyenne',
+                      formatter: (v) => v.toStringAsFixed(1),
+                    ),
+                    _KpiCard(
+                      icon: Icons.schedule,
+                      color: const Color(0xFFFF3B30),
+                      value: totalWatchMinutes / 60,
+                      label: 'Temps total',
+                      formatter: (v) => '${v.toInt()}h',
+                    ),
+                    _KpiCard(
+                      icon: Icons.calendar_month,
+                      color: const Color(0xFF2CD05E),
+                      value: activeDays.toDouble(),
+                      label: 'Jours actifs',
+                      formatter: (v) => v.toInt().toString(),
+                    ),
+                    _KpiCard(
+                      icon: Icons.favorite_border,
+                      color: const Color(0xFFFF445A),
+                      value: favorites.toDouble(),
+                      label: 'Favoris',
+                      formatter: (v) => v.toInt().toString(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            _SectionTitleSliver(
+              title: 'Progression de ma collection',
+              cta: 'Voir tout',
+              onTap: () => context.push(AppConstants.routeGamification),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: _GlassCard(
+                  child: Column(
+                    children: [
+                      _ProgressRow(
+                        icon: Icons.visibility,
+                        title: 'Visionnés',
+                        color: const Color(0xFFFF2B2B),
+                        value: watched,
+                        total: total,
+                      ),
+                      _ProgressRow(
+                        icon: Icons.schedule,
+                        title: 'À regarder',
+                        color: const Color(0xFFFF9F0A),
+                        value: toWatch,
+                        total: total,
+                      ),
+                      _ProgressRow(
+                        icon: Icons.cancel_outlined,
+                        title: 'Abandonnés',
+                        color: const Color(0xFF9AA5B1),
+                        value: abandoned,
+                        total: total,
+                      ),
+                      _ProgressRow(
+                        icon: Icons.view_list_outlined,
+                        title: 'Liste perso',
+                        color: const Color(0xFF2B9CFF),
+                        value: customList,
+                        total: total,
+                        isLast: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            _SectionTitleSliver(
+              title: 'Collections intelligentes',
+              cta: 'Voir tout',
+              onTap: () => context.push(AppConstants.routeDashboard),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 170,
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: smart.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) => _SmartCollectionCard(data: smart[i]),
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            _SectionTitleSliver(
+              title: 'Films récemment ajoutés',
+              cta: 'Voir tout',
+              onTap: () =>
+                  ref.read(collectionProvider.notifier).setTypeFilter(null),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 220,
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: recent.take(12).length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final item = recent[i];
+                    return _RecentCard(
+                      item: item,
+                      onFavoriteTap: () {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(collectionProvider.notifier)
+                            .toggleFavorite(item.id);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            _SectionTitleSliver(
+              title: 'Genres les plus présents',
+              cta: 'Voir statistiques',
+              onTap: () => context.push(AppConstants.routeGamification),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 86,
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: genres.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) => _GenreCard(data: genres[i]),
+                ),
+              ),
+            ),
+            if (state.isLoading && all.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                ),
+              ),
+            if (state.error != null && all.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _CollectionError(
+                  message: state.error!,
+                  onRetry: () =>
+                      ref.read(collectionProvider.notifier).refresh(),
+                ),
+              ),
+            if (!state.isLoading && state.error == null && all.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: _CollectionEmpty(),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 108)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _isAbandoned(CollectionItemEntity item) {
+    if (item.rating == 'détesté') return true;
+    final review = item.review?.toLowerCase() ?? '';
+    return review.contains('aband');
+  }
+
+  int _defaultRuntimeByType(String type) {
+    switch (type) {
+      case 'tv':
+      case 'series':
+        return 45;
+      case 'anime':
+        return 24;
+      case 'manga':
+      case 'comic':
+        return 12;
+      default:
+        return 110;
+    }
+  }
+
+  double? _numericRating(CollectionItemEntity item) {
+    final direct = item.content?.rating;
+    if (direct != null) return direct;
+    switch (item.rating) {
+      case 'adoré':
+        return 9.2;
+      case 'aimé':
+        return 7.8;
+      case 'bof':
+        return 5.4;
+      case 'détesté':
+        return 3.0;
+      default:
+        return null;
+    }
+  }
+
+  List<_SmartCollectionData> _smartCollections(
+    List<CollectionItemEntity> items,
+  ) {
+    List<CollectionItemEntity> sortByRecent(
+      Iterable<CollectionItemEntity> list,
+    ) {
+      return list.toList(growable: false)
+        ..sort((a, b) {
+          final ad = a.addedAt;
+          final bd = b.addedAt;
+          if (ad == null && bd == null) return 0;
+          if (ad == null) return 1;
+          if (bd == null) return -1;
+          return bd.compareTo(ad);
+        });
+    }
+
+    final chefs = sortByRecent(
+      items
+          .where((e) => (_numericRating(e) ?? 0) >= 8.8 || e.rating == 'adoré'),
+    );
+    final top =
+        sortByRecent(items.where((e) => (_numericRating(e) ?? 0) >= 8.0));
+    final recents = sortByRecent(items).take(40).toList(growable: false);
+    final rewatches = sortByRecent(
+      items.where((e) => e.isRewatched || (e.rewatchCount ?? 0) > 0),
+    );
+
+    return [
+      _SmartCollectionData(
+        title: 'Chef-d\'œuvre',
+        subtitle: 'Les meilleurs films',
+        count: chefs.length,
+        coverUrl: TmdbImage.poster(
+          chefs.isEmpty ? null : chefs.first.content?.posterPath,
+        ),
+        accent: const Color(0xFFB366FF),
+      ),
+      _SmartCollectionData(
+        title: 'Mieux notés',
+        subtitle: 'Note ≥ 8.0',
+        count: top.length,
+        coverUrl: TmdbImage.poster(
+          top.isEmpty ? null : top.first.content?.posterPath,
+        ),
+        accent: const Color(0xFFFCC419),
+      ),
+      _SmartCollectionData(
+        title: 'Récents',
+        subtitle: 'Ajoutés récemment',
+        count: recents.length,
+        coverUrl: TmdbImage.poster(
+          recents.isEmpty ? null : recents.first.content?.posterPath,
+        ),
+        accent: const Color(0xFFFF3B30),
+      ),
+      _SmartCollectionData(
+        title: 'À revoir',
+        subtitle: 'Mes rewatches',
+        count: rewatches.length,
+        coverUrl: TmdbImage.poster(
+          rewatches.isEmpty ? null : rewatches.first.content?.posterPath,
+        ),
+        accent: const Color(0xFF00C2FF),
+      ),
+    ];
+  }
+
+  List<_GenreData> _topGenres(List<CollectionItemEntity> items) {
+    final counts = <String, int>{};
+    for (final item in items) {
+      for (final genre in item.content?.genres ?? const <String>[]) {
+        final key = genre.trim();
+        if (key.isEmpty) continue;
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) {
+      return const [
+        _GenreData('Action', 0.0, Color(0xFFFF375F)),
+        _GenreData('Thriller', 0.0, Color(0xFFFF9F0A)),
+        _GenreData('Science-fiction', 0.0, Color(0xFF32D74B)),
+        _GenreData('Aventure', 0.0, Color(0xFF0A84FF)),
+        _GenreData('Drame', 0.0, Color(0xFFBF5AF2)),
+      ];
+    }
+    final total = counts.values.fold<int>(0, (a, b) => a + b);
+    final sorted = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final palette = [
+      const Color(0xFFFF375F),
+      const Color(0xFFFF9F0A),
+      const Color(0xFF32D74B),
+      const Color(0xFF0A84FF),
+      const Color(0xFFBF5AF2),
+    ];
+    return List.generate(
+      sorted.take(5).length,
+      (i) => _GenreData(
+        sorted[i].key,
+        total == 0 ? 0 : sorted[i].value / total,
+        palette[i % palette.length],
+      ),
+    );
+  }
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Future<void> _showFiltersSheet(
+    BuildContext context,
+    WidgetRef ref,
+    CollectionState state,
+  ) async {
+    final notifier = ref.read(collectionProvider.notifier);
+    final tags = ref
+        .read(collectionProvider)
+        .items
+        .map((e) => e.memoryTag)
+        .whereType<String>()
+        .toSet()
+        .toList()
+      ..sort();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF0E131D),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2A2E35),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Filtres',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Type',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _FilterChoice(
+                      label: 'Tous',
+                      selected: state.selectedType == null,
+                      onTap: () {
+                        notifier.setTypeFilter(null);
+                        Navigator.of(sheetCtx).pop();
+                      },
+                    ),
+                    for (final t in const [
+                      ('Films', 'movie'),
+                      ('Séries', 'tv'),
+                      ('Animes', 'anime'),
+                      ('Mangas', 'manga'),
+                      ('Comics', 'comic'),
+                    ])
+                      _FilterChoice(
+                        label: t.$1,
+                        selected: state.selectedType == t.$2,
+                        onTap: () {
+                          notifier.setTypeFilter(t.$2);
+                          Navigator.of(sheetCtx).pop();
+                        },
+                      ),
+                  ],
+                ),
+                if (tags.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Souvenir',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _FilterChoice(
+                        label: 'Tous',
+                        selected: state.selectedMemoryTag == null,
+                        onTap: () {
+                          notifier.setMemoryTagFilter(null);
+                          Navigator.of(sheetCtx).pop();
+                        },
+                      ),
+                      for (final tag in tags)
+                        _FilterChoice(
+                          label: tag,
+                          selected: state.selectedMemoryTag == tag,
+                          onTap: () {
+                            notifier.setMemoryTagFilter(tag);
+                            Navigator.of(sheetCtx).pop();
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () {
+                      notifier
+                        ..setTypeFilter(null)
+                        ..setMemoryTagFilter(null);
+                      Navigator.of(sheetCtx).pop();
+                    },
+                    child: const Text(
+                      'Réinitialiser les filtres',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showOptionsMenu(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF0E131D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        Future<void> close() async => Navigator.of(sheetCtx).maybePop();
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2A2E35),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.refresh, color: AppColors.primary),
+                title: const Text(
+                  'Synchroniser',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
+                onTap: () async {
+                  await close();
+                  if (!context.mounted) return;
+                  await ref.read(collectionProvider.notifier).refresh();
+                  if (context.mounted) {
+                    _toast(context, 'Collection synchronisée');
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.dashboard_outlined,
+                  color: AppColors.textPrimary,
+                ),
+                title: const Text(
+                  'Tableau de bord',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
+                onTap: () async {
+                  await close();
+                  if (context.mounted) {
+                    context.push(AppConstants.routeDashboard);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.emoji_events_outlined,
+                  color: AppColors.accentGold,
+                ),
+                title: const Text(
+                  'Progression & badges',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
+                onTap: () async {
+                  await close();
+                  if (context.mounted) {
+                    context.push(AppConstants.routeGamification);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.settings_outlined,
+                  color: AppColors.textSecondary,
+                ),
+                title: const Text(
+                  'Paramètres',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
+                onTap: () async {
+                  await close();
+                  if (context.mounted) {
+                    context.push(AppConstants.routeSettings);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FilterChoice extends StatelessWidget {
+  const _FilterChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFFF2A2A).withValues(alpha: 0.15)
+              : const Color(0xFF161A22),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? const Color(0xFFFF6666) : const Color(0xFF2A2E35),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : AppColors.textSecondary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({required this.icon, required this.onTap});
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Ink(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0E131D),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF1B2332)),
+        ),
+        child: Icon(icon, color: AppColors.textPrimary, size: 20),
+      ),
+    );
+  }
+}
+
+class _CategoryTabData {
+  const _CategoryTabData(this.label, this.icon, this.filterType, this.items);
+  final String label;
+  final IconData icon;
+  final String filterType;
+  final List<CollectionItemEntity> items;
+
+  int get count {
+    return items.where((e) {
+      if (filterType == 'tv') {
+        return e.contentType == 'tv' || e.contentType == 'series';
+      }
+      return e.contentType == filterType;
+    }).length;
+  }
+}
+
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill({
+    required this.data,
+    required this.selected,
+    required this.onTap,
+  });
+  final _CategoryTabData data;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        gradient: selected
+            ? const LinearGradient(
+                colors: [Color(0xFFFF2A2A), Color(0xFF9C1D1D)],
+              )
+            : null,
+        color: selected ? null : const Color(0xFF0E131D),
+        border: Border.all(
+          color: selected ? const Color(0xFFFF6666) : const Color(0xFF1A2232),
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: const Color(0xFFFF1F1F).withValues(alpha: 0.3),
+                  blurRadius: 16,
+                ),
+              ]
+            : null,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                data.icon,
+                size: 18,
+                color: selected ? Colors.white : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    data.label,
+                    style: TextStyle(
+                      color: selected ? Colors.white : AppColors.textPrimary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  Text(
+                    '${data.count}',
+                    style: TextStyle(
+                      color: selected ? Colors.white70 : AppColors.textTertiary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitleSliver extends StatelessWidget {
+  const _SectionTitleSliver({
+    required this.title,
+    required this.cta,
+    required this.onTap,
+  });
+  final String title;
+  final String cta;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                  height: 1.15,
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTap: onTap,
+              child: Text(
+                cta,
+                style: const TextStyle(
+                  color: Color(0xFFFF3B30),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassCard extends StatelessWidget {
+  const _GlassCard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0E131D),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF1A2232)),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  const _KpiCard({
+    required this.icon,
+    required this.color,
+    required this.value,
+    required this.label,
+    required this.formatter,
+  });
+  final IconData icon;
+  final Color color;
+  final double value;
+  final String label;
+  final String Function(double) formatter;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlassCard(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 16),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: value),
+              duration: const Duration(milliseconds: 750),
+              builder: (_, v, __) => Text(
+                formatter(v),
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  height: 1.05,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 10,
+              height: 1.1,
+            ),
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressRow extends StatelessWidget {
+  const _ProgressRow({
+    required this.icon,
+    required this.title,
+    required this.color,
+    required this.value,
+    required this.total,
+    this.isLast = false,
+  });
+  final IconData icon;
+  final String title;
+  final Color color;
+  final int value;
+  final int total;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = total == 0 ? 0.0 : value / total;
+    final pct = (ratio * 100).round();
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 84,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(color: AppColors.textPrimary, fontSize: 12),
+            ),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                minHeight: 7,
+                value: ratio,
+                backgroundColor: const Color(0xFF1A2232),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 34,
+            child: Text(
+              '$pct%',
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+              ),
+              textAlign: TextAlign.right,
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 58,
+            child: Text(
+              '$value / $total',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmartCollectionData {
+  const _SmartCollectionData({
+    required this.title,
+    required this.subtitle,
+    required this.count,
+    required this.coverUrl,
+    required this.accent,
+  });
+  final String title;
+  final String subtitle;
+  final int count;
+  final String? coverUrl;
+  final Color accent;
+}
+
+class _SmartCollectionCard extends StatelessWidget {
+  const _SmartCollectionCard({required this.data});
+  final _SmartCollectionData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 168,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (data.coverUrl != null)
+              CachedNetworkImage(
+                imageUrl: data.coverUrl!,
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) =>
+                    const ColoredBox(color: Color(0xFF121A29)),
+              )
+            else
+              const ColoredBox(color: Color(0xFF121A29)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x33000000), Color(0xE6000000)],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${data.count}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    data.title,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      shadows: [
+                        Shadow(
+                          color: data.accent.withValues(alpha: 0.3),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    data.subtitle,
+                    style:
+                        const TextStyle(color: Color(0xFFD1D5DB), fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentCard extends StatelessWidget {
+  const _RecentCard({required this.item, required this.onFavoriteTap});
+  final CollectionItemEntity item;
+  final VoidCallback onFavoriteTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final poster = TmdbImage.poster(item.content?.posterPath, size: 'w500');
+    final rating = item.content?.rating;
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${item.contentType}/${item.contentId}',
+      ),
+      child: SizedBox(
+        width: 132,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 170,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: poster != null
+                          ? CachedNetworkImage(
+                              imageUrl: poster,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => const ColoredBox(
+                                color: Color(0xFF121A29),
+                              ),
+                            )
+                          : const ColoredBox(color: Color(0xFF121A29)),
+                    ),
+                  ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: InkWell(
+                      onTap: onFavoriteTap,
+                      borderRadius: BorderRadius.circular(99),
+                      child: Ink(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: const Color(0x99000000),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Icon(
+                          item.isFavorite
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          size: 14,
+                          color: item.isFavorite
+                              ? const Color(0xFFFF445A)
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              item.content?.title ?? 'Sans titre',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Row(
+              children: [
+                const Icon(Icons.star, size: 11, color: Color(0xFFFCC419)),
+                const SizedBox(width: 2),
+                Text(
+                  rating?.toStringAsFixed(1) ?? '-',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  item.content?.releaseYear?.toString() ?? '-',
+                  style: const TextStyle(
+                    color: AppColors.textTertiary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GenreData {
+  const _GenreData(this.label, this.value, this.color);
+  final String label;
+  final double value;
+  final Color color;
+}
+
+class _GenreCard extends StatelessWidget {
+  const _GenreCard({required this.data});
+  final _GenreData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 120,
+      child: _GlassCard(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    data.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${(data.value * 100).round()}%',
+                    style: TextStyle(
+                      color: data.color,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: CircularProgressIndicator(
+                value: data.value,
+                strokeWidth: 4,
+                backgroundColor: const Color(0xFF1A2232),
+                valueColor: AlwaysStoppedAnimation<Color>(data.color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CollectionEmpty extends StatelessWidget {
+  const _CollectionEmpty();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.movie_filter_outlined,
+            color: AppColors.textTertiary,
+            size: 52,
+          ),
+          SizedBox(height: 10),
+          Text(
+            'Votre collection est vide',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Ajoutez du contenu pour débloquer vos statistiques intelligentes.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CollectionError extends StatelessWidget {
+  const _CollectionError({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            color: AppColors.textTertiary,
+            size: 52,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Réessayer'),
+          ),
+        ],
+      ),
+    );
+  }
+}

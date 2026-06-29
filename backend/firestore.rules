@@ -1,0 +1,205 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ====================
+    // Helper Functions
+    // ====================
+
+    // Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if user is admin (custom claim)
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$');
+    }
+
+    // Validate timestamp is not in future
+    function isValidTimestamp(timestamp) {
+      return timestamp <= request.time;
+    }
+
+    // ====================
+    // Users Collection
+    // ====================
+    match /users/{userId} {
+      // Allow read if authenticated and owner
+      allow get: if isOwner(userId);
+
+      // Allow create only if authenticated and creating own document
+      allow create: if isOwner(userId)
+        && isValidEmail(resource.data.email)
+        && resource.data.createdAt == request.time
+        && resource.data.id == userId;
+
+      // Allow update only by owner, with restrictions
+      allow update: if isOwner(userId)
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['id', 'email', 'createdAt'])) // Cannot change these fields
+        && isValidTimestamp(request.resource.data.updatedAt);
+
+      // Allow delete only by admin
+      allow delete: if isAdmin();
+    }
+
+    // ====================
+    // Collections Collection
+    // ====================
+    match /collections/{collectionId} {
+      // Allow read if authenticated and is owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      // Allow create if authenticated and setting correct userId
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.id == collectionId;
+
+      // Allow update if owner
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['id', 'userId', 'createdAt']));
+
+      // Allow delete if owner
+      allow delete: if isAuthenticated()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // ====================
+    // Collection Items (Subcollection)
+    // ====================
+    match /collections/{collectionId}/items/{itemId} {
+      allow read, write: if isAuthenticated()
+        && get(/databases/$(database)/documents/collections/$(collectionId)).data.userId == request.auth.uid;
+    }
+
+    // ====================
+    // Gamification - User Stats
+    // ====================
+    match /userStats/{userId} {
+      // Read: owner only
+      allow get: if isOwner(userId);
+
+      // Create/Update: Only server (via Admin SDK) or owner with restrictions
+      allow create, update: if (isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == userId)
+        || request.auth.token.firebase.sign_in_provider == 'google.com'; // Server can write
+    }
+
+    // ====================
+    // Gamification - Badges
+    // ====================
+    match /badges/{badgeId} {
+      // Read: authenticated users
+      allow read: if isAuthenticated();
+
+      // Write: admin only
+      allow write: if isAdmin();
+    }
+
+    // ====================
+    // Gamification - User Badges (Earned)
+    // ====================
+    match /userBadges/{docId} {
+      // Read: owner or if viewing public profile
+      allow get: if isAuthenticated()
+        && (resource.data.userId == request.auth.uid || resource.data.isPublic == true);
+
+      // Write: server only (via gamification engine)
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+
+      allow update, delete: if false; // Never allow manual updates
+    }
+
+    // ====================
+    // Leaderboard
+    // ====================
+    match /leaderboard/{docId} {
+      // Read: any authenticated user
+      allow read: if isAuthenticated();
+
+      // Write: server only
+      allow write: if isAdmin();
+    }
+
+    // ====================
+    // Streaks
+    // ====================
+    match /streaks/{userId} {
+      // Read: owner only
+      allow get: if isOwner(userId);
+
+      // Write: server only via Admin SDK
+      allow write: if false;
+    }
+
+    // ====================
+    // Content Cache (TMDb/AniList data)
+    // ====================
+    match /contentCache/{docId} {
+      // Read: any authenticated user
+      allow read: if isAuthenticated();
+
+      // Write: server only (via Admin SDK)
+      allow write: if isAdmin();
+    }
+
+    // ====================
+    // Quiz Data
+    // ====================
+    match /quizzes/{quizId} {
+      // Read: authenticated users
+      allow read: if isAuthenticated();
+
+      // Write: server only
+      allow write: if isAdmin();
+    }
+
+    match /quizAttempts/{attemptId} {
+      // Read: owner only
+      allow get: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      // Create: authenticated user for themselves
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.startedAt == request.time;
+
+      // Update: owner only, only allowed fields
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['userId', 'quizId', 'startedAt']));
+    }
+
+    // ====================
+    // System/Config (Admin only)
+    // ====================
+    match /system/{docId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ====================
+    // Default Deny
+    // ====================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
