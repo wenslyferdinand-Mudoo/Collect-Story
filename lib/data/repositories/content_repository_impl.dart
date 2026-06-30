@@ -41,8 +41,7 @@ class ContentRepositoryImpl implements ContentRepository {
             .map(
               (e) => _mapToEntity(
                 e as Map<String, dynamic>,
-                (e as Map<String, dynamic>)['media_type']?.toString() ??
-                    'movie',
+                e['media_type']?.toString() ?? 'movie',
               ),
             )
             .toList(),

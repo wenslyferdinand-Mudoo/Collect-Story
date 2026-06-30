@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../data/datasources/remote/backend_api_service.dart';
-import '../../../../data/repositories/content_repository_impl.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../domain/repositories/content_repository.dart';
 import '../../../../features/discovery/presentation/providers/content_details_provider.dart';
