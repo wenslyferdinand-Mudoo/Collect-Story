@@ -1,0 +1,651 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dartz/dartz.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:logger/logger.dart';
+
+import '../../core/errors/failures.dart';
+import '../../core/services/token_manager.dart';
+import '../../domain/entities/badge_entity.dart';
+import '../../domain/entities/user_entity.dart';
+import '../../domain/repositories/auth_repository.dart';
+import '../datasources/remote/backend_api_service.dart';
+import '../datasources/remote/firestore_user_service.dart';
+
+/// Implementation of [AuthRepository] using Firebase Auth + Backend JWT
+class AuthRepositoryImpl implements AuthRepository {
+  AuthRepositoryImpl({
+    FirebaseAuth? firebaseAuth,
+    GoogleSignIn? googleSignIn,
+    Logger? logger,
+    BackendApiService? backendApi,
+    TokenManager? tokenManager,
+    FirestoreUserService? firestoreUserService,
+  })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+        _googleSignIn = googleSignIn ?? GoogleSignIn(),
+        _logger = logger ?? Logger(),
+        _backendApi = backendApi ?? BackendApiService(),
+        _tokenManager = tokenManager ?? TokenManager(),
+        _firestoreUserService = firestoreUserService ?? FirestoreUserService();
+  final FirebaseAuth _firebaseAuth;
+  final GoogleSignIn _googleSignIn;
+  final Logger _logger;
+  final BackendApiService _backendApi;
+  final TokenManager _tokenManager;
+  final FirestoreUserService _firestoreUserService;
+
+  /// Exposed so [AuthNotifier] can subscribe to live user-doc updates.
+  FirestoreUserService get firestoreUser => _firestoreUserService;
+
+  @override
+  Future<bool> isSignedIn() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      return user != null;
+    } catch (e) {
+      _logger.e('Error checking sign in status: $e');
+      return false;
+    }
+  }
+
+  @override
+  Stream<UserEntity?> get authStateChanges {
+    return _firebaseAuth.authStateChanges().map((user) {
+      if (user == null) return null;
+      return _mapFirebaseUserToEntity(user);
+    }).handleError((error) {
+      _logger.e('authStateChanges stream error: $error');
+      return null; // Treat any Firebase error as "not authenticated"
+    });
+  }
+
+  @override
+  Future<Either<Failure, UserEntity?>> getCurrentUser() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user == null) {
+        return const Right(null);
+      }
+      return Right(_mapFirebaseUserToEntity(user));
+    } catch (e) {
+      _logger.e('Error getting current user: $e');
+      return const Left(
+        AuthenticationFailure(message: 'Failed to get current user'),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final credential = await _firebaseAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (credential.user == null) {
+        return const Left(AuthenticationFailure(message: 'Sign in failed'));
+      }
+
+      _logger.i('User signed in: ${credential.user!.uid}');
+
+      // Exchange Firebase token for backend JWT
+      final backendResult = await _exchangeFirebaseTokenForJWT();
+      if (backendResult.isLeft()) {
+        return backendResult.fold(
+          Left.new,
+          (_) => Right(_mapFirebaseUserToEntity(credential.user!)),
+        );
+      }
+
+      return Right(_mapFirebaseUserToEntity(credential.user!));
+    } on FirebaseAuthException catch (e) {
+      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e, st) {
+      _logger.e('Error signing in: $e\n$st');
+      return Left(
+        AuthenticationFailure(
+          message:
+              'Connexion impossible (${e.runtimeType}). Vérifiez votre connexion.',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> signUpWithEmailAndPassword({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    try {
+      final credential = await _firebaseAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (credential.user == null) {
+        return const Left(AuthenticationFailure(message: 'Sign up failed'));
+      }
+
+      // Update display name
+      await credential.user!.updateDisplayName(displayName);
+      await credential.user!.reload();
+
+      _logger.i('User created: ${credential.user!.uid}');
+
+      // Best-effort backend exchange (do not block registration on backend failure)
+      await _exchangeFirebaseTokenForJWT();
+
+      return Right(_mapFirebaseUserToEntity(_firebaseAuth.currentUser!));
+    } on FirebaseAuthException catch (e) {
+      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e, st) {
+      _logger.e('Error signing up: $e\n$st');
+      return Left(
+        AuthenticationFailure(
+          message:
+              'Inscription impossible (${e.runtimeType}). Vérifiez votre connexion.',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> signInWithGoogle() async {
+    try {
+      _logger.i('[Auth] Google Sign-In started');
+
+      // Make sure no stale session leaks into a new attempt
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {/* ignore */}
+
+      final googleUser = await _googleSignIn.signIn();
+
+      if (googleUser == null) {
+        _logger.w('[Auth] Google Sign-In cancelled by user');
+        return const Left(
+          AuthenticationFailure(message: 'Google sign in cancelled'),
+        );
+      }
+
+      _logger.i('[Auth] Google account selected: ${googleUser.email}');
+
+      final googleAuth = await googleUser.authentication;
+
+      if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
+        _logger.e(
+          '[Auth] Google idToken is NULL. This almost always means the '
+          'SHA-1/SHA-256 fingerprint of the debug keystore is NOT registered '
+          'in Firebase Console for package com.wensly.collectstory, OR the '
+          'google-services.json was not regenerated after adding the SHA. '
+          'Email: ${googleUser.email}',
+        );
+        return const Left(
+          AuthenticationFailure(
+            message:
+                'Google Sign-In configuration error. The SHA-1 fingerprint is '
+                'not registered in Firebase Console. Please contact support.',
+          ),
+        );
+      }
+
+      _logger.i(
+        '[Auth] Google tokens received (idToken length=${googleAuth.idToken!.length})',
+      );
+
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      _logger.i('[Auth] Firebase credential created');
+
+      final userCredential =
+          await _firebaseAuth.signInWithCredential(credential);
+
+      if (userCredential.user == null) {
+        return const Left(
+          AuthenticationFailure(message: 'Google sign in failed'),
+        );
+      }
+
+      _logger.i(
+        '[Auth] signInWithCredential success: uid=${userCredential.user!.uid}',
+      );
+
+      // Best-effort backend exchange (do not block Google login on backend failure)
+      await _exchangeFirebaseTokenForJWT();
+
+      return Right(_mapFirebaseUserToEntity(userCredential.user!));
+    } on FirebaseAuthException catch (e) {
+      _logger.e('[Auth] FirebaseAuthException: ${e.code} - ${e.message}');
+      return Left(_mapFirebaseAuthError(e));
+    } on PlatformException catch (e) {
+      // This is what google_sign_in throws for ApiException: 10, network, etc.
+      _logger.e(
+        '[Auth] PlatformException during Google Sign-In: '
+        'code=${e.code} message=${e.message} details=${e.details}',
+      );
+      return Left(_mapGoogleSignInPlatformError(e));
+    } catch (e, st) {
+      _logger.e('[Auth] Unexpected Google Sign-In error: $e\n$st');
+      return Left(
+        AuthenticationFailure(message: 'Google Sign-In failed: $e'),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> signInWithApple() async {
+    // Requires Sign in with Apple capability + sign_in_with_apple package setup on iOS
+    return const Left(
+      AuthenticationFailure(message: 'Apple Sign In not implemented yet'),
+    );
+  }
+
+  @override
+  Future<Either<Failure, void>> signOut() async {
+    try {
+      // Best-effort backend revocation before clearing local state.
+      try {
+        final refreshToken = await _tokenManager.getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          await _backendApi.logout(refreshToken);
+        }
+      } catch (e) {
+        _logger.w('[Auth] Backend logout failed (ignored): $e');
+      }
+
+      await _tokenManager.clearTokens();
+      await Future.wait([
+        _firebaseAuth.signOut(),
+        _googleSignIn.signOut(),
+      ]);
+      _logger.i('User signed out');
+      return const Right(null);
+    } catch (e) {
+      _logger.e('Error signing out: $e');
+      return const Left(AuthenticationFailure(message: 'Failed to sign out'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> sendPasswordResetEmail(String email) async {
+    try {
+      await _firebaseAuth.sendPasswordResetEmail(email: email);
+      _logger.i('Password reset email sent to: $email');
+      return const Right(null);
+    } on FirebaseAuthException catch (e) {
+      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e) {
+      _logger.e('Error sending password reset: $e');
+      return const Left(
+        AuthenticationFailure(
+          message: 'Failed to send password reset email',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> updateProfile({
+    String? displayName,
+    String? photoUrl,
+  }) async {
+    try {
+      final user = _firebaseAuth.currentUser;
+
+      if (user == null) {
+        return const Left(
+          AuthenticationFailure(message: 'No user is currently signed in'),
+        );
+      }
+
+      if (displayName != null) {
+        await user.updateDisplayName(displayName);
+      }
+
+      if (photoUrl != null) {
+        await user.updatePhotoURL(photoUrl);
+      }
+
+      await user.reload();
+
+      // Mirror auth-side changes to Firestore so other clients stay in sync.
+      try {
+        await _firestoreUserService.updateUserDoc(user.uid, {
+          if (displayName != null) 'displayName': displayName,
+          if (photoUrl != null) 'photoUrl': photoUrl,
+          'lastLoginAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        _logger.w('Could not mirror profile update to Firestore: $e');
+      }
+
+      _logger.i('User profile updated: ${user.uid}');
+      return Right(_mapFirebaseUserToEntity(_firebaseAuth.currentUser!));
+    } on FirebaseAuthException catch (e) {
+      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e) {
+      _logger.e('Error updating profile: $e');
+      return const Left(
+        AuthenticationFailure(message: 'Failed to update profile'),
+      );
+    }
+  }
+
+  /// Map a Firebase User to a [UserEntity] with auth-side fields only.
+  /// Firestore-side fields (XP, level, badges, stats, premium…) stay at
+  /// their default values until [mergeWithFirestoreData] is called.
+  UserEntity _mapFirebaseUserToEntity(User user) {
+    return UserEntity(
+      id: user.uid,
+      email: user.email ?? '',
+      displayName: user.displayName,
+      photoUrl: user.photoURL,
+      createdAt: user.metadata.creationTime ?? DateTime.now(),
+      lastLoginAt: user.metadata.lastSignInTime,
+    );
+  }
+
+  /// Merge a `users/{uid}` Firestore document into an existing [UserEntity].
+  /// Returns a new entity. Unknown / missing fields keep [base]'s value.
+  UserEntity mergeWithFirestoreData(
+    UserEntity base,
+    Map<String, dynamic>? data,
+  ) {
+    if (data == null || data.isEmpty) return base;
+    DateTime? readTs(dynamic v) {
+      if (v is Timestamp) return v.toDate();
+      if (v is DateTime) return v;
+      if (v is String) return DateTime.tryParse(v);
+      return null;
+    }
+
+    BadgeRarity readRarity(String? raw) {
+      switch (raw) {
+        case 'uncommon':
+          return BadgeRarity.uncommon;
+        case 'rare':
+          return BadgeRarity.rare;
+        case 'epic':
+          return BadgeRarity.epic;
+        case 'legendary':
+          return BadgeRarity.legendary;
+        case 'common':
+        default:
+          return BadgeRarity.common;
+      }
+    }
+
+    List<BadgeEntity> readBadges(dynamic v) {
+      if (v is! List) return base.badges;
+      return v
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (m) => BadgeEntity(
+              id: m['id']?.toString() ?? '',
+              name: m['name']?.toString() ?? '',
+              description: m['description']?.toString() ?? '',
+              iconPath: m['iconPath']?.toString() ?? '',
+              rarity: readRarity(m['rarity']?.toString()),
+              xpBonus: (m['xpBonus'] as num?)?.toInt(),
+              criteria: m['criteria'] as Map<String, dynamic>?,
+              unlockedAt: readTs(m['unlockedAt']),
+              isUnlocked: m['isUnlocked'] == true,
+            ),
+          )
+          .toList(growable: false);
+    }
+
+    return base.copyWith(
+      displayName: (data['displayName'] as String?) ?? base.displayName,
+      photoUrl: (data['photoUrl'] as String?) ?? base.photoUrl,
+      lastLoginAt: readTs(data['lastLoginAt']) ?? base.lastLoginAt,
+      totalXp: (data['totalXp'] as num?)?.toInt() ?? base.totalXp,
+      currentLevel:
+          (data['currentLevel'] as num?)?.toInt() ?? base.currentLevel,
+      levelTitle: (data['levelTitle'] as String?) ?? base.levelTitle,
+      badges: readBadges(data['badges']),
+      currentStreak:
+          (data['currentStreak'] as num?)?.toInt() ?? base.currentStreak,
+      longestStreak:
+          (data['longestStreak'] as num?)?.toInt() ?? base.longestStreak,
+      lastActivityDate:
+          readTs(data['lastActivityDate']) ?? base.lastActivityDate,
+      totalMovies: (data['totalMovies'] as num?)?.toInt() ?? base.totalMovies,
+      totalSeries: (data['totalSeries'] as num?)?.toInt() ?? base.totalSeries,
+      totalAnime: (data['totalAnime'] as num?)?.toInt() ?? base.totalAnime,
+      totalManga: (data['totalManga'] as num?)?.toInt() ?? base.totalManga,
+      totalComics: (data['totalComics'] as num?)?.toInt() ?? base.totalComics,
+      totalWatchTimeMinutes: (data['totalWatchTimeMinutes'] as num?)?.toInt() ??
+          base.totalWatchTimeMinutes,
+      favoriteGenres: ((data['favoriteGenres'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toList(growable: false),
+      isPremium: (data['isPremium'] as bool?) ?? base.isPremium,
+      premiumExpiryDate:
+          readTs(data['premiumExpiryDate']) ?? base.premiumExpiryDate,
+      preferences:
+          (data['preferences'] as Map<String, dynamic>?) ?? base.preferences,
+    );
+  }
+
+  /// Build a [UserEntity] from the current Firebase user.
+  /// Used by AuthNotifier when subscribing to firestore live updates.
+  UserEntity? buildEntityFromCurrentUser() {
+    final u = _firebaseAuth.currentUser;
+    if (u == null) return null;
+    return _mapFirebaseUserToEntity(u);
+  }
+
+  /// Delete both the Firestore user document and the Firebase Auth account.
+  /// Required for App Store / Play Store compliance (Apple GR 5.1.1(v)).
+  Future<Either<Failure, void>> deleteAccount() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user == null) {
+        return const Left(
+          AuthenticationFailure(message: 'Aucun compte connecté'),
+        );
+      }
+      final uid = user.uid;
+      // Firestore first — if it fails we still have the auth account to retry.
+      try {
+        await _firestoreUserService.deleteUserDoc(uid);
+      } catch (e) {
+        _logger.w('Could not delete Firestore user doc: $e');
+      }
+      await user.delete();
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {/* ignore */}
+      await _tokenManager.clearTokens();
+      _logger.w('[Auth] Account permanently deleted: $uid');
+      return const Right(null);
+    } on FirebaseAuthException catch (e) {
+      _logger.e('deleteAccount FirebaseAuthException: ${e.code}');
+      if (e.code == 'requires-recent-login') {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Pour supprimer votre compte, reconnectez-vous puis '
+                'réessayez (sécurité Firebase).',
+          ),
+        );
+      }
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e) {
+      _logger.e('deleteAccount error: $e');
+      return Left(
+        AuthenticationFailure(message: 'Suppression impossible: $e'),
+      );
+    }
+  }
+
+  /// Map Firebase Auth Exception to Failure
+  Failure _mapFirebaseAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email':
+        return const ValidationFailure(
+          message: 'Invalid email address',
+          errors: {},
+        );
+      case 'user-disabled':
+        return const AuthenticationFailure(
+          message: 'This account has been disabled',
+        );
+      case 'user-not-found':
+        return const NotFoundFailure(
+          message: 'No account found with this email',
+        );
+      case 'wrong-password':
+        return const AuthenticationFailure(message: 'Incorrect password');
+      case 'email-already-in-use':
+        return const ValidationFailure(
+          message: 'An account already exists with this email',
+          errors: {},
+        );
+      case 'weak-password':
+        return const ValidationFailure(
+          message: 'Password is too weak',
+          errors: {},
+        );
+      case 'invalid-credential':
+        return const AuthenticationFailure(message: 'Invalid credentials');
+      case 'too-many-requests':
+        return const RateLimitFailure(
+          message: 'Too many attempts. Please try again later',
+        );
+      case 'operation-not-allowed':
+        return const AuthenticationFailure(
+          message: 'This operation is not allowed',
+        );
+      default:
+        return AuthenticationFailure(
+          message: e.message ?? 'Authentication failed',
+        );
+    }
+  }
+
+  /// Map a `PlatformException` thrown by `google_sign_in` to a clear Failure.
+  ///
+  /// Common cases:
+  /// - `sign_in_failed` with status code 10 = ApiException: 10 = DEVELOPER_ERROR
+  ///   (SHA-1 not registered, wrong package, OAuth client missing).
+  /// - `network_error` = no internet / Google Play Services unreachable.
+  /// - `sign_in_canceled` = user dismissed the sheet.
+  Failure _mapGoogleSignInPlatformError(PlatformException e) {
+    final raw = '${e.message ?? ''} ${e.details ?? ''}'.toLowerCase();
+    final isDeveloperError = e.code == 'sign_in_failed' &&
+        (raw.contains('10:') ||
+            raw.contains('developer_error') ||
+            raw.contains('apiexception: 10'));
+
+    if (isDeveloperError) {
+      return const AuthenticationFailure(
+        message:
+            'Google Sign-In is not configured for this build. The debug SHA-1 '
+            'fingerprint is missing in Firebase Console (DEVELOPER_ERROR / '
+            'ApiException: 10). Add it to Project Settings → Your Android app, '
+            'then download the new google-services.json and rebuild.',
+      );
+    }
+
+    switch (e.code) {
+      case 'sign_in_canceled':
+      case 'canceled':
+        return const AuthenticationFailure(
+          message: 'Google sign in cancelled',
+        );
+      case 'network_error':
+        return const NetworkFailure(
+          message:
+              'Network error during Google Sign-In. Check your connection.',
+        );
+      case 'sign_in_required':
+        return const AuthenticationFailure(
+          message: 'Please sign in to your Google account first.',
+        );
+      case 'sign_in_failed':
+        return AuthenticationFailure(
+          message: 'Google Sign-In failed: ${e.message ?? e.code}',
+        );
+      default:
+        return AuthenticationFailure(
+          message:
+              'Google Sign-In error (${e.code}): ${e.message ?? "unknown"}',
+        );
+    }
+  }
+
+  /// Exchange Firebase ID token for backend JWT tokens
+  Future<Either<Failure, void>> _exchangeFirebaseTokenForJWT() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user == null) {
+        return const Left(AuthenticationFailure(message: 'No user logged in'));
+      }
+
+      // Get Firebase ID token
+      final firebaseToken = await user.getIdToken(true);
+      if (firebaseToken == null || firebaseToken.isEmpty) {
+        return const Left(
+          AuthenticationFailure(message: 'Failed to get Firebase token'),
+        );
+      }
+      _logger.d('Firebase token obtained for backend exchange');
+
+      // Exchange for backend JWT
+      final response = await _backendApi.loginWithFirebase(firebaseToken);
+
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data!;
+        final accessToken = data['access_token'] as String?;
+        final refreshToken = data['refresh_token'] as String?;
+        final expiresIn = data['expires_in'] as int?;
+
+        if (accessToken == null || refreshToken == null) {
+          return const Left(
+            AuthenticationFailure(message: 'Invalid backend response'),
+          );
+        }
+
+        // Calculate expiry
+        final expiry = expiresIn != null
+            ? DateTime.now().add(Duration(seconds: expiresIn))
+            : DateTime.now().add(const Duration(hours: 1));
+
+        // Save tokens
+        await _tokenManager.saveTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          expiry: expiry,
+        );
+
+        _logger.i('Backend JWT tokens saved successfully');
+        return const Right(null);
+      } else {
+        _logger.e('Backend auth failed: ${response.statusCode}');
+        return Left(
+          AuthenticationFailure(
+            message: 'Backend authentication failed: ${response.statusCode}',
+          ),
+        );
+      }
+    } catch (e) {
+      _logger.e('Error exchanging Firebase token: $e');
+      return Left(
+        AuthenticationFailure(message: 'Backend connection failed: $e'),
+      );
+    }
+  }
+}

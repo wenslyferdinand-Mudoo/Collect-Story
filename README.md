@@ -1,2 +1,225 @@
-# Collect-Story
-Collect Story is a mobile app for tracking, organizing, and saving movies, series, anime, manga, and comics. It turns viewing history into a personal cinematic memory with collections, watch dates, ratings, gamification (XP, levels, badges), quizzes, and smart recommendations using TMDb and AniList APIs. 
+# Collect Story - Le Cerveau de Ta Vie Cinématographique
+
+Une application Flutter professionnelle pour tracker, organiser et gamifier ta vie cinématographique (films, séries, anime, manga, comics).
+
+## 🎯 Objectif
+
+Collect Story est le "cerveau" de ta vie cinématographique. Elle permet de :
+- **Tracker** : Films, séries, anime, manga, comics
+- **Organiser** : Tags mémoire, notes, recommandations
+- **Gamifier** : XP, niveaux, badges, streaks
+
+## 🏗 Architecture
+
+Le projet suit une **Clean Architecture** avec une approche **Feature-First** :
+
+```
+lib/
+├── core/                    # Core layer
+│   ├── constants/          # App constants
+│   ├── theme/              # App theme & colors
+│   ├── errors/             # Failure classes
+│   ├── router/             # GoRouter configuration
+│   ├── di/                 # Dependency injection
+│   └── usecases/           # Base usecase classes
+├── domain/                  # Domain layer
+│   ├── entities/           # Business entities
+│   └── repositories/       # Repository contracts
+├── data/                    # Data layer
+│   ├── models/             # Data models
+│   └── datasources/        # Remote & local datasources
+├── presentation/            # Presentation layer
+│   └── providers/          # Riverpod providers
+└── features/                # Feature modules
+    ├── auth/               # Authentication
+    ├── shell/              # Main shell with bottom nav
+    ├── discovery/          # Discovery/Search
+    ├── collection/         # Collection management
+    ├── gamification/       # XP, levels, badges
+    └── profile/            # Profile & settings
+```
+
+## 🛠 Stack Technique
+
+### Frontend (Flutter)
+- **State Management**: Riverpod
+- **Navigation**: GoRouter
+- **HTTP Client**: Dio + Retrofit
+- **Local Storage**: Hive + SharedPreferences
+- **Animations**: Lottie
+- **Charts**: fl_chart
+- **Firebase**: Auth, Firestore, Analytics, Crashlytics
+
+### Backend
+- **Firebase**: Auth, Firestore, Analytics
+- **FastAPI**: Gamification, aggregation, API integration
+
+### APIs Externes
+- **TMDb**: Films et séries
+- **AniList**: Anime et manga
+- **OMDb**: Métadonnées additionnelles
+
+## 📱 Features
+
+### Core Features
+- [x] Discovery engine avec recherche et filtres
+- [x] Collection personnelle avec tags mémoire
+- [x] Gamification (XP, niveaux, badges, streaks)
+- [x] Dashboard avec statistiques et timeline
+- [x] Où regarder (redirection vers plateformes)
+- [x] Quiz sur les films récents
+- [ ] Système de recommandations IA (futur)
+- [ ] Fonctionnalités sociales (futur)
+
+### Gamification
+- **XP Formula**: XP(n) = 100 × n^1.5
+- **Level Titles**: Beginner Watcher → Cinema Explorer → Movie Archivist → Series Master → Master Collector → Cinema Legend → Ultimate Collector → Immortel du Cinéma
+- **Badges**: Différentes catégories avec niveaux de rareté
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Flutter SDK (>=3.0.0)
+- Dart SDK (>=3.0.0)
+- Android Studio / VS Code
+- Firebase CLI (pour le déploiement)
+
+### Installation
+
+1. **Cloner le projet**
+   ```bash
+   git clone https://github.com/yourusername/collect-story.git
+   cd collect-story
+   ```
+
+2. **Installer les dépendances**
+   ```bash
+   flutter pub get
+   ```
+
+3. **Générer le code**
+   ```bash
+   flutter pub run build_runner build --delete-conflicting-outputs
+   ```
+
+4. **Configurer Firebase**
+   - Créer un projet Firebase
+   - Ajouter les fichiers de configuration:
+     - `android/app/google-services.json`
+     - `ios/Runner/GoogleService-Info.plist`
+     - `lib/firebase_options.dart` (déjà créé avec placeholders)
+
+5. **Configurer les API Keys**
+   - Remplacer les placeholders dans `lib/core/constants/app_constants.dart`:
+     - TMDb API Key
+     - AniList (pas besoin de clé)
+
+6. **Lancer l'application**
+   ```bash
+   flutter run
+   ```
+
+## 📝 Project Structure Details
+
+### Core Layer
+- `app_constants.dart` : Routes, API endpoints, constants de gamification
+- `app_theme.dart` : Dark theme avec couleurs personnalisées
+- `failures.dart` : Classes d'erreurs (ServerFailure, NetworkFailure, etc.)
+- `app_router.dart` : Configuration GoRouter avec shell route
+- `injection.dart` : Configuration GetIt + Injectable
+
+### Domain Layer
+- **ContentEntity** : Entité de contenu (film, série, anime, manga)
+- **CollectionItemEntity** : Item dans la collection avec tags mémoire
+- **UserEntity** : Utilisateur avec stats de gamification
+- **BadgeEntity** : Système de badges avec rareté
+
+### Data Layer
+- **ContentModel** : Modèle avec parsers TMDb et AniList
+- **CollectionItemModel** : Modèle pour Firestore
+- **TmdbApiService** : Service Retrofit pour TMDb
+- **AnilistGraphQL** : Queries GraphQL pour AniList
+
+### Presentation Layer
+- **AuthProvider** : État d'authentification
+- **DiscoveryProvider** : État de discovery/recherche
+- **CollectionProvider** : État de la collection
+- **GamificationProvider** : État de gamification (XP, niveaux)
+
+### Feature Screens
+- **SplashScreen** : Écran de démarrage avec animation
+- **OnboardingScreen** : 3 pages d'onboarding
+- **LoginScreen** : Connexion email/password + social
+- **HomeScreen** : Discovery avec trending, popular, top rated
+- **CollectionScreen** : Gestion de la collection
+- **GamificationScreen** : Progression, badges, streaks
+- **ProfileScreen** : Profil utilisateur et paramètres
+
+## 🎨 Design System
+
+### Colors
+- **Primary**: #9D4EDD (Purple)
+- **Secondary**: #C77DFF
+- **XP Gradient**: #FFE66D → #FF6B6B
+- **Background**: #0A0A0F (Near black)
+- **Surface**: #1A1A23
+
+### Typography
+- **Display**: Inter (Bold)
+- **Body**: Inter (Regular)
+- **Brand**: Pacifico (pour le logo)
+
+## 🧪 Testing
+
+```bash
+# Run unit tests
+flutter test
+
+# Run integration tests
+flutter test integration_test/
+
+# Generate coverage report
+flutter test --coverage
+```
+
+## 📦 Build
+
+```bash
+# Android APK
+flutter build apk --release
+
+# Android App Bundle
+flutter build appbundle --release
+
+# iOS
+flutter build ios --release
+
+# Web
+flutter build web --release
+```
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add some amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+Ce projet est sous licence MIT. Voir le fichier `LICENSE` pour plus de détails.
+
+## 🙏 Credits
+
+- **TMDb** pour l'API films/séries
+- **AniList** pour l'API anime/manga
+- **Flutter Team** pour le framework incroyable
+
+## 📧 Contact
+
+Pour toute question ou suggestion, contactez-nous à : support@collectstory.app
+
+---
+
+**Collect Story** - *Le cerveau de ta vie cinématographique*
