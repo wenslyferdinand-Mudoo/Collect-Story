@@ -49,7 +49,7 @@ class DefaultFirebaseOptions {
             : 'collect-story.firebaseapp.com',
         storageBucket: EnvConfig.firebaseWebStorageBucket.isNotEmpty
             ? EnvConfig.firebaseWebStorageBucket
-            : 'collect-story.appspot.com',
+            : 'collect-story.firebasestorage.app',
         measurementId: EnvConfig.firebaseWebMeasurementId,
       );
 
@@ -62,7 +62,7 @@ class DefaultFirebaseOptions {
             : 'collect-story',
         storageBucket: EnvConfig.firebaseAndroidStorageBucket.isNotEmpty
             ? EnvConfig.firebaseAndroidStorageBucket
-            : 'collect-story.appspot.com',
+            : 'collect-story.firebasestorage.app',
       );
 
   static FirebaseOptions get ios => FirebaseOptions(
@@ -74,7 +74,7 @@ class DefaultFirebaseOptions {
             : 'collect-story',
         storageBucket: EnvConfig.firebaseIosStorageBucket.isNotEmpty
             ? EnvConfig.firebaseIosStorageBucket
-            : 'collect-story.appspot.com',
+            : 'collect-story.firebasestorage.app',
         iosBundleId: EnvConfig.firebaseIosBundleId.isNotEmpty
             ? EnvConfig.firebaseIosBundleId
             : 'com.collectstory.app',
@@ -89,7 +89,7 @@ class DefaultFirebaseOptions {
             : 'collect-story',
         storageBucket: EnvConfig.firebaseMacosStorageBucket.isNotEmpty
             ? EnvConfig.firebaseMacosStorageBucket
-            : 'collect-story.appspot.com',
+            : 'collect-story.firebasestorage.app',
         iosBundleId: EnvConfig.firebaseMacosBundleId.isNotEmpty
             ? EnvConfig.firebaseMacosBundleId
             : 'com.collectstory.app',

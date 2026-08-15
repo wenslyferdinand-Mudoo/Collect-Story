@@ -587,6 +587,13 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  /// Public method: refresh backend JWT using current Firebase session.
+  /// Called on app startup when Firebase restores a session but the
+  /// stored backend JWT may have expired.
+  Future<Either<Failure, void>> refreshBackendJwt() async {
+    return _exchangeFirebaseTokenForJWT();
+  }
+
   /// Exchange Firebase ID token for backend JWT tokens
   Future<Either<Failure, void>> _exchangeFirebaseTokenForJWT() async {
     try {

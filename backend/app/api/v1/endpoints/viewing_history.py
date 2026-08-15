@@ -22,6 +22,7 @@ class ViewingHistoryEntry(BaseModel):
     posterPath: Optional[str] = None
     viewingDate: Optional[str] = None  # ISO date or period label
     viewingContext: Optional[str] = None
+    memoryTag: Optional[str] = None  # childhood / adolescence / adulthood
     emotionalReactions: List[str] = Field(default_factory=list)
     personalNote: Optional[str] = None
     score: Optional[int] = None  # 1-10 or 1-5 mapped by client
@@ -31,6 +32,7 @@ class ViewingHistoryEntry(BaseModel):
 class ViewingHistoryUpdate(BaseModel):
     viewingDate: Optional[str] = None
     viewingContext: Optional[str] = None
+    memoryTag: Optional[str] = None
     emotionalReactions: Optional[List[str]] = None
     personalNote: Optional[str] = None
     score: Optional[int] = None

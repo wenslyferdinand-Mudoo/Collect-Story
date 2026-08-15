@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Optional
 
 from app.core.security import get_current_user
-from app.core.firebase import get_db_service
+from app.core.firebase import firestore, get_db_service
 
 router = APIRouter()
 
@@ -23,7 +23,7 @@ async def get_my_profile(current_user: dict = Depends(get_current_user)):
         user_data = db.create_user_doc(current_user["id"], {
             "id": current_user["id"],
             "email": current_user.get("email"),
-            "createdAt": "__server_timestamp__"
+            "createdAt": firestore.SERVER_TIMESTAMP
         })
     
     return user_data

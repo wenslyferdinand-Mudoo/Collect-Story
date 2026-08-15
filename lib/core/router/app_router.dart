@@ -19,6 +19,7 @@ import '../../features/gamification/presentation/screens/badges_screen.dart';
 import '../../features/gamification/presentation/screens/gamification_screen.dart';
 import '../../features/gamification/presentation/screens/quiz_screen.dart';
 import '../../features/profile/presentation/screens/dashboard_screen.dart';
+import '../../features/profile/presentation/screens/lifetime_dashboard_screen.dart';
 import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/profile/presentation/screens/premium_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
@@ -235,6 +236,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const DashboardScreen(),
       ),
       GoRoute(
+        path: AppConstants.routeLifetimeDashboard,
+        name: 'lifetime-dashboard',
+        builder: (context, state) => const LifetimeDashboardScreen(),
+      ),
+      GoRoute(
         path: AppConstants.routeSettings,
         name: 'settings',
         builder: (context, state) => const SettingsScreen(),
@@ -295,6 +301,8 @@ extension GoRouterExtension on BuildContext {
   void goToQuiz(String contentId) =>
       GoRouter.of(this).push('${AppConstants.routeQuiz}/$contentId');
   void goToDashboard() => GoRouter.of(this).push(AppConstants.routeDashboard);
+  void goToLifetimeDashboard() =>
+      GoRouter.of(this).push(AppConstants.routeLifetimeDashboard);
   void goToSettings() => GoRouter.of(this).push(AppConstants.routeSettings);
   void goToPremium() => GoRouter.of(this).push(AppConstants.routePremium);
   void goToLogin() => GoRouter.of(this).go(AppConstants.routeLogin);

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../data/models/collection_item_model.dart';
+import '../../../../data/services/gamification_engine.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
@@ -187,6 +187,25 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
         posterPath: entry.posterPath,
       );
       _syncWithCollection();
+
+      // Gamification: award review/memory-tag bonuses and evaluate badges.
+      // The backend collection endpoint already awarded base XP when adding
+      // the item, so we only award the extra bonuses here.
+      final user = _ref.read(authProvider).user;
+      if (user != null) {
+        final engine = GamificationEngine();
+        final delta = await engine.onContentAdded(
+          user: user,
+          contentType: _contentType,
+          hasReview: entry.personalNote != null && entry.personalNote!.isNotEmpty,
+          hasMemoryTag: entry.memoryTag != null,
+          awardBaseXp: false,
+        );
+        if (kDebugMode && delta != null) {
+          print('[MediaActions] gamification: +${delta.gained}XP '
+              '(level ${delta.newLevel})');
+        }
+      }
     } catch (e) {
       if (kDebugMode) print('[MediaActions] markAsWatched failed: $e');
       state = state.copyWith(error: e.toString(), isLoading: false);

@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:collect_story/core/constants/env_config.dart';
 import 'package:collect_story/core/di/injection.dart';
+import 'package:collect_story/core/errors/exceptions.dart';
+import 'package:collect_story/core/services/firestore_instance.dart';
 import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
 import 'package:collect_story/presentation/app.dart';
+import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
@@ -63,13 +67,30 @@ void main() async {
     }
   }
 
+  // Set Firestore settings — the database ID 'default' is handled by
+  // firestoreInstance (see lib/core/services/firestore_instance.dart).
+  try {
+    firestoreInstance.settings = const Settings(
+      persistenceEnabled: true,
+    );
+    logger.i('[main] ✅ Firestore settings applied (databaseId=default)');
+  } catch (e) {
+    logger.w('[main] Firestore settings failed: $e');
+  }
+
   // Initialize Crashlytics (only if Firebase initialized)
   try {
     FlutterError.onError = (errorDetails) {
       FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
     };
     PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      if (_isExpectedNetworkError(error)) {
+        if (kDebugMode) {
+          logger.d('[Crashlytics] Ignored expected network error: $error');
+        }
+        return true;
+      }
+      FirebaseCrashlytics.instance.recordError(error, stack);
       return true;
     };
   } catch (e) {
@@ -118,4 +139,16 @@ void main() async {
 
   // Defer permission requests — NEVER block runApp with dialogs
   unawaited(PermissionService.requestStartupPermissions());
+}
+
+bool _isExpectedNetworkError(Object error) {
+  if (error is NetworkException) return true;
+  if (error is DioException) {
+    return error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.cancel;
+  }
+  return false;
 }

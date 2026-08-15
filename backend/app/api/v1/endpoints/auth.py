@@ -90,7 +90,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
         )
 
     presented_jti = payload.get("jti")
-    if presented_jti and is_refresh_jti_revoked(presented_jti):
+    if presented_jti and await is_refresh_jti_revoked(presented_jti):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token has been revoked",
@@ -98,7 +98,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
 
     # Rotate: invalidate the old refresh token before minting new ones.
     if presented_jti:
-        revoke_refresh_jti(presented_jti)
+        await revoke_refresh_jti(presented_jti)
 
     token_data = {
         "sub": payload["sub"],
@@ -139,7 +139,7 @@ async def logout(
         if payload and verify_token_type(payload, "refresh"):
             jti = payload.get("jti")
             if jti:
-                revoke_refresh_jti(jti)
+                await revoke_refresh_jti(jti)
 
     await revoke_refresh_tokens(current_user["id"])
 

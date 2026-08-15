@@ -1,639 +1,166 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dartz/dartz.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:logger/logger.dart';
 
 import '../../core/errors/failures.dart';
 import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/repositories/collection_repository.dart';
+import '../datasources/remote/backend_api_service.dart';
 import '../models/collection_item_model.dart';
 
-/// Implementation of [CollectionRepository] using Firestore
+/// Implementation of [CollectionRepository] backed by the FastAPI backend
+/// (`/api/v1/collections/*`).
+///
+/// This is the *only* place in the app allowed to call [BackendApiService]
+/// for collection data. [CollectionNotifier] must depend on
+/// [CollectionRepository], never on [BackendApiService] directly.
 class CollectionRepositoryImpl implements CollectionRepository {
   CollectionRepositoryImpl({
-    FirebaseFirestore? firestore,
+    BackendApiService? api,
     Logger? logger,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+  })  : _api = api ?? BackendApiService(),
         _logger = logger ?? Logger();
-  final FirebaseFirestore _firestore;
+
+  final BackendApiService _api;
   final Logger _logger;
 
-  /// Get the collection reference for a user
-  CollectionReference<Map<String, dynamic>> _getCollectionRef(String userId) {
-    return _firestore.collection('users').doc(userId).collection('collection');
-  }
-
   @override
-  Future<Either<Failure, List<CollectionItemEntity>>> getCollection() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final snapshot = await _getCollectionRef(userId)
-          .orderBy('addedAt', descending: true)
-          .get();
-
-      final items = snapshot.docs
-          .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .toList();
-
-      _logger.i('Fetched ${items.length} collection items');
-      return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch collection'));
-    } catch (e) {
-      _logger.e('Error fetching collection: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, CollectionItemEntity?>> getCollectionItem(
-    String collectionItemId,
-  ) async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final doc = await _getCollectionRef(userId).doc(collectionItemId).get();
-
-      if (!doc.exists) {
-        return const Right(null);
-      }
-
-      final item = CollectionItemModel.fromJson(doc.data()!);
-      return Right(item);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to fetch collection item'),
-      );
-    } catch (e) {
-      _logger.e('Error fetching collection item: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, CollectionItemEntity>> addToCollection({
-    required String contentId,
-    required String contentType,
-    DateTime? watchedDate,
-    String? memoryTag,
-    String? rating,
-    List<String>? recommendations,
-    String? review,
-    bool isFavorite = false,
+  Future<Either<Failure, CollectionPage>> getPage({
+    String? cursor,
+    int limit = 100,
   }) async {
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final id = '${contentType}_$contentId';
-      final model = CollectionItemModel(
-        id: id,
-        userId: userId,
-        contentId: contentId,
-        contentType: contentType,
-        watchedDate: watchedDate,
-        memoryTag: memoryTag,
-        rating: rating,
-        recommendations: recommendations ?? [],
-        review: review,
-        isFavorite: isFavorite,
-        addedAt: DateTime.now(),
+      final response = await _api.getUserCollections(
+        limit: limit,
+        cursor: cursor,
       );
-
-      final docRef = _getCollectionRef(userId).doc(id);
-
-      final existingDoc = await docRef.get();
-      if (existingDoc.exists) {
-        return const Left(
-          ValidationFailure(
-            message: 'Item already exists in collection',
-            errors: {},
-          ),
-        );
-      }
-
-      await docRef.set(model.toJson());
-
-      _logger.i('Added item to collection: $id');
-      return Right(model);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to add to collection'));
+      final data = response.data ?? const {};
+      final raw = _extractCollectionList(data);
+      final items =
+          raw.map(CollectionItemModel.fromJson).toList(growable: false);
+      return Right(
+        CollectionPage(
+          items: items,
+          nextCursor: data['next_cursor'] as String?,
+          hasMore: (data['has_more'] as bool?) ?? false,
+        ),
+      );
     } catch (e) {
-      _logger.e('Error adding to collection: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.getPage failed: $e');
+      return Left(ServerFailure(message: e.toString()));
     }
   }
 
   @override
-  Future<Either<Failure, CollectionItemEntity>> updateCollectionItem({
-    required String id,
-    DateTime? watchedDate,
-    String? memoryTag,
-    String? rating,
-    List<String>? recommendations,
-    String? review,
-    bool? isFavorite,
-    bool? isRewatched,
-    int? rewatchCount,
+  Future<Either<Failure, List<CollectionItemEntity>>> getCollection({
+    int hardCap = 2000,
   }) async {
+    final items = <CollectionItemEntity>[];
+    String? cursor;
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final updates = <String, dynamic>{
-        'updatedAt': DateTime.now().toIso8601String(),
-      };
-
-      if (watchedDate != null) {
-        updates['watchedDate'] = watchedDate.toIso8601String();
-      }
-      if (memoryTag != null) updates['memoryTag'] = memoryTag;
-      if (rating != null) updates['rating'] = rating;
-      if (recommendations != null) updates['recommendations'] = recommendations;
-      if (review != null) updates['review'] = review;
-      if (isFavorite != null) updates['isFavorite'] = isFavorite;
-      if (isRewatched != null) updates['isRewatched'] = isRewatched;
-      if (rewatchCount != null) updates['rewatchCount'] = rewatchCount;
-
-      await _getCollectionRef(userId).doc(id).update(updates);
-
-      final doc = await _getCollectionRef(userId).doc(id).get();
-      final model = CollectionItemModel.fromJson(doc.data()!);
-
-      _logger.i('Updated collection item: $id');
-      return Right(model);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to update collection item'),
-      );
-    } catch (e) {
-      _logger.e('Error updating collection item: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, void>> removeFromCollection(
-    String collectionItemId,
-  ) async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      await _getCollectionRef(userId).doc(collectionItemId).delete();
-
-      _logger.i('Removed item from collection: $collectionItemId');
-      return const Right(null);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to remove from collection'),
-      );
-    } catch (e) {
-      _logger.e('Error removing from collection: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, CollectionItemEntity>> toggleFavorite(
-    String collectionItemId,
-  ) async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final docRef = _getCollectionRef(userId).doc(collectionItemId);
-      final doc = await docRef.get();
-
-      if (!doc.exists) {
-        return const Left(
-          NotFoundFailure(message: 'Collection item not found'),
-        );
-      }
-
-      final currentData = doc.data()!;
-      final currentFavorite = (currentData['isFavorite'] as bool?) ?? false;
-
-      await docRef.update({'isFavorite': !currentFavorite});
-
-      final updatedDoc = await docRef.get();
-      final item = CollectionItemModel.fromJson(updatedDoc.data()!);
-
-      _logger.i('Toggled favorite for item: $collectionItemId');
-      return Right(item);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to toggle favorite'));
-    } catch (e) {
-      _logger.e('Error toggling favorite: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, List<CollectionItemEntity>>> getFavorites() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final snapshot = await _getCollectionRef(userId)
-          .where('isFavorite', isEqualTo: true)
-          .orderBy('addedAt', descending: true)
-          .get();
-
-      final items = snapshot.docs
-          .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .toList();
-
-      _logger.i('Fetched ${items.length} favorites');
-      return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch favorites'));
-    } catch (e) {
-      _logger.e('Error fetching favorites: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, Map<String, dynamic>>> getCollectionStats() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final snapshot = await _getCollectionRef(userId).get();
-
-      var totalMovies = 0;
-      var totalSeries = 0;
-      var totalAnime = 0;
-      var totalManga = 0;
-      var favorites = 0;
-
-      for (final doc in snapshot.docs) {
-        final data = doc.data();
-        final type = data['contentType'] as String?;
-        final isFavorite = data['isFavorite'] as bool? ?? false;
-
-        if (isFavorite) favorites++;
-
-        switch (type) {
-          case 'movie':
-            totalMovies++;
-            break;
-          case 'series':
-            totalSeries++;
-            break;
-          case 'anime':
-            totalAnime++;
-            break;
-          case 'manga':
-            totalManga++;
-            break;
+      while (items.length < hardCap) {
+        final result = await getPage(cursor: cursor, limit: 200);
+        final failure = result.fold((f) => f, (_) => null);
+        if (failure != null) {
+          // If we already fetched some pages, return what we have rather
+          // than losing everything to a transient failure mid-pagination.
+          return items.isNotEmpty ? Right(items) : Left(failure);
         }
-      }
-
-      final stats = {
-        'total': snapshot.docs.length,
-        'movies': totalMovies,
-        'series': totalSeries,
-        'anime': totalAnime,
-        'manga': totalManga,
-        'favorites': favorites,
-      };
-
-      _logger.i('Collection stats: $stats');
-      return Right(stats);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to fetch collection stats'),
-      );
-    } catch (e) {
-      _logger.e('Error fetching collection stats: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  Future<Either<Failure, List<Map<String, dynamic>>>> getTimelineData() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
+        final page = result.getOrElse(
+          () => const CollectionPage(items: []),
         );
+        items.addAll(page.items);
+        if (!page.hasMore || page.nextCursor == null) break;
+        cursor = page.nextCursor;
       }
-
-      final snapshot = await _getCollectionRef(userId)
-          .orderBy('addedAt', descending: true)
-          .limit(50)
-          .get();
-
-      final timeline = snapshot.docs.map((doc) {
-        final data = doc.data();
-        return {
-          'id': doc.id,
-          'title': data['contentTitle'] ?? 'Unknown',
-          'type': data['contentType'] ?? 'unknown',
-          'date': data['addedAt'],
-          'posterUrl': data['contentPosterPath'],
-        };
-      }).toList();
-
-      return Right(timeline);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to fetch timeline data'),
-      );
+      return Right(items.take(hardCap).toList(growable: false));
     } catch (e) {
-      _logger.e('Error fetching timeline data: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.getCollection failed: $e');
+      return items.isNotEmpty
+          ? Right(items)
+          : Left(ServerFailure(message: e.toString()));
     }
   }
 
   @override
-  Future<Either<Failure, List<CollectionItemEntity>>> searchInCollection(
-    String query,
+  Future<Either<Failure, CollectionItemEntity>> getCollectionItem(
+    String id,
   ) async {
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
+      final response = await _api.getCollectionItem(id);
+      final data = response.data;
+      if (data == null) {
+        return const Left(NotFoundFailure(message: 'Collection item not found'));
       }
-
-      // Note: Firestore doesn't support native text search
-      // For production, consider using Algolia or Elastic Search
-      final snapshot = await _getCollectionRef(userId).get();
-
-      final lowerQuery = query.toLowerCase();
-      final items = snapshot.docs
-          .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .where(
-            (item) =>
-                (item.content?.title.toLowerCase().contains(lowerQuery) ??
-                    false) ||
-                item.recommendations
-                    .any((tag) => tag.toLowerCase().contains(lowerQuery)),
-          )
-          .toList();
-
-      _logger.i('Found ${items.length} items matching "$query"');
-      return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to search collection'));
+      return Right(CollectionItemModel.fromJson(data));
     } catch (e) {
-      _logger.e('Error searching collection: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.getCollectionItem failed: $e');
+      return Left(ServerFailure(message: e.toString()));
     }
   }
 
-  /// Add the missing methods from CollectionRepository interface
-
   @override
-  Future<Either<Failure, List<CollectionItemEntity>>> getCollectionByType(
-    String type,
+  Future<Either<Failure, CollectionItemEntity>> addToCollection(
+    CollectionItemEntity item,
   ) async {
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final snapshot = await _getCollectionRef(userId)
-          .where('contentType', isEqualTo: type)
-          .orderBy('addedAt', descending: true)
-          .get();
-
-      final items = snapshot.docs
-          .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .toList();
-
-      return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to fetch collection by type'),
-      );
+      final body = CollectionItemModel.fromEntity(item).toJson();
+      final response = await _api.addToCollection(body);
+      final created = CollectionItemModel.fromJson(response.data ?? body);
+      return Right(created);
     } catch (e) {
-      _logger.e('Error fetching collection by type: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.addToCollection failed: $e');
+      return Left(ServerFailure(message: e.toString()));
     }
   }
 
   @override
-  Future<Either<Failure, List<CollectionItemEntity>>> getByMemoryTag(
-    String tag,
+  Future<Either<Failure, CollectionItemEntity>> updateItem(
+    CollectionItemEntity item,
   ) async {
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
+      final response = await _api.updateCollection(
+        item.id,
+        CollectionItemModel.fromEntity(item).toJson(),
+      );
+      final data = response.data;
+      if (data == null) {
+        return const Left(ServerFailure(message: 'Empty response on update'));
       }
-
-      final snapshot = await _getCollectionRef(userId)
-          .where('memoryTag', isEqualTo: tag)
-          .orderBy('addedAt', descending: true)
-          .get();
-
-      final items = snapshot.docs
-          .map((doc) => CollectionItemModel.fromJson(doc.data()))
-          .toList();
-
-      return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to fetch by memory tag'),
-      );
+      return Right(CollectionItemModel.fromJson(data));
     } catch (e) {
-      _logger.e('Error fetching by memory tag: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.updateItem failed: $e');
+      return Left(ServerFailure(message: e.toString()));
     }
   }
 
   @override
-  Future<Either<Failure, bool>> isInCollection({
-    required String contentId,
-    required String contentType,
-  }) async {
+  Future<Either<Failure, void>> removeFromCollection(String id) async {
     try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final id = '${contentType}_$contentId';
-      final doc = await _getCollectionRef(userId).doc(id).get();
-
-      return Right(doc.exists);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to check collection'));
+      await _api.removeFromCollection(id);
+      return const Right(null);
     } catch (e) {
-      _logger.e('Error checking collection: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
+      _logger.e('CollectionRepository.removeFromCollection failed: $e');
+      return Left(ServerFailure(message: e.toString()));
     }
   }
 
-  @override
-  Future<Either<Failure, Map<String, List<CollectionItemEntity>>>>
-      getTimelineByPeriod() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
+  // ====================
+  // Helpers
+  // ====================
+
+  List<Map<String, dynamic>> _extractCollectionList(dynamic raw) {
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().toList();
+    }
+    if (raw is Map<String, dynamic>) {
+      final nested = raw['collections'];
+      if (nested is List) {
+        return nested
+            .whereType<Map<dynamic, dynamic>>()
+            .map(Map<String, dynamic>.from)
+            .toList();
       }
-
-      final snapshot = await _getCollectionRef(userId)
-          .orderBy('addedAt', descending: true)
-          .get();
-
-      final timeline = <String, List<CollectionItemEntity>>{};
-
-      for (final doc in snapshot.docs) {
-        final item = CollectionItemModel.fromJson(doc.data());
-        final monthKey = item.addedAt != null
-            ? '${item.addedAt!.year}-${item.addedAt!.month.toString().padLeft(2, '0')}'
-            : 'unknown';
-
-        timeline.putIfAbsent(monthKey, () => []);
-        timeline[monthKey]!.add(item);
-      }
-
-      return Right(timeline);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(ServerFailure(message: 'Failed to fetch timeline'));
-    } catch (e) {
-      _logger.e('Error fetching timeline: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
     }
+    return const [];
   }
-
-  @override
-  Stream<List<CollectionItemEntity>> watchCollection() {
-    final userId = _getCurrentUserId();
-    if (userId == null) {
-      return Stream.error(
-        const AuthenticationFailure(message: 'User not authenticated'),
-      );
-    }
-
-    return _getCollectionRef(userId)
-        .orderBy('addedAt', descending: true)
-        .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => CollectionItemModel.fromJson(doc.data()))
-              .toList(),
-        );
-  }
-
-  @override
-  Future<Either<Failure, int>> getCollectionCount() async {
-    try {
-      final userId = _getCurrentUserId();
-      if (userId == null) {
-        return const Left(
-          AuthenticationFailure(message: 'User not authenticated'),
-        );
-      }
-
-      final snapshot = await _getCollectionRef(userId).count().get();
-      return Right(snapshot.count ?? 0);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
-      return const Left(
-        ServerFailure(message: 'Failed to get collection count'),
-      );
-    } catch (e) {
-      _logger.e('Error getting collection count: $e');
-      return const Left(
-        UnknownFailure(message: 'An unexpected error occurred'),
-      );
-    }
-  }
-
-  /// Get current user ID from Firebase Auth
-  String? _getCurrentUserId() => FirebaseAuth.instance.currentUser?.uid;
 }

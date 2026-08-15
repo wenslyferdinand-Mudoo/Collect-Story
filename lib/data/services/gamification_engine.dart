@@ -1,23 +1,25 @@
 import 'package:logger/logger.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
-import '../datasources/remote/firestore_user_service.dart';
+import '../datasources/remote/backend_api_service.dart';
+import '../datasources/remote/firestore_user_service.dart'
+    show StreakDelta, XpDelta;
 
-/// Centralized rule engine that turns "user activity events" into XP, badge
-/// unlocks and streak updates persisted in Firestore.
+/// Centralized rule engine that turns "user activity events" into XP, streak
+/// and badge unlocks by calling the server-authoritative FastAPI endpoints.
 ///
-/// All gamification mutations go through this service so the rules stay in
-/// one place and Firestore writes are batched/atomic.
+/// The backend owns the canonical gamification state (users/{uid}). This class
+/// decides *when* actions are triggered and sends the appropriate events to the
+/// backend, which then applies atomic Firestore transactions.
 class GamificationEngine {
   GamificationEngine({
-    FirestoreUserService? firestore,
+    BackendApiService? api,
     Logger? logger,
-  })  : _fs = firestore ?? FirestoreUserService(),
+  })  : _api = api ?? BackendApiService(),
         _logger = logger ?? Logger();
 
-  final FirestoreUserService _fs;
+  final BackendApiService _api;
   final Logger _logger;
 
   // ── Sources of XP (mirrors backend XP_* env vars) ─────────────────────
@@ -29,10 +31,20 @@ class GamificationEngine {
   static const _xpQuizPerfect = 100;
 
   /// Called when the user opens the app for the day.
-  /// Updates the streak and triggers streak-based badge unlocks.
+  /// Records activity on the backend and triggers streak-based badge unlocks.
   Future<StreakDelta?> onAppOpened(UserEntity user) async {
     try {
-      final delta = await _fs.recordActivity(user.id);
+      final response = await _api.recordActivity();
+      final data = response.data;
+      if (data == null) return null;
+
+      final delta = StreakDelta(
+        previousStreak: (data['previous_streak'] as num?)?.toInt() ?? 0,
+        newStreak: (data['new_streak'] as num?)?.toInt() ?? 0,
+        longestStreak: (data['longest_streak'] as num?)?.toInt() ?? 0,
+        countedToday: data['counted_today'] as bool? ?? true,
+      );
+
       if (delta.extended) {
         await _checkStreakBadges(user.id, delta.newStreak);
       }
@@ -43,17 +55,14 @@ class GamificationEngine {
     }
   }
 
-  /// Called when the user adds a content (movie/series/anime/manga) to
-  /// their collection. Awards XP, increments per-type counter, and
-  /// evaluates count-based badge unlocks based on the resulting [user]
-  /// snapshot (the caller passes the **post-update** user — typically the
-  /// live entity from authProvider after the write has been mirrored).
+  /// Called when the user adds a content (movie/series/anime/manga) to their
+  /// collection. Awards XP on the backend and evaluates count-based badge
+  /// unlocks based on the projected post-add user snapshot.
   ///
   /// Returns the XP delta so the UI can play a level-up animation.
   ///
   /// When [awardBaseXp] is `false` (e.g. the backend collection endpoint
-  /// already awarded base XP), only review and memory-tag bonuses are
-  /// granted.
+  /// already awarded base XP), only review and memory-tag bonuses are granted.
   Future<XpDelta?> onContentAdded({
     required UserEntity user,
     required String contentType,
@@ -62,26 +71,33 @@ class GamificationEngine {
     bool awardBaseXp = true,
   }) async {
     try {
-      // 1) per-type counter
-      await _fs.incrementContentCount(user.id, contentType);
-
-      // 2) XP
+      // 1) XP — all mutations go through the backend.
       var xp = 0;
       if (awardBaseXp) {
         xp += contentType == AppConstants.typeAnime ? _xpAddAnime : _xpAddItem;
       }
       if (hasReview) xp += _xpReview;
       if (hasMemoryTag) xp += _xpMemoryTag;
+
       XpDelta? delta;
       if (xp > 0) {
-        delta = await _fs.incrementXp(
-          user.id,
-          xp,
+        final response = await _api.awardXp(
+          amount: xp,
           source: 'content_added:$contentType',
         );
+        final data = response.data;
+        if (data != null) {
+          delta = XpDelta(
+            previousXp: (data['previous_xp'] as num?)?.toInt() ?? 0,
+            newXp: (data['new_xp'] as num?)?.toInt() ?? 0,
+            previousLevel: (data['previous_level'] as num?)?.toInt() ?? 1,
+            newLevel: (data['new_level'] as num?)?.toInt() ?? 1,
+            source: 'content_added:$contentType',
+          );
+        }
       }
 
-      // 3) Badges (counts include the freshly added item).
+      // 2) Badges (counts include the freshly added item).
       final newTotal = user.totalItems + 1;
       final newMovies = contentType == AppConstants.typeMovie
           ? user.totalMovies + 1
@@ -93,6 +109,7 @@ class GamificationEngine {
           (contentType == AppConstants.typeSeries || contentType == 'tv')
               ? user.totalSeries + 1
               : user.totalSeries;
+
       await _evaluateCountBadges(
         uid: user.id,
         totalItems: newTotal,
@@ -103,7 +120,7 @@ class GamificationEngine {
         hasMemoryTag: hasMemoryTag,
       );
 
-      // 4) Level-based badges
+      // 3) Level-based badges
       if (delta != null && delta.leveledUp) {
         await _checkLevelBadges(user.id, delta.newLevel);
       }
@@ -125,9 +142,20 @@ class GamificationEngine {
     final xp = correctAnswers * _xpQuizCorrect + (perfect ? _xpQuizPerfect : 0);
     if (xp <= 0) return null;
     try {
-      final delta = await _fs.incrementXp(uid, xp, source: 'quiz');
+      final response = await _api.awardXp(amount: xp, source: 'quiz');
+      final data = response.data;
+      XpDelta? delta;
+      if (data != null) {
+        delta = XpDelta(
+          previousXp: (data['previous_xp'] as num?)?.toInt() ?? 0,
+          newXp: (data['new_xp'] as num?)?.toInt() ?? 0,
+          previousLevel: (data['previous_level'] as num?)?.toInt() ?? 1,
+          newLevel: (data['new_level'] as num?)?.toInt() ?? 1,
+          source: 'quiz',
+        );
+      }
       if (perfect) {
-        await _fs.unlockBadge(uid, _badgeMap('quiz_wizard'));
+        await _api.awardBadge(badgeId: 'quiz_wizard');
       }
       return delta;
     } catch (e) {
@@ -139,16 +167,14 @@ class GamificationEngine {
   // ── Internal helpers ──────────────────────────────────────────────────
 
   Future<void> _checkStreakBadges(String uid, int streak) async {
-    if (streak >= 7) await _fs.unlockBadge(uid, _badgeMap('streak_7'));
-    if (streak >= 30) {
-      await _fs.unlockBadge(uid, _badgeMap('consistency_master'));
-    }
-    if (streak >= 365) await _fs.unlockBadge(uid, _badgeMap('streak_365'));
+    if (streak >= 7) await _api.awardBadge(badgeId: 'streak_7');
+    if (streak >= 30) await _api.awardBadge(badgeId: 'consistency_master');
+    if (streak >= 365) await _api.awardBadge(badgeId: 'streak_365');
   }
 
   Future<void> _checkLevelBadges(String uid, int level) async {
-    if (level >= 20) await _fs.unlockBadge(uid, _badgeMap('level_20'));
-    if (level >= 50) await _fs.unlockBadge(uid, _badgeMap('level_50'));
+    if (level >= 20) await _api.awardBadge(badgeId: 'level_20');
+    if (level >= 50) await _api.awardBadge(badgeId: 'level_50');
   }
 
   Future<void> _evaluateCountBadges({
@@ -160,34 +186,20 @@ class GamificationEngine {
     required bool hasReview,
     required bool hasMemoryTag,
   }) async {
-    if (totalItems >= 1) await _fs.unlockBadge(uid, _badgeMap('first_watch'));
-    if (movies >= 5) await _fs.unlockBadge(uid, _badgeMap('cinema_explorer'));
-    if (anime >= 1) await _fs.unlockBadge(uid, _badgeMap('anime_starter'));
-    if (totalItems >= 100) {
-      await _fs.unlockBadge(uid, _badgeMap('100_collection_club'));
-    }
-    if (totalItems >= 500) {
-      await _fs.unlockBadge(uid, _badgeMap('500_collection_club'));
-    }
-    if (totalItems >= 1000) {
-      await _fs.unlockBadge(uid, _badgeMap('legendary_collector'));
-    }
-    if (hasReview) await _fs.unlockBadge(uid, _badgeMap('critic'));
-    if (hasMemoryTag) await _fs.unlockBadge(uid, _badgeMap('memory_builder'));
-  }
+    final badges = <String>[
+      if (totalItems >= 1) 'first_watch',
+      if (movies >= 5) 'cinema_explorer',
+      if (anime >= 1) 'anime_starter',
+      if (totalItems >= 100) '100_collection_club',
+      if (totalItems >= 500) '500_collection_club',
+      if (totalItems >= 1000) 'legendary_collector',
+      if (hasReview) 'critic',
+      if (hasMemoryTag) 'memory_builder',
+    ];
 
-  /// Convert a predefined [BadgeEntity] (lookup by id) into the JSON shape
-  /// stored in Firestore. Falls back to a minimal map if the id is unknown.
-  Map<String, dynamic> _badgeMap(String id) {
-    final entity = BadgeEntity.getById(id);
-    if (entity == null) return {'id': id};
-    return {
-      'id': entity.id,
-      'name': entity.name,
-      'description': entity.description,
-      'iconPath': entity.iconPath,
-      'rarity': entity.rarity.name,
-      if (entity.xpBonus != null) 'xpBonus': entity.xpBonus,
-    };
+    await Future.wait(
+      badges.map((id) => _api.awardBadge(badgeId: id)),
+      eagerError: false,
+    );
   }
 }

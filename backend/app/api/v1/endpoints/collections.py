@@ -3,14 +3,17 @@ Collect Story - Collections Endpoints
 User collection management
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import List, Optional
 from pydantic import BaseModel
 
 from app.core.security import get_current_user
-from app.core.firebase import get_db_service
+from app.core.firebase import firestore, get_db_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class CollectionItemCreate(BaseModel):
@@ -41,11 +44,26 @@ class CollectionItemUpdate(BaseModel):
 
 
 @router.get("/")
-async def get_my_collections(current_user: dict = Depends(get_current_user)):
-    """Get all user's collections"""
+async def get_my_collections(
+    limit: int = Query(50, ge=1, le=200),
+    cursor: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user),
+):
+    """Get a page of the user's collection, ordered by most recently added.
+
+    Pass `cursor` (the `next_cursor` from a previous response) to fetch the
+    following page. `has_more=false` and `next_cursor=null` mean the client
+    has reached the end of the collection.
+    """
     db = get_db_service()
-    collections = db.get_user_collections(current_user["id"])
-    return {"collections": collections}
+    items, next_cursor, has_more = db.get_user_collections_page(
+        current_user["id"], limit=limit, cursor=cursor,
+    )
+    return {
+        "collections": items,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+    }
 
 
 @router.post("/items")
@@ -57,7 +75,9 @@ async def add_to_collection(
     db = get_db_service()
 
     # Avoid creating duplicate collection entries for the same content.
-    existing = db.get_user_collections(current_user["id"])
+    # Uses the full (unpaginated) collection so the check stays correct
+    # regardless of collection size.
+    existing = db.get_all_user_collections(current_user["id"])
     for entry in existing:
         if (entry.get("contentId") == item.content_id and
                 entry.get("contentType") == item.content_type):
@@ -74,7 +94,7 @@ async def add_to_collection(
         "rating": item.rating,
         "memoryTags": item.memory_tags,
         "notes": item.notes,
-        "addedAt": "__server_timestamp__"
+        "addedAt": firestore.SERVER_TIMESTAMP
     }
 
     result = db.create_collection(current_user["id"], collection_data)
@@ -150,9 +170,7 @@ async def remove_from_collection(item_id: str, current_user: dict = Depends(get_
 async def get_collection_stats(current_user: dict = Depends(get_current_user)):
     """Get collection statistics"""
     db = get_db_service()
-    
-    # Calculate stats
-    collections = db.get_user_collections(current_user["id"])
+    collections = db.get_all_user_collections(current_user["id"])
     
     stats = {
         "total_items": len(collections),

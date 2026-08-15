@@ -1,13 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
-import '../../data/datasources/remote/backend_api_service.dart';
 import '../../data/models/collection_item_model.dart';
+import '../../data/repositories/collection_repository_impl.dart';
 import '../../data/services/gamification_engine.dart';
 import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../domain/repositories/collection_repository.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 
 // Collection state
@@ -101,33 +103,54 @@ class CollectionState {
 }
 
 // Collection notifier
-class CollectionNotifier extends StateNotifier<CollectionState> {
+//
+// Sync strategy (replaces the old 25s `Timer.periodic` poll, which hammered
+// the backend/Firestore regardless of whether the app was even visible):
+//   1. Fetch once on [initialize].
+//   2. Re-fetch whenever the app comes back to the foreground
+//      ([AppLifecycleState.resumed]) via [WidgetsBindingObserver] — this is
+//      the moment stale data is most likely (another device may have
+//      mutated the collection while this app was backgrounded).
+//   3. A long-interval fallback timer (5 min) still runs while the app stays
+//      in the foreground for extended periods, as a safety net.
+class CollectionNotifier extends StateNotifier<CollectionState>
+    with WidgetsBindingObserver {
   CollectionNotifier(
-    this._api, {
+    this._repository, {
     GamificationEngine? gamification,
     UserEntity? Function()? userResolver,
   })  : _gamification = gamification ?? GamificationEngine(),
         _userResolver = userResolver,
-        super(const CollectionState());
+        super(const CollectionState()) {
+    WidgetsBinding.instance.addObserver(this);
+  }
 
-  final BackendApiService _api;
+  final CollectionRepository _repository;
   final GamificationEngine _gamification;
   final UserEntity? Function()? _userResolver;
   static const String _cacheBoxName = 'collection_cache';
   static const String _cacheKey = 'items_v1';
+  static const Duration _fallbackSyncInterval = Duration(minutes: 5);
   Timer? _syncTimer;
 
   Future<void> initialize() async {
     await _hydrateFromCache();
     await loadCollection();
-    _startRealtimeSync();
+    _startFallbackSync();
   }
 
-  void _startRealtimeSync() {
+  void _startFallbackSync() {
     _syncTimer?.cancel();
-    _syncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _syncTimer = Timer.periodic(_fallbackSyncInterval, (_) {
       unawaited(loadCollection(silent: true));
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(loadCollection(silent: true));
+    }
   }
 
   Future<void> _hydrateFromCache() async {
@@ -161,22 +184,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     }
   }
 
-  List<Map<String, dynamic>> _extractCollectionList(dynamic raw) {
-    if (raw is List) {
-      return raw.whereType<Map<String, dynamic>>().map((e) => e).toList();
-    }
-    if (raw is Map<String, dynamic>) {
-      final nested = raw['collections'];
-      if (nested is List) {
-        return nested
-            .whereType<Map<dynamic, dynamic>>()
-            .map(Map<String, dynamic>.from)
-            .toList();
-      }
-    }
-    return const [];
-  }
-
   List<CollectionItemEntity> _dedupe(List<CollectionItemEntity> items) {
     final byId = <String, CollectionItemEntity>{};
     for (final item in items) {
@@ -199,44 +206,45 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     if (!silent) {
       state = state.copyWith(isLoading: true);
     }
-    try {
-      final response = await _api.getUserCollections();
-      final rawList = _extractCollectionList(response.data);
-      final items =
-          rawList.map(CollectionItemModel.fromJson).toList(growable: false);
-      final deduped = _dedupe(items);
-      state = state.copyWith(
-        isLoading: false,
-        items: deduped,
-        totalCount: deduped.length,
-      );
-      await _persistCache(deduped);
-      await refreshStats();
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: state.items.isEmpty ? e.toString() : null,
-      );
-    }
+    final result = await _repository.getCollection();
+    result.fold(
+      (failure) {
+        state = state.copyWith(
+          isLoading: false,
+          error: state.items.isEmpty ? failure.message : null,
+        );
+      },
+      (items) async {
+        final deduped = _dedupe(items);
+        state = state.copyWith(
+          isLoading: false,
+          items: deduped,
+          totalCount: deduped.length,
+        );
+        await _persistCache(deduped);
+        await refreshStats();
+      },
+    );
   }
 
   Future<void> addToCollection(CollectionItemEntity item) async {
     var backendSucceeded = false;
-    try {
-      final body = CollectionItemModel.fromEntity(item).toJson();
-      final response = await _api.addToCollection(body);
-      final created = CollectionItemModel.fromJson(response.data ?? body);
-      final newItems = _dedupe([...state.items, created]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
-      await _persistCache(newItems);
-      await refreshStats();
-      backendSucceeded = true;
-    } catch (_) {
-      final newItems = _dedupe([...state.items, item]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
-      await _persistCache(newItems);
-      await refreshStats();
-    }
+    final result = await _repository.addToCollection(item);
+    await result.fold(
+      (failure) async {
+        final newItems = _dedupe([...state.items, item]);
+        state = state.copyWith(items: newItems, totalCount: newItems.length);
+        await _persistCache(newItems);
+        await refreshStats();
+      },
+      (created) async {
+        final newItems = _dedupe([...state.items, created]);
+        state = state.copyWith(items: newItems, totalCount: newItems.length);
+        await _persistCache(newItems);
+        await refreshStats();
+        backendSucceeded = true;
+      },
+    );
     // Gamification: award XP, update counters, evaluate badges. The user
     // entity stays in sync via Firestore live stream in AuthNotifier.
     // The backend collection endpoint already awards base XP, so only award
@@ -258,9 +266,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(items: newItems, totalCount: newItems.length);
     await _persistCache(newItems);
     await refreshStats();
-    try {
-      await _api.removeFromCollection(id);
-    } catch (_) {
+    final result = await _repository.removeFromCollection(id);
+    if (result.isLeft()) {
       await loadCollection();
     }
   }
@@ -284,21 +291,17 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(items: newItems);
     await _persistCache(newItems);
     await refreshStats();
-    try {
-      final response = await _api.updateCollection(
-        id,
-        CollectionItemModel.fromEntity(updated).toJson(),
-      );
-      final serverItem = CollectionItemModel.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-      final syncedItems = newItems.map((i) => i.id == id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
-      await _persistCache(syncedItems);
-      await refreshStats();
-    } catch (_) {
-      await loadCollection();
-    }
+    final result = await _repository.updateItem(updated);
+    await result.fold(
+      (failure) => loadCollection(),
+      (serverItem) async {
+        final syncedItems =
+            newItems.map((i) => i.id == id ? serverItem : i).toList();
+        state = state.copyWith(items: syncedItems);
+        await _persistCache(syncedItems);
+        await refreshStats();
+      },
+    );
   }
 
   Future<void> updateItem(CollectionItemEntity item) async {
@@ -307,21 +310,19 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(items: newItems);
     await _persistCache(newItems);
     await refreshStats();
-    try {
-      final response = await _api.updateCollection(
-        item.id,
-        CollectionItemModel.fromEntity(item).toJson(),
-      );
-      final serverItem = CollectionItemModel.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-      final syncedItems = newItems.map((i) => i.id == item.id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
-      await _persistCache(syncedItems);
-      await refreshStats();
-    } catch (_) {
-      // Keep optimistic update on failure
-    }
+    final result = await _repository.updateItem(item);
+    await result.fold(
+      (failure) async {
+        // Keep optimistic update on failure.
+      },
+      (serverItem) async {
+        final syncedItems =
+            newItems.map((i) => i.id == item.id ? serverItem : i).toList();
+        state = state.copyWith(items: syncedItems);
+        await _persistCache(syncedItems);
+        await refreshStats();
+      },
+    );
   }
 
   void setTypeFilter(String? type) {
@@ -356,15 +357,22 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   @override
   void dispose() {
     _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 }
+
+// Repository provider — the single place that knows about BackendApiService
+// for collection data.
+final collectionRepositoryProvider = Provider<CollectionRepository>((ref) {
+  return CollectionRepositoryImpl();
+});
 
 // Provider
 final collectionProvider =
     StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
   return CollectionNotifier(
-    BackendApiService(),
+    ref.read(collectionRepositoryProvider),
     // Resolve the current user lazily so the notifier can read XP / counts
     // at write time without watching authProvider (which would rebuild it).
     userResolver: () => ref.read(authProvider).user,

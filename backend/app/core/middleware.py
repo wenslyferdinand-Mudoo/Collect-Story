@@ -5,15 +5,16 @@ Rate limiting, CORS, security headers, and request logging
 
 import time
 import uuid
-from typing import Callable, Optional
+from typing import Callable, Dict, List, Optional
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
 from app.core.logging_config import request_id_ctx
+from app.core.redis_client import get_redis_client
 from app.core.security import get_security_headers, get_rate_limit_key
 
 
@@ -66,14 +67,48 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 # ====================
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Simple in-memory rate limiting middleware"""
-    
+    """Redis-backed sliding-window rate limiting middleware.
+
+    Uses Redis sorted sets to track requests per client over the last 60
+    seconds. Falls back to an in-memory dict if Redis is unavailable.
+    """
+
     def __init__(self, app: FastAPI, requests_per_minute: int = 100, burst_size: int = 20):
         super().__init__(app)
         self.requests_per_minute = requests_per_minute
         self.burst_size = burst_size
-        self.requests = {}  # In-memory storage (use Redis in production)
-    
+        self.client = get_redis_client()
+        self.requests: Dict[str, List[float]] = {}
+
+    async def _in_memory_dispatch(
+        self,
+        request: Request,
+        call_next: Callable,
+        key: str,
+        current_time: float,
+    ) -> Response:
+        """Fallback in-memory sliding-window rate limiting."""
+        window_start = current_time - 60
+        requests = self.requests.get(key, [])
+        requests = [t for t in requests if t > window_start]
+
+        if len(requests) >= self.requests_per_minute:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit exceeded. Please try again later.",
+                headers={"Retry-After": "60"},
+            )
+
+        requests.append(current_time)
+        self.requests[key] = requests
+
+        response = await call_next(request)
+        response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
+        response.headers["X-RateLimit-Remaining"] = str(
+            max(0, self.requests_per_minute - len(requests))
+        )
+        return response
+
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         # Skip rate limiting for health and docs (and the new readiness probe).
         if request.url.path in {
@@ -96,37 +131,44 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         )
         user_id = getattr(request.state, "user_id", None)
         key = get_rate_limit_key(user_id, client_ip)
-        
-        # Check rate limit (simplified - use Redis in production)
         current_time = time.time()
-        window_start = current_time - 60  # 1 minute window
-        
-        # Clean old requests
-        if key in self.requests:
-            self.requests[key] = [t for t in self.requests[key] if t > window_start]
-        else:
-            self.requests[key] = []
-        
-        # Check limit
-        if len(self.requests[key]) >= self.requests_per_minute:
-            from fastapi import HTTPException, status
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded. Please try again later.",
-                headers={"Retry-After": "60"}
+
+        if self.client is None:
+            return await self._in_memory_dispatch(request, call_next, key, current_time)
+
+        window_key = f"rate_limit:{key}"
+        try:
+            # Remove stale entries and count the current window.
+            pipeline = self.client.pipeline()
+            pipeline.zremrangebyscore(window_key, 0, current_time - 60)
+            pipeline.zcard(window_key)
+            _, count = await pipeline.execute()
+
+            if count >= self.requests_per_minute:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Rate limit exceeded. Please try again later.",
+                    headers={"Retry-After": "60"},
+                )
+
+            # Record the current request and set the key TTL.
+            await self.client.zadd(
+                window_key,
+                {str(current_time): current_time},
             )
-        
-        # Record request
-        self.requests[key].append(current_time)
-        
-        # Add rate limit headers
-        response = await call_next(request)
-        response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
-        response.headers["X-RateLimit-Remaining"] = str(
-            max(0, self.requests_per_minute - len(self.requests[key]))
-        )
-        
-        return response
+            await self.client.expire(window_key, 60)
+
+            response = await call_next(request)
+            response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
+            response.headers["X-RateLimit-Remaining"] = str(
+                max(0, self.requests_per_minute - count - 1)
+            )
+            return response
+        except HTTPException:
+            raise
+        except Exception:
+            # Fallback to in-memory if Redis is misbehaving.
+            return await self._in_memory_dispatch(request, call_next, key, current_time)
 
 
 # ====================

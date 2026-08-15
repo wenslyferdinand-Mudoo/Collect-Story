@@ -7,14 +7,18 @@ from typing import Dict, Any, List
 from datetime import datetime, timedelta
 
 from app.core.config import settings
-from app.core.firebase import get_db_service, calculate_level, xp_for_next_level
+from app.core.firebase import firestore, get_db_service, calculate_level, title_for_level
 
 
 class GamificationService:
     """Gamification engine for Collect Story"""
     
-    # Predefined badges
+    # Predefined badges — kept in one canonical registry so the server can
+    # validate badge IDs awarded by the Flutter client. The Flutter UI owns
+    # localized names, asset icons, and xpBonus values; the backend only stores
+    # the id and awardedAt timestamp in the user document.
     BADGES = [
+        # Original backend badges
         {
             "id": "first_collection",
             "name": "First Steps",
@@ -70,7 +74,113 @@ class GamificationService:
             "description": "Add memory tags to 20 items",
             "icon": "📝",
             "rarity": "common"
-        }
+        },
+        # Flutter client badge IDs
+        {
+            "id": "first_watch",
+            "name": "First Watch",
+            "description": "Add your first content to the collection",
+            "icon": "🏁",
+            "rarity": "common"
+        },
+        {
+            "id": "cinema_explorer",
+            "name": "Cinema Explorer",
+            "description": "Add 5 movies to your collection",
+            "icon": "🎬",
+            "rarity": "common"
+        },
+        {
+            "id": "anime_starter",
+            "name": "Anime Starter",
+            "description": "Add your first anime to the collection",
+            "icon": "🍜",
+            "rarity": "common"
+        },
+        {
+            "id": "memory_builder",
+            "name": "Memory Builder",
+            "description": "Add memory tags to your collection",
+            "icon": "📝",
+            "rarity": "uncommon"
+        },
+        {
+            "id": "critic",
+            "name": "Critic",
+            "description": "Write reviews for your collection items",
+            "icon": "✍️",
+            "rarity": "uncommon"
+        },
+        {
+            "id": "streak_7",
+            "name": "Perfect Week",
+            "description": "Maintain a 7-day streak",
+            "icon": "🔥",
+            "rarity": "uncommon"
+        },
+        {
+            "id": "100_collection_club",
+            "name": "100 Club",
+            "description": "Reach 100 items in your collection",
+            "icon": "💯",
+            "rarity": "rare"
+        },
+        {
+            "id": "consistency_master",
+            "name": "Consistency Master",
+            "description": "Maintain a 30-day streak",
+            "icon": "🔥",
+            "rarity": "rare"
+        },
+        {
+            "id": "quiz_wizard",
+            "name": "Quiz Wizard",
+            "description": "Complete quizzes with perfect scores",
+            "icon": "🧙",
+            "rarity": "rare"
+        },
+        {
+            "id": "level_20",
+            "name": "Collection Master",
+            "description": "Reach level 20",
+            "icon": "🎖️",
+            "rarity": "epic"
+        },
+        {
+            "id": "500_collection_club",
+            "name": "500 Club",
+            "description": "Reach 500 items in your collection",
+            "icon": "🏅",
+            "rarity": "epic"
+        },
+        {
+            "id": "genre_diversifier",
+            "name": "Genre Diversifier",
+            "description": "Collect content across 15 genres",
+            "icon": "🌈",
+            "rarity": "epic"
+        },
+        {
+            "id": "legendary_collector",
+            "name": "Legendary Collector",
+            "description": "Reach 1000 items in your collection",
+            "icon": "👑",
+            "rarity": "legendary"
+        },
+        {
+            "id": "level_50",
+            "name": "Immortel du Cinéma",
+            "description": "Reach level 50",
+            "icon": "🏆",
+            "rarity": "legendary"
+        },
+        {
+            "id": "streak_365",
+            "name": "Perfect Year",
+            "description": "Maintain a 365-day streak",
+            "icon": "🔥",
+            "rarity": "legendary"
+        },
     ]
     
     def get_all_badges(self) -> List[Dict[str, Any]]:
@@ -90,19 +200,21 @@ class GamificationService:
         
         old_level = stats.get("currentLevel", 1)
         old_xp = stats.get("totalXp", 0)
-        
+
         # Add XP
         new_xp = old_xp + amount
         new_level = calculate_level(new_xp)
-        
-        # Update stats
+
+        # Update stats in the canonical users/{uid} document
         stats["totalXp"] = new_xp
         stats["currentLevel"] = new_level
+        stats["levelTitle"] = title_for_level(new_level)
+        stats["lastActivityDate"] = firestore.SERVER_TIMESTAMP
         db.update_user_stats(user_id, stats)
-        
+
         # Check for level up
         leveled_up = new_level > old_level
-        
+
         return {
             "xp_added": amount,
             "total_xp": new_xp,
@@ -134,7 +246,7 @@ class GamificationService:
         # Add badge
         badge_award = {
             "id": badge_id,
-            "awardedAt": "__server_timestamp__"
+            "awardedAt": firestore.SERVER_TIMESTAMP
         }
         current_badges.append(badge_award)
         stats["badges"] = current_badges
@@ -147,25 +259,34 @@ class GamificationService:
         return True
     
     async def update_streak(self, user_id: str) -> Dict[str, Any]:
-        """Update user's activity streak"""
+        """Update user's activity streak in the canonical users/{uid} document."""
         db = get_db_service()
-        
+
         streak = db.get_user_streak(user_id) or {
-            "userId": user_id,
             "currentStreak": 0,
             "longestStreak": 0,
-            "lastActivity": None
+            "lastActivityDate": None,
         }
-        
-        now = datetime.now()
-        last_activity = streak.get("lastActivity")
-        
+
+        now = datetime.now(timezone.utc)
+        last_activity = streak.get("lastActivityDate")
+
         if last_activity:
-            last_date = datetime.fromisoformat(last_activity)
-            days_since = (now - last_date).days
-            
+            # Firestore returns timestamps as datetime objects with UTC tzinfo.
+            if hasattr(last_activity, "to_datetime"):
+                last_date = last_activity.to_datetime()
+            elif isinstance(last_activity, datetime):
+                last_date = last_activity
+            else:
+                # Fallback for legacy ISO strings during migration.
+                last_date = datetime.fromisoformat(last_activity)
+
+            days_since = (now.date() - last_date.date()).days
+
             if days_since == 0:
                 # Already active today
+                streak["lastActivityDate"] = firestore.SERVER_TIMESTAMP
+                db.update_streak(user_id, streak)
                 return streak
             elif days_since == 1:
                 # Continue streak
@@ -179,36 +300,23 @@ class GamificationService:
         else:
             # First activity
             streak["currentStreak"] = 1
-        
+
         # Update longest streak
         if streak["currentStreak"] > streak["longestStreak"]:
             streak["longestStreak"] = streak["currentStreak"]
-        
-        streak["lastActivity"] = now.isoformat()
+
+        streak["lastActivityDate"] = firestore.SERVER_TIMESTAMP
         db.update_streak(user_id, streak)
-        
+
         # Award XP for streak
         streak_xp = min(streak["currentStreak"] * 5, 50)  # Cap at 50 XP
         await self.add_xp(user_id, streak_xp, f"{streak['currentStreak']} day streak!")
-        
+
         return streak
     
     def get_level_title(self, level: int) -> str:
-        """Get title for level"""
-        titles = {
-            1: "Novice Collector",
-            5: "Junior Archivist",
-            10: "Story Keeper",
-            20: "Collection Master",
-            30: "Legendary Curator",
-            50: "Mythical Historian",
-            75: "Supreme Archivist",
-            100: "Grandmaster of Stories"
-        }
-        
-        # Find highest applicable title
-        applicable = [title for lvl, title in titles.items() if lvl <= level]
-        return applicable[-1] if applicable else "Novice Collector"
+        """Get title for level (delegates to the canonical title list)."""
+        return title_for_level(level)
 
 
 # Helper functions for endpoints

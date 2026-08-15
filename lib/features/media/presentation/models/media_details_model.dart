@@ -73,6 +73,7 @@ class ViewingHistoryEntryModel {
     this.posterPath,
     this.viewingDate,
     this.viewingContext,
+    this.memoryTag,
     this.emotionalReactions = const [],
     this.personalNote,
     this.score,
@@ -87,6 +88,7 @@ class ViewingHistoryEntryModel {
   final String? posterPath;
   final String? viewingDate;
   final String? viewingContext;
+  final String? memoryTag;
   final List<String> emotionalReactions;
   final String? personalNote;
   final int? score;
@@ -111,6 +113,7 @@ class ViewingHistoryEntryModel {
       posterPath: json['posterPath'] as String?,
       viewingDate: json['viewingDate'] as String?,
       viewingContext: json['viewingContext'] as String?,
+      memoryTag: json['memoryTag'] as String?,
       emotionalReactions:
           (json['emotionalReactions'] as List? ?? []).cast<String>().toList(),
       personalNote: json['personalNote'] as String?,
@@ -127,6 +130,7 @@ class ViewingHistoryEntryModel {
         if (posterPath != null) 'posterPath': posterPath,
         if (viewingDate != null) 'viewingDate': viewingDate,
         if (viewingContext != null) 'viewingContext': viewingContext,
+        if (memoryTag != null) 'memoryTag': memoryTag,
         'emotionalReactions': emotionalReactions,
         if (personalNote != null) 'personalNote': personalNote,
         if (score != null) 'score': score,
@@ -141,6 +145,7 @@ class ViewingHistoryEntryModel {
     String? posterPath,
     String? viewingDate,
     String? viewingContext,
+    String? memoryTag,
     List<String>? emotionalReactions,
     String? personalNote,
     int? score,
@@ -155,6 +160,7 @@ class ViewingHistoryEntryModel {
         posterPath: posterPath ?? this.posterPath,
         viewingDate: viewingDate ?? this.viewingDate,
         viewingContext: viewingContext ?? this.viewingContext,
+        memoryTag: memoryTag ?? this.memoryTag,
         emotionalReactions: emotionalReactions ?? this.emotionalReactions,
         personalNote: personalNote ?? this.personalNote,
         score: score ?? this.score,

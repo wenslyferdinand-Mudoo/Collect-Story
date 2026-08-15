@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:logger/logger.dart';
 
+import '../../../core/services/firestore_instance.dart';
+
 /// Centralized read/write access to the `users/{uid}` Firestore document.
 ///
 /// This is the **single source of truth** for everything that is NOT in
@@ -14,7 +16,7 @@ class FirestoreUserService {
   FirestoreUserService({
     FirebaseFirestore? firestore,
     Logger? logger,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+  })  : _firestore = firestore ?? firestoreInstance,
         _logger = logger ?? Logger();
 
   final FirebaseFirestore _firestore;

@@ -25,13 +25,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<String> _suggestions = [];
   bool _isSuggesting = false;
   int _selectedCategory = 0;
+  bool _showFilters = false;
+  String? _selectedGenre;
+  int? _selectedYear;
+  double? _selectedMinRating;
+  bool _unifiedMode = true;
 
   static const _categories = [
+    ('Tout', Icons.search, 'all'),
     ('Film', Icons.movie, 'movie'),
     ('Série', Icons.tv, 'tv'),
     ('Anime', Icons.animation, 'anime'),
     ('Manga', Icons.menu_book, 'manga'),
   ];
+
+  static const _genreOptions = [
+    'Action', 'Aventure', 'Comédie', 'Drame', 'Fantastique',
+    'Horreur', 'Romance', 'Science-fiction', 'Thriller', 'Animation',
+  ];
+
+  static const _yearOptions = [2024, 2023, 2022, 2021, 2020, 2019, 2018, 2015, 2010, 2005, 2000];
+
+  static const _ratingOptions = [7.0, 8.0, 9.0];
 
   @override
   void dispose() {
@@ -47,13 +62,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _focusNode.unfocus();
     ref.read(searchHistoryProvider.notifier).add(trimmed);
     final type = _categories[_selectedCategory].$3;
-    ref.read(discoveryProvider.notifier).search(trimmed, type: type);
+    if (_unifiedMode) {
+      ref.read(discoveryProvider.notifier).unifiedSearch(
+        trimmed,
+        type: type,
+        genre: _selectedGenre,
+        year: _selectedYear,
+        minRating: _selectedMinRating,
+      );
+    } else {
+      ref.read(discoveryProvider.notifier).search(trimmed, type: type == 'all' ? 'movie' : type);
+    }
   }
 
   void _clearSearch() {
     _searchController.clear();
     _suggestions = [];
     _isSuggesting = false;
+    _selectedGenre = null;
+    _selectedYear = null;
+    _selectedMinRating = null;
     ref.read(discoveryProvider.notifier).search('');
     _focusNode.requestFocus();
     setState(() {});
@@ -103,6 +131,215 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
+  void _toggleFilters() {
+    setState(() => _showFilters = !_showFilters);
+  }
+
+  void _applyFilters() {
+    if (_searchController.text.trim().isNotEmpty) {
+      _submitSearch(_searchController.text);
+    }
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _selectedGenre = null;
+      _selectedYear = null;
+      _selectedMinRating = null;
+    });
+    if (_searchController.text.trim().isNotEmpty) {
+      _submitSearch(_searchController.text);
+    }
+  }
+
+  bool get _hasActiveFilters =>
+      _selectedGenre != null || _selectedYear != null || _selectedMinRating != null;
+
+  Widget _buildFilterPanel() {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.surfaceVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Genre filter
+          const Text(
+            'Genre',
+            style: TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _genreOptions.map((genre) {
+              final isSelected = _selectedGenre == genre;
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedGenre = isSelected ? null : genre;
+                  });
+                  _applyFilters();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.surfaceVariant.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    genre,
+                    style: TextStyle(
+                      color: isSelected
+                          ? Colors.white
+                          : AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          // Year filter
+          const Text(
+            'Année',
+            style: TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _yearOptions.map((year) {
+                final isSelected = _selectedYear == year;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedYear = isSelected ? null : year;
+                      });
+                      _applyFilters();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.surfaceVariant.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '$year',
+                        style: TextStyle(
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          // Min rating filter
+          const Text(
+            'Note minimum',
+            style: TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: _ratingOptions.map((rating) {
+              final isSelected = _selectedMinRating == rating;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _selectedMinRating = isSelected ? null : rating;
+                    });
+                    _applyFilters();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.surfaceVariant.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.star, size: 14, color: AppColors.accentGold),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${rating.toStringAsFixed(1)}+',
+                          style: TextStyle(
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          if (_hasActiveFilters) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _clearFilters,
+                child: const Text(
+                  'Réinitialiser',
+                  style: TextStyle(color: AppColors.primary, fontSize: 13),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final discovery = ref.watch(discoveryProvider);
@@ -144,25 +381,93 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       },
                       onClear: _clearSearch,
                     ),
-                    const SizedBox(height: 20),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: List.generate(_categories.length, (i) {
-                          return Padding(
-                            padding: EdgeInsets.only(
-                              right: i < _categories.length - 1 ? 8 : 0,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: List.generate(_categories.length, (i) {
+                                return Padding(
+                                  padding: EdgeInsets.only(
+                                    right: i < _categories.length - 1 ? 8 : 0,
+                                  ),
+                                  child: CategoryChip(
+                                    label: _categories[i].$1,
+                                    icon: _categories[i].$2,
+                                    isSelected: _selectedCategory == i,
+                                    onTap: () => _selectCategory(i),
+                                  ),
+                                );
+                              }),
                             ),
-                            child: CategoryChip(
-                              label: _categories[i].$1,
-                              icon: _categories[i].$2,
-                              isSelected: _selectedCategory == i,
-                              onTap: () => _selectCategory(i),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: _toggleFilters,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
                             ),
-                          );
-                        }),
-                      ),
+                            decoration: BoxDecoration(
+                              color: _hasActiveFilters
+                                  ? AppColors.primary.withValues(alpha: 0.15)
+                                  : AppColors.surface,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: _hasActiveFilters
+                                    ? AppColors.primary
+                                    : AppColors.surfaceVariant,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.tune,
+                                  size: 16,
+                                  color: _hasActiveFilters
+                                      ? AppColors.primary
+                                      : AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Filtres',
+                                  style: TextStyle(
+                                    color: _hasActiveFilters
+                                        ? AppColors.primary
+                                        : AppColors.textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (_hasActiveFilters) ...[
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Text(
+                                      '',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (_showFilters) _buildFilterPanel(),
                   ],
                 ),
               ),

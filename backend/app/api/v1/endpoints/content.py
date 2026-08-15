@@ -5,6 +5,7 @@ Proxy to TMDb and AniList APIs with caching
 
 from typing import Optional, List
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.security import get_current_user, get_current_user_optional, require_internal_api_key
@@ -38,6 +39,19 @@ async def get_trending(
             "total_pages": data.get("total_pages", 1),
             "total_results": data.get("total_results", 0),
         }
+    except httpx.HTTPStatusError as e:
+        # Check if it's a timeout-related error from our retry logic
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -56,15 +70,23 @@ async def search_content(
     Search content across TMDb (movies/TV) and AniList (anime/manga).
     """
     results = []
-    
+
     # Search TMDb for movies and TV
     if media_type in [None, "movie", "tv"]:
         try:
             tmdb_results = await tmdb_service.search(query, media_type, page)
             results.extend(tmdb_results.get("results", []))
+        except httpx.HTTPStatusError as e:
+            error_msg = str(e).lower()
+            if "timeout" in error_msg:
+                # Log but continue with other sources
+                pass
+            else:
+                # Log but continue with other sources
+                pass
         except Exception:
             pass  # Continue with other sources
-    
+
     # Search AniList for anime and manga
     if media_type in [None, "anime", "manga"]:
         try:
@@ -72,7 +94,7 @@ async def search_content(
             results.extend(anilist_results)
         except Exception:
             pass
-    
+
     return {
         "results": results,
         "query": query,
@@ -89,20 +111,38 @@ async def get_movie_details(
     Get detailed information about a movie from TMDb.
     """
     try:
-        # Check cache first
-        db = get_db_service()
-        cached = db.get_cached_content(str(movie_id), "movie")
-        
-        if cached:
-            return cached
-        
+        # Check cache first (fail gracefully if Firestore unavailable)
+        try:
+            db = get_db_service()
+            cached = await db.get_cached_content(str(movie_id), "movie")
+            if cached:
+                return cached
+        except Exception:
+            pass
+
         # Fetch from TMDb
         data = await tmdb_service.get_movie_details(movie_id)
-        
-        # Cache result
-        db.cache_content(str(movie_id), "movie", data)
-        
+
+        # Cache result (fail gracefully)
+        try:
+            db = get_db_service()
+            await db.cache_content(str(movie_id), "movie", data)
+        except Exception:
+            pass
+
         return data
+    except httpx.HTTPStatusError as e:
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -119,16 +159,35 @@ async def get_tv_details(
     Get detailed information about a TV series from TMDb.
     """
     try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(series_id), "tv")
-        
-        if cached:
-            return cached
-        
+        try:
+            db = get_db_service()
+            cached = await db.get_cached_content(str(series_id), "tv")
+            if cached:
+                return cached
+        except Exception:
+            pass
+
         data = await tmdb_service.get_tv_details(series_id)
-        db.cache_content(str(series_id), "tv", data)
-        
+
+        try:
+            db = get_db_service()
+            await db.cache_content(str(series_id), "tv", data)
+        except Exception:
+            pass
+
         return data
+    except httpx.HTTPStatusError as e:
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -145,14 +204,21 @@ async def get_anime_details(
     Get detailed information about an anime from AniList.
     """
     try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(anime_id), "anime")
-
-        if cached:
-            return cached
+        try:
+            db = get_db_service()
+            cached = await db.get_cached_content(str(anime_id), "anime")
+            if cached:
+                return cached
+        except Exception:
+            pass
 
         data = await anilist_service.get_anime_details(anime_id)
-        db.cache_content(str(anime_id), "anime", data)
+
+        try:
+            db = get_db_service()
+            await db.cache_content(str(anime_id), "anime", data)
+        except Exception:
+            pass
 
         return data
     except Exception as e:
@@ -171,14 +237,21 @@ async def get_manga_details(
     Get detailed information about a manga from AniList.
     """
     try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(manga_id), "manga")
-
-        if cached:
-            return cached
+        try:
+            db = get_db_service()
+            cached = await db.get_cached_content(str(manga_id), "manga")
+            if cached:
+                return cached
+        except Exception:
+            pass
 
         data = await anilist_service.get_manga_details(manga_id)
-        db.cache_content(str(manga_id), "manga", data)
+
+        try:
+            db = get_db_service()
+            await db.cache_content(str(manga_id), "manga", data)
+        except Exception:
+            pass
 
         return data
     except Exception as e:
@@ -386,6 +459,18 @@ async def get_popular_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
+    except httpx.HTTPStatusError as e:
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
@@ -404,6 +489,18 @@ async def get_top_rated_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
+    except httpx.HTTPStatusError as e:
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
@@ -437,11 +534,20 @@ async def discover_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
+    except httpx.HTTPStatusError as e:
+        error_msg = str(e).lower()
+        if "timeout" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="TMDb API timeout after retries"
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="TMDb API error after retries"
+            )
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to discover content: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
 
 # ====================

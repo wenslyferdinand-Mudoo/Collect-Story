@@ -15,6 +15,7 @@ from passlib.context import CryptContext
 
 from app.core.config import settings
 from app.core.firebase import verify_firebase_token
+from app.core.redis_client import get_redis_client
 
 # Password hashing context (for future use if needed)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -40,15 +41,26 @@ internal_key_header = APIKeyHeader(name="X-Internal-Key", auto_error=False)
 _revoked_refresh_jtis: Set[str] = set()
 
 
-def revoke_refresh_jti(jti: str) -> None:
-    """Mark a refresh token's JTI as revoked. No-op if already revoked."""
-    if jti:
+async def revoke_refresh_jti(jti: str) -> None:
+    """Mark a refresh token's JTI as revoked in Redis (with in-memory fallback)."""
+    if not jti:
+        return
+    client = get_redis_client()
+    if client is None:
         _revoked_refresh_jtis.add(jti)
+        return
+    ttl = settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS * 86400
+    await client.setex(f"refresh_revoked:{jti}", ttl, "1")
 
 
-def is_refresh_jti_revoked(jti: str) -> bool:
+async def is_refresh_jti_revoked(jti: str) -> bool:
     """Check whether a refresh token has been revoked."""
-    return bool(jti) and jti in _revoked_refresh_jtis
+    if not jti:
+        return False
+    client = get_redis_client()
+    if client is None:
+        return jti in _revoked_refresh_jtis
+    return await client.exists(f"refresh_revoked:{jti}") > 0
 
 
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:

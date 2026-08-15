@@ -337,8 +337,20 @@ class BackendApiService {
   // Collections
   // ====================
 
-  Future<Response<List<dynamic>>> getUserCollections() async {
-    return _dio.get<List<dynamic>>('/api/v1/collections');
+  /// Fetch one page of the user's collection, ordered by most recently
+  /// added. Pass [cursor] (the `next_cursor` from a previous response) to
+  /// fetch the following page.
+  Future<Response<Map<String, dynamic>>> getUserCollections({
+    int limit = 100,
+    String? cursor,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/collections',
+      queryParameters: {
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+    );
   }
 
   Future<Response<Map<String, dynamic>>> addToCollection(
@@ -463,6 +475,15 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges/my');
   }
 
+  Future<Response<Map<String, dynamic>>> awardBadge({
+    required String badgeId,
+  }) async {
+    return _dio.post<Map<String, dynamic>>(
+      '/api/v1/gamification/award-badge',
+      data: {'badge_id': badgeId},
+    );
+  }
+
   Future<Response<Map<String, dynamic>>> completeQuiz({
     required String quizId,
     required int score,
@@ -480,8 +501,8 @@ class BackendApiService {
     );
   }
 
-  Future<Response<List<dynamic>>> getLeaderboard() async {
-    return _dio.get<List<dynamic>>('/api/v1/gamification/leaderboard');
+  Future<Response<Map<String, dynamic>>> getLeaderboard() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/leaderboard');
   }
 
   // ====================

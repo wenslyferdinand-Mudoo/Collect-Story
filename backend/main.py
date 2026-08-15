@@ -42,11 +42,18 @@ async def lifespan(app: FastAPI):
     # Startup
     from app.core.firebase import initialize_firebase
     initialize_firebase()
-    
+
     yield
-    
+
     # Shutdown
-    # Cleanup code if needed
+    # Close httpx clients
+    from app.api.v1.endpoints.content import anilist_service, tmdb_service
+    await tmdb_service.close()
+    await anilist_service.close()
+
+    # Close Redis client
+    from app.core.redis_client import close_redis_client
+    await close_redis_client()
 
 
 # ====================

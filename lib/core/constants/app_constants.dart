@@ -117,6 +117,7 @@ class AppConstants {
   static const String routeBadges = '/badges';
   static const String routeQuiz = '/quiz';
   static const String routeDashboard = '/dashboard';
+  static const String routeLifetimeDashboard = '/lifetime-dashboard';
   static const String routeProfile = '/profile';
   static const String routeEditProfile = '/profile/edit';
   static const String routeSettings = '/settings';

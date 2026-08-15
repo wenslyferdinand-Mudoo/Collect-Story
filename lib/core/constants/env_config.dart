@@ -47,8 +47,10 @@ class EnvConfig {
   ///
   /// Behavior:
   /// - Reads `FASTAPI_BASE_URL` from `.env` if present.
-  /// - On Android emulator (debug), `localhost`/`127.0.0.1` are rewritten to
-  ///   `10.0.2.2` so calls actually reach the host machine.
+  /// - On Android emulator (debug), set `ANDROID_EMULATOR_LOCALHOST=true` to
+  ///   rewrite `localhost`/`127.0.0.1` to `10.0.2.2`.
+  /// - Physical devices can use `adb reverse tcp:8000 tcp:8000` and keep
+  ///   `FASTAPI_BASE_URL=http://localhost:8000` without rewriting.
   /// - Falls back to `https://api.collectstory.app` (production default).
   static String get fastApiBaseUrl {
     final raw = (dotenv.env['FASTAPI_BASE_URL'] ?? '').trim();
@@ -56,7 +58,12 @@ class EnvConfig {
 
     if (kDebugMode && !kIsWeb) {
       try {
-        if (Platform.isAndroid &&
+        final useEmulatorLocalhost =
+            (dotenv.env['ANDROID_EMULATOR_LOCALHOST'] ?? 'false')
+                .toLowerCase() ==
+                'true';
+        if (useEmulatorLocalhost &&
+            Platform.isAndroid &&
             (base.contains('localhost') || base.contains('127.0.0.1'))) {
           return base
               .replaceFirst('localhost', '10.0.2.2')

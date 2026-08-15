@@ -3,10 +3,18 @@ Collect Story - AniList Service
 Server-side AniList GraphQL API integration
 """
 
-import httpx
+import asyncio
+import logging
 from typing import Optional, Dict, Any, List
 
+import httpx
+from fastapi import HTTPException
+from httpx import ConnectTimeout, NetworkError, ReadTimeout
+
 from app.core.config import settings
+from app.services.tmdb_service import CircuitBreakerState, SimpleCache
+
+logger = logging.getLogger(__name__)
 
 
 class AniListService:
@@ -16,23 +24,61 @@ class AniListService:
         self.url = settings.ANILIST_GRAPHQL_URL
         self.client_id = settings.ANILIST_CLIENT_ID
         self.client_secret = settings.ANILIST_CLIENT_SECRET
-    
+        self.client = httpx.AsyncClient(timeout=15.0)
+        self.circuit_breaker = CircuitBreakerState()
+        self.cache = SimpleCache(ttl=300)
+
+    async def close(self):
+        """Close the persistent HTTP client."""
+        await self.client.aclose()
+
     async def _make_request(self, query: str, variables: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Make GraphQL request to AniList"""
+        """Make GraphQL request to AniList with circuit breaker and retry logic."""
+        if not self.circuit_breaker.should_allow_request():
+            raise HTTPException(
+                status_code=503,
+                detail="AniList service temporarily unavailable (circuit breaker open)",
+            )
+
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        
+
         payload = {
             "query": query,
             "variables": variables or {}
         }
-        
-        async with httpx.AsyncClient() as client:
-            response = await client.post(self.url, headers=headers, json=payload)
-            response.raise_for_status()
-            return response.json()
+
+        last_exception: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                response = await self.client.post(
+                    self.url, headers=headers, json=payload, timeout=15.0
+                )
+                response.raise_for_status()
+                self.circuit_breaker.record_success()
+                return response.json()
+            except (ConnectTimeout, ReadTimeout, NetworkError) as e:
+                last_exception = e
+                logger.warning(
+                    "AniList request failed (attempt %s/3): %s",
+                    attempt + 1,
+                    e,
+                )
+                await asyncio.sleep(1 * (2 ** attempt))
+            except httpx.HTTPStatusError as e:
+                self.circuit_breaker.record_failure()
+                raise HTTPException(
+                    status_code=e.response.status_code,
+                    detail=f"AniList API error: {e.response.text}",
+                )
+
+        self.circuit_breaker.record_failure()
+        raise HTTPException(
+            status_code=504,
+            detail=f"AniList request timed out after retries: {last_exception}",
+        )
     
     async def search(self, query: str, media_type: Optional[str] = None, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
         """Search anime/manga on AniList"""

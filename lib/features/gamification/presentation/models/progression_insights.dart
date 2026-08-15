@@ -1,7 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../domain/entities/badge_entity.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
+import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 
 class GoalProgress {
@@ -700,3 +704,26 @@ class ProgressionInsights {
     return '${h}h ${m}m';
   }
 }
+
+/// Derived provider computing [ProgressionInsights] once per state change,
+/// instead of recomputing it inline in `GamificationScreen.build()` (which
+/// used to re-run this fairly heavy aggregation on every rebuild, including
+/// rebuilds unrelated to collection/gamification data).
+///
+/// Riverpod caches this provider's output between rebuilds and only
+/// recomputes it when one of the watched providers actually emits a new
+/// state, so widgets that only need `insights` (not the raw collection or
+/// gamification state) rebuild strictly less often.
+final progressionInsightsProvider = Provider<ProgressionInsights>((ref) {
+  final collectionState = ref.watch(collectionProvider);
+  final gamificationState = ref.watch(gamificationProvider);
+  final user = ref.watch(authProvider).user;
+
+  return ProgressionInsights.from(
+    items: collectionState.items,
+    gamificationState: gamificationState,
+    allBadges: gamificationState.allBadges,
+    unlockedBadges: gamificationState.unlockedBadges,
+    displayName: user?.displayName,
+  );
+});

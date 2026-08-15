@@ -109,6 +109,54 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 28),
 
+                  // Lifetime Dashboard access
+                  GestureDetector(
+                    onTap: () => context.push(AppConstants.routeLifetimeDashboard),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [AppColors.primary, Color(0xFF7C4DFF)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.insights, color: Colors.white, size: 28),
+                          SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Tableau de bord Lifetime',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Statistiques complètes de votre collection',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: Colors.white70, size: 24),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+
                   // Settings Section
                   const Text(
                     'Paramètres',

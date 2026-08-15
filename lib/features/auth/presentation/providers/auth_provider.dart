@@ -107,6 +107,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
           //    redirect to /home without waiting for Firestore round-trips.
           state = AuthState.authenticated(user);
 
+          // 1b) Refresh backend JWT in case the stored one has expired.
+          //    This is fire-and-forget — the Dio interceptor will also
+          //    attempt a refresh on 401, but doing it proactively avoids
+          //    a cascade of failed requests on app startup.
+          unawaited(
+            _authRepository.refreshBackendJwt().then((result) {
+              result.fold(
+                (failure) => _logger.w('[Auth] JWT refresh failed: ${failure.message}'),
+                (_) => _logger.d('[Auth] Backend JWT refreshed on session restore'),
+              );
+            }),
+          );
+
           // 2) Make sure the Firestore doc exists, then subscribe to live
           //    updates and emit hydrated entities (XP, level, badges…).
           try {

@@ -28,6 +28,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
   String? _selectedDateMode;
   DateTime? _exactDate;
   String? _context;
+  String? _memoryTag;
   final Set<String> _emotions = {};
   final _noteController = TextEditingController();
   int? _score;
@@ -40,6 +41,13 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
     ('adolescence', 'Adolescence'),
     ('adulthood', 'Adulte'),
     ('unknown', 'Inconnue'),
+  ];
+
+  static const _memoryTags = [
+    ('childhood', 'Enfance'),
+    ('adolescence', 'Adolescence'),
+    ('adulthood', 'Adulte'),
+    ('recent', 'Récemment'),
   ];
 
   static const _contexts = [
@@ -75,6 +83,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
     if (existing != null) {
       _selectedDateMode = existing.viewingDate ?? 'unknown';
       _context = existing.viewingContext;
+      _memoryTag = existing.memoryTag;
       _emotions.addAll(existing.emotionalReactions);
       _noteController.text = existing.personalNote ?? '';
       _score = existing.score;
@@ -129,6 +138,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
       posterPath: widget.existingEntry?.posterPath ?? widget.posterPath,
       viewingDate: date,
       viewingContext: _context,
+      memoryTag: _memoryTag,
       emotionalReactions: _emotions.toList(),
       personalNote: _noteController.text.trim().isEmpty
           ? null
@@ -210,6 +220,28 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                             style: const TextStyle(color: AppColors.textSecondary),
                           ),
                         ),
+                      const SizedBox(height: 24),
+                      const _SectionTitle('Période de vie'),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _memoryTags.map((m) {
+                          final selected = _memoryTag == m.$1;
+                          return ChoiceChip(
+                            label: Text(m.$2),
+                            selected: selected,
+                            onSelected: (_) => setState(() {
+                              _memoryTag = selected ? null : m.$1;
+                            }),
+                            selectedColor: AppColors.primary,
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.white : AppColors.textSecondary,
+                            ),
+                            backgroundColor: AppColors.surface,
+                          );
+                        }).toList(),
+                      ),
                       const SizedBox(height: 24),
                       const _SectionTitle('Dans quel contexte ?'),
                       const SizedBox(height: 10),

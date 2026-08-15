@@ -8,6 +8,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+import logging
 
 from app.core.security import get_current_user
 from app.core.firebase import (
@@ -15,12 +16,14 @@ from app.core.firebase import (
     calculate_level,
     xp_for_next_level,
     xp_progress_in_level,
+    title_for_level,
     get_firestore_client,
 )
 from app.services.gamification_service import GamificationService
 
 router = APIRouter()
 gamification_service = GamificationService()
+logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -32,35 +35,9 @@ gamification_service = GamificationService()
 # calling these endpoints. Until that migration is complete, both code
 # paths produce the same data shape (idempotent transactions).
 
-# Mirror of the canonical XP curve used in Flutter
-# (FirestoreUserService.xpForLevel) and the existing Firestore helpers.
-
-_LEVEL_TITLES = [
-    (1, "Beginner Watcher"),
-    (5, "Cinema Explorer"),
-    (10, "Movie Archivist"),
-    (15, "Series Master"),
-    (20, "Master Collector"),
-    (25, "Cinema Legend"),
-    (30, "Ultimate Collector"),
-    (50, "Immortel du Cinéma"),
-]
-
-
-def _title_for_level(level: int) -> str:
-    current = _LEVEL_TITLES[0][1]
-    for threshold, title in _LEVEL_TITLES:
-        if level >= threshold:
-            current = title
-    return current
-
-
-def _level_for_xp(total_xp: int) -> int:
-    level = 1
-    # XP(n) = round(100 * n * 1.5)
-    while round(100 * (level + 1) * 1.5) <= total_xp:
-        level += 1
-    return level
+# XP/level logic is delegated to app.core.firebase helpers so the backend
+# service layer, endpoints, and Flutter client all share the same canonical
+# curve (100 * n * 1.5) and level titles.
 
 
 class AwardXpRequest(BaseModel):
@@ -99,13 +76,13 @@ async def award_xp(
         prev_xp = int(data.get("totalXp") or 0)
         prev_level = int(data.get("currentLevel") or 1)
         new_xp = prev_xp + body.amount
-        new_level = _level_for_xp(new_xp)
+        new_level = calculate_level(new_xp)
         tx.set(
             ref,
             {
                 "totalXp": new_xp,
                 "currentLevel": new_level,
-                "levelTitle": _title_for_level(new_level),
+                "levelTitle": title_for_level(new_level),
                 "lastActivityDate": gcf.SERVER_TIMESTAMP,
             },
             merge=True,
@@ -201,23 +178,24 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_use
     """Get user's gamification stats"""
     db = get_db_service()
     stats = db.get_user_stats(current_user["id"])
-    
+
     if not stats:
-        # Initialize stats
-        stats = {
-            "userId": current_user["id"],
-            "totalXp": 0,
-            "currentLevel": 1,
-            "createdAt": "__server_timestamp__"
+        # No stats document yet — return initial values (not an error)
+        return {
+            "total_xp": 0,
+            "current_level": 1,
+            "next_level_xp": xp_for_next_level(1),
+            "level_progress": 0,
+            "badges": [],
+            "achievements": []
         }
-        db.update_user_stats(current_user["id"], stats)
-    
+
     # Calculate progress
     total_xp = stats.get("totalXp", 0)
     current_level = stats.get("currentLevel", 1)
     next_level_xp = xp_for_next_level(current_level)
     progress = xp_progress_in_level(total_xp, current_level)
-    
+
     return {
         "total_xp": total_xp,
         "current_level": current_level,
@@ -230,19 +208,44 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_use
 
 @router.get("/streak")
 async def get_my_streak(current_user: dict = Depends(get_current_user)):
-    """Get user's current streak"""
+    """Get user's current streak from the canonical user document."""
     db = get_db_service()
     streak = db.get_user_streak(current_user["id"])
-    
+
     if not streak:
         streak = {
-            "userId": current_user["id"],
             "currentStreak": 0,
             "longestStreak": 0,
-            "lastActivity": None
+            "lastActivityDate": None,
         }
-    
+
     return streak
+
+
+class AwardBadgeRequest(BaseModel):
+    badge_id: str = Field(..., min_length=1, max_length=64)
+
+
+class AwardBadgeResponse(BaseModel):
+    awarded: bool
+    badge_id: str
+
+
+@router.post("/award-badge", response_model=AwardBadgeResponse)
+async def award_badge(
+    body: AwardBadgeRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Award a badge server-authoritatively if the user does not already have it.
+
+    The badge_id must be present in the canonical badge registry. The Flutter
+    client is responsible for deciding *when* a badge is earned based on local
+    counts and events; this endpoint only validates and persists the unlock.
+    """
+    awarded = await gamification_service.check_and_award_badge(
+        current_user["id"], body.badge_id
+    )
+    return AwardBadgeResponse(awarded=awarded, badge_id=body.badge_id)
 
 
 @router.get("/leaderboard")
@@ -267,7 +270,7 @@ async def get_my_badges(current_user: dict = Depends(get_current_user)):
     """Get user's earned badges"""
     db = get_db_service()
     stats = db.get_user_stats(current_user["id"])
-    return {"badges": stats.get("badges", [])}
+    return {"badges": stats.get("badges", []) if stats else []}
 
 
 @router.post("/quiz/complete")
