@@ -1,0 +1,4 @@
+## 2026-04-25 - SSRF and Secret Exfiltration via Unsanitized TMDb Proxy Endpoint
+**Vulnerability:** Unsanitized `endpoint` query parameter in `/api/v1/content/internal/tmdb-proxy` allowed path traversal (`..`), protocol-relative URLs (`//`), and userinfo domain redirection (`@attacker.com`). An attacker could exfiltrate the server's private `TMDB_READ_ACCESS_TOKEN` / `TMDB_API_KEY` to external servers or access unauthorized API scopes.
+**Learning:** Proxy endpoints forwarding parameters directly to internal HTTP client requests must strictly validate and sanitize path components, prohibiting scheme specifiers, userinfo characters (`@`), path traversal (`..`), and query/fragment delimiters (`?`, `#`).
+**Prevention:** Sanitize endpoint inputs against characters like `@`, `:`, `?`, `#`, `\\`, `..` and strip leading slashes before concatenating to internal base URLs.
