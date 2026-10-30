@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../data/models/collection_item_model.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
