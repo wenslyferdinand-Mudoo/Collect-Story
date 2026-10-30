@@ -319,6 +319,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   }
 
   List<Widget> _buildBadges(ProgressionInsights i) {
+    // Performance optimization: Create unlocked ID set once to pass into progressForBadge and badge checks
+    final unlockedIds = i.unlockedBadges.map((b) => b.id).toSet();
+
     return [
       const _SectionTitle('Aperçu des badges', actionLabel: 'Voir tous'),
       const SizedBox(height: 10),
@@ -334,7 +337,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (_, index) => _BadgeTile(
             badge: i.badges[index],
-            unlocked: i.unlockedBadges.any((b) => b.id == i.badges[index].id),
+            unlocked: unlockedIds.contains(i.badges[index].id),
           ),
         ),
       ),
@@ -347,8 +350,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: _BadgeProgressCard(
             badge: badge,
-            progress: i.progressForBadge(badge),
-            unlocked: i.unlockedBadges.any((b) => b.id == badge.id),
+            progress: i.progressForBadge(badge, unlockedIds: unlockedIds),
+            unlocked: unlockedIds.contains(badge.id),
           ),
         ),
       ),

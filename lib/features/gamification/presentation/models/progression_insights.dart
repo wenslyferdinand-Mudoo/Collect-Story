@@ -180,8 +180,13 @@ class ProgressionInsights {
   int get legendaryCount =>
       unlockedBadges.where((b) => b.rarity == BadgeRarity.legendary).length;
 
-  double progressForBadge(BadgeEntity badge) {
-    if (unlockedBadges.any((b) => b.id == badge.id)) return 1;
+  /// Checks if a badge is unlocked or calculates its progress.
+  /// Performance optimization: accepts optional pre-computed [unlockedIds] set for O(1) lookups.
+  double progressForBadge(BadgeEntity badge, {Set<String>? unlockedIds}) {
+    final isUnlocked = unlockedIds != null
+        ? unlockedIds.contains(badge.id)
+        : unlockedBadges.any((b) => b.id == badge.id);
+    if (isUnlocked) return 1;
 
     switch (badge.id) {
       case 'first_watch':
@@ -216,12 +221,18 @@ class ProgressionInsights {
     final normalizedItems = List<CollectionItemEntity>.from(items);
     final now = DateTime.now();
 
+    // Performance optimization: Calculate start date thresholds once outside the items loop
+    final monthStart = DateTime(now.year, now.month);
+    final weekStart = now.subtract(Duration(days: now.weekday - 1));
+    final dayStart = DateTime(now.year, now.month, now.day);
+
     var movies = 0;
     var series = 0;
     var anime = 0;
     var manga = 0;
     var comics = 0;
     var favorites = 0;
+    var reviewsCount = 0;
     var totalRuntime = 0;
     var monthRuntime = 0;
     var weekRuntime = 0;
@@ -234,7 +245,8 @@ class ProgressionInsights {
     final weekdayActivity = List<int>.filled(7, 0);
     final dayCount = <DateTime, int>{};
 
-    final ratings = <double>[];
+    var ratingSum = 0.0;
+    var ratingCount = 0;
 
     for (final item in normalizedItems) {
       final type = _normalizeType(item.contentType);
@@ -257,6 +269,7 @@ class ProgressionInsights {
       }
 
       if (item.isFavorite) favorites++;
+      if (item.hasReview) reviewsCount++;
 
       final runtime = item.content?.runtime ?? _runtimeForType(type);
       totalRuntime += runtime;
@@ -269,10 +282,6 @@ class ProgressionInsights {
       weekdayActivity[sourceDate.weekday - 1] += 1;
       final day = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
       dayCount[day] = (dayCount[day] ?? 0) + 1;
-
-      final monthStart = DateTime(now.year, now.month);
-      final weekStart = now.subtract(Duration(days: now.weekday - 1));
-      final dayStart = DateTime(now.year, now.month, now.day);
 
       if (sourceDate.isAfter(monthStart)) {
         monthRuntime += runtime;
@@ -294,13 +303,15 @@ class ProgressionInsights {
       originCount[origin] = (originCount[origin] ?? 0) + 1;
 
       final rating = _readRating(item);
-      if (rating > 0) ratings.add(rating);
+      if (rating > 0) {
+        ratingSum += rating;
+        ratingCount++;
+      }
     }
 
     final totalItems = normalizedItems.length;
-    final avgRating = ratings.isEmpty
-        ? 0.0
-        : ratings.reduce((a, b) => a + b) / ratings.length;
+    // Performance optimization: Calculate average rating directly from accumulators instead of reduce() on a List
+    final avgRating = ratingCount == 0 ? 0.0 : ratingSum / ratingCount;
 
     final normalizedTopGenres = _topRankValues(genreCount, 5);
     final normalizedTopOrigins = _topRankValues(originCount, 5);
@@ -330,14 +341,15 @@ class ProgressionInsights {
       periodLabel: 'Hebdomadaire',
       done: movies >= 10,
     );
+    // Performance optimization: Use single-pass reviewsCount instead of re-filtering normalizedItems
     final reviewGoal = GoalProgress(
       id: 'monthly_reviews',
       title: 'Écris 8 reviews ce mois-ci',
-      current: normalizedItems.where((i) => i.hasReview).length.clamp(0, 8),
+      current: reviewsCount.clamp(0, 8),
       target: 8,
       rewardXp: 100,
       periodLabel: 'Mensuel',
-      done: normalizedItems.where((i) => i.hasReview).length >= 8,
+      done: reviewsCount >= 8,
     );
     final diversityGoal = GoalProgress(
       id: 'diversity',
@@ -373,6 +385,9 @@ class ProgressionInsights {
     );
 
     final recentActivities = _buildRecentActivities(normalizedItems);
+
+    // Performance optimization: Pre-compute set of unlocked badge IDs for O(1) set lookups
+    final unlockedBadgeIds = unlockedBadges.map((b) => b.id).toSet();
 
     return ProgressionInsights(
       username: displayName?.trim().isNotEmpty ?? false
@@ -410,7 +425,7 @@ class ProgressionInsights {
       badges: allBadges,
       unlockedBadges: unlockedBadges,
       inProgressBadges: allBadges
-          .where((b) => !unlockedBadges.any((u) => u.id == b.id))
+          .where((b) => !unlockedBadgeIds.contains(b.id))
           .toList(growable: false),
       recentActivities: recentActivities,
       ongoingSeries: normalizedItems
