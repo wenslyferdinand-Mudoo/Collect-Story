@@ -56,7 +56,9 @@ void main() {
     }
     stopwatchSingle.stop();
 
+    // ignore: avoid_print
     print('Multi-pass (legacy) duration for 100 runs: ${stopwatchMulti.elapsedMilliseconds} ms');
+    // ignore: avoid_print
     print('⚡ Optimized single-pass duration for 100 runs: ${stopwatchSingle.elapsedMilliseconds} ms');
 
     final stats = notifier.computeStatsForTesting(items);
