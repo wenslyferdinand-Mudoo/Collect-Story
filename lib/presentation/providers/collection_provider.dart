@@ -409,7 +409,9 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   /// Exposed for testing & benchmarking.
-  Map<String, dynamic> computeStatsForTesting(List<CollectionItemEntity> items) =>
+  Map<String, dynamic> computeStatsForTesting(
+    List<CollectionItemEntity> items,
+  ) =>
       _computeStats(items);
 
   Future<void> refreshStats() async {

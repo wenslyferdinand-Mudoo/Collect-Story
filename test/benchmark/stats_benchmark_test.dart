@@ -57,9 +57,13 @@ void main() {
     stopwatchSingle.stop();
 
     // ignore: avoid_print
-    print('Multi-pass (legacy) duration for 100 runs: ${stopwatchMulti.elapsedMilliseconds} ms');
+    print(
+      'Multi-pass (legacy) duration for 100 runs: ${stopwatchMulti.elapsedMilliseconds} ms',
+    );
     // ignore: avoid_print
-    print('⚡ Optimized single-pass duration for 100 runs: ${stopwatchSingle.elapsedMilliseconds} ms');
+    print(
+      '⚡ Optimized single-pass duration for 100 runs: ${stopwatchSingle.elapsedMilliseconds} ms',
+    );
 
     final stats = notifier.computeStatsForTesting(items);
     expect(stats['total'], 5000);
@@ -73,4 +77,5 @@ void main() {
 }
 
 class FakeBackendApiService extends Fake implements BackendApiService {}
+
 class FakeGamificationEngine extends Fake implements GamificationEngine {}
