@@ -141,8 +141,13 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           .map(CollectionItemModel.fromJson)
           .toList(growable: false);
       if (cached.isNotEmpty) {
-        state = state.copyWith(items: cached, totalCount: cached.length);
-        await refreshStats();
+        // Bolt ⚡ Optimization: Compute stats inline in a single state emission
+        // to prevent duplicate widget rebuilds across the app.
+        state = state.copyWith(
+          items: cached,
+          totalCount: cached.length,
+          stats: _computeStats(cached),
+        );
       }
     } catch (_) {
       // Keep silent: cache should never block app startup.
@@ -206,13 +211,14 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       final items =
           rawList.map(CollectionItemModel.fromJson).toList(growable: false);
       final deduped = _dedupe(items);
+      // Bolt ⚡ Optimization: Update items and compute stats simultaneously in a single pass.
       state = state.copyWith(
         isLoading: false,
         items: deduped,
         totalCount: deduped.length,
+        stats: _computeStats(deduped),
       );
       await _persistCache(deduped);
-      await refreshStats();
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -228,15 +234,21 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       final response = await _api.addToCollection(body);
       final created = CollectionItemModel.fromJson(response.data ?? body);
       final newItems = _dedupe([...state.items, created]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
+      state = state.copyWith(
+        items: newItems,
+        totalCount: newItems.length,
+        stats: _computeStats(newItems),
+      );
       await _persistCache(newItems);
-      await refreshStats();
       backendSucceeded = true;
     } catch (_) {
       final newItems = _dedupe([...state.items, item]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
+      state = state.copyWith(
+        items: newItems,
+        totalCount: newItems.length,
+        stats: _computeStats(newItems),
+      );
       await _persistCache(newItems);
-      await refreshStats();
     }
     // Gamification: award XP, update counters, evaluate badges. The user
     // entity stays in sync via Firestore live stream in AuthNotifier.
@@ -256,9 +268,12 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> removeFromCollection(String id) async {
     final newItems = state.items.where((i) => i.id != id).toList();
-    state = state.copyWith(items: newItems, totalCount: newItems.length);
+    state = state.copyWith(
+      items: newItems,
+      totalCount: newItems.length,
+      stats: _computeStats(newItems),
+    );
     await _persistCache(newItems);
-    await refreshStats();
     try {
       await _api.removeFromCollection(id);
     } catch (_) {
@@ -268,12 +283,16 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> toggleFavorite(String id) async {
     await _toggleBoolean(
-        id, (item) => item.copyWith(isFavorite: !item.isFavorite));
+      id,
+      (item) => item.copyWith(isFavorite: !item.isFavorite),
+    );
   }
 
   Future<void> toggleWatchlist(String id) async {
     await _toggleBoolean(
-        id, (item) => item.copyWith(watchlist: !item.watchlist));
+      id,
+      (item) => item.copyWith(watchlist: !item.watchlist),
+    );
   }
 
   Future<void> _toggleBoolean(
@@ -284,9 +303,11 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     if (idx == -1) return;
     final updated = transform(state.items[idx]);
     final newItems = [...state.items]..[idx] = updated;
-    state = state.copyWith(items: newItems);
+    state = state.copyWith(
+      items: newItems,
+      stats: _computeStats(newItems),
+    );
     await _persistCache(newItems);
-    await refreshStats();
     try {
       final response = await _api.updateCollection(
         id,
@@ -297,9 +318,11 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       );
       final syncedItems =
           newItems.map((i) => i.id == id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
+      state = state.copyWith(
+        items: syncedItems,
+        stats: _computeStats(syncedItems),
+      );
       await _persistCache(syncedItems);
-      await refreshStats();
     } catch (_) {
       await loadCollection();
     }
@@ -308,9 +331,11 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   Future<void> updateItem(CollectionItemEntity item) async {
     final newItems =
         state.items.map((i) => i.id == item.id ? item : i).toList();
-    state = state.copyWith(items: newItems);
+    state = state.copyWith(
+      items: newItems,
+      stats: _computeStats(newItems),
+    );
     await _persistCache(newItems);
-    await refreshStats();
     try {
       final response = await _api.updateCollection(
         item.id,
@@ -321,9 +346,11 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       );
       final syncedItems =
           newItems.map((i) => i.id == item.id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
+      state = state.copyWith(
+        items: syncedItems,
+        stats: _computeStats(syncedItems),
+      );
       await _persistCache(syncedItems);
-      await refreshStats();
     } catch (_) {
       // Keep optimistic update on failure
     }
@@ -341,18 +368,52 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(searchQuery: query.isEmpty ? null : query);
   }
 
-  Future<void> refreshStats() async {
-    final items = state.items;
-    final stats = <String, dynamic>{
+  /// Bolt ⚡ Optimization: Single-pass O(N) stats computation.
+  /// Replaces 7 separate scans (.where().length, .fold()) with a single loop,
+  /// avoiding redundant list traversals and WhereIterable allocations.
+  static Map<String, dynamic> _computeStats(List<CollectionItemEntity> items) {
+    var movies = 0;
+    var series = 0;
+    var anime = 0;
+    var withReview = 0;
+    var withMemoryTag = 0;
+    var favorites = 0;
+    var totalXp = 0;
+
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final type = item.contentType;
+      if (type == 'movie') {
+        movies++;
+      } else if (type == 'tv') {
+        series++;
+      } else if (type == 'anime') {
+        anime++;
+      }
+      if (item.hasReview) withReview++;
+      if (item.hasMemoryTag) withMemoryTag++;
+      if (item.isFavorite) favorites++;
+      totalXp += item.xpEarned;
+    }
+
+    return <String, dynamic>{
       'total': items.length,
-      'movies': items.where((i) => i.contentType == 'movie').length,
-      'series': items.where((i) => i.contentType == 'tv').length,
-      'anime': items.where((i) => i.contentType == 'anime').length,
-      'withReview': items.where((i) => i.hasReview).length,
-      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
-      'favorites': items.where((i) => i.isFavorite).length,
-      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
+      'movies': movies,
+      'series': series,
+      'anime': anime,
+      'withReview': withReview,
+      'withMemoryTag': withMemoryTag,
+      'favorites': favorites,
+      'totalXp': totalXp,
     };
+  }
+
+  /// Exposed for testing & benchmarking.
+  Map<String, dynamic> computeStatsForTesting(List<CollectionItemEntity> items) =>
+      _computeStats(items);
+
+  Future<void> refreshStats() async {
+    final stats = _computeStats(state.items);
     state = state.copyWith(stats: stats);
   }
 
