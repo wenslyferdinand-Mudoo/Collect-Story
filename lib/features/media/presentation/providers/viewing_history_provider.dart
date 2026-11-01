@@ -44,7 +44,9 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
         contentId: _contentId,
         contentType: _contentType,
       );
-      final data = (res.data as List<dynamic>? ?? [])
+      final dynamic rawData = res.data;
+      final dataList = rawData is List<dynamic> ? rawData : <dynamic>[];
+      final data = dataList
           .whereType<Map<String, dynamic>>()
           .map(ViewingHistoryEntryModel.fromJson)
           .toList()
