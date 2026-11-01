@@ -68,7 +68,9 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
-  test('CollectionNotifier computes stats correctly via single-pass refreshStats', () async {
+  test(
+      'CollectionNotifier computes stats correctly via single-pass refreshStats',
+      () async {
     final items = [
       const CollectionItemEntity(
         id: 'c1',
@@ -100,10 +102,10 @@ void main() {
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
       gamification: GamificationEngine(firestore: FakeFirestoreUserService()),
-    );
-    // Seed items
-    // ignore: invalid_use_of_protected_member
-    notifier.state = CollectionState(items: items);
+    )
+      // Seed items
+      // ignore: invalid_use_of_protected_member
+      ..state = CollectionState(items: items);
     await notifier.refreshStats();
 
     final stats = notifier.state.stats;
