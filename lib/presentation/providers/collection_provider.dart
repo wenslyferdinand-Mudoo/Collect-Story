@@ -58,36 +58,43 @@ class CollectionState {
   }
 
   List<CollectionItemEntity> get filteredItems {
-    var filtered = items;
+    // Bolt Optimization: Filter in a single pass O(N) instead of chaining 3 .where().toList()
+    // allocations. Fast path returns the raw list when no active filters are applied.
+    final hasTypeFilter = selectedType != null;
+    final hasTagFilter = selectedMemoryTag != null;
+    final query = searchQuery?.trim().toLowerCase();
+    final hasSearchFilter = query != null && query.isNotEmpty;
 
-    if (selectedType != null) {
-      final type = selectedType!;
-      filtered = filtered.where((i) {
-        if (type == 'tv' || type == 'series') {
-          return i.contentType == 'tv' || i.contentType == 'series';
+    if (!hasTypeFilter && !hasTagFilter && !hasSearchFilter) {
+      return items;
+    }
+
+    final targetType = selectedType;
+    final isSeriesTarget = targetType == 'tv' || targetType == 'series';
+    final targetTag = selectedMemoryTag;
+
+    return items.where((i) {
+      if (hasTypeFilter) {
+        if (isSeriesTarget) {
+          if (i.contentType != 'tv' && i.contentType != 'series') return false;
+        } else if (i.contentType != targetType) {
+          return false;
         }
-        return i.contentType == type;
-      }).toList();
-    }
+      }
 
-    if (selectedMemoryTag != null) {
-      filtered =
-          filtered.where((i) => i.memoryTag == selectedMemoryTag).toList();
-    }
+      if (hasTagFilter && i.memoryTag != targetTag) {
+        return false;
+      }
 
-    if (searchQuery != null && searchQuery!.isNotEmpty) {
-      filtered = filtered
-          .where(
-            (i) =>
-                i.content?.title
-                    .toLowerCase()
-                    .contains(searchQuery!.toLowerCase()) ??
-                false,
-          )
-          .toList();
-    }
+      if (hasSearchFilter) {
+        final title = i.content?.title.toLowerCase();
+        if (title == null || !title.contains(query)) {
+          return false;
+        }
+      }
 
-    return filtered;
+      return true;
+    }).toList();
   }
 
   Map<String, List<CollectionItemEntity>> get groupedByMemoryTag {
@@ -343,15 +350,42 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> refreshStats() async {
     final items = state.items;
+    // Bolt Optimization: Single-pass O(N) aggregation across 8 metrics instead of
+    // 7 separate O(N) traversals (.where().length and .fold()).
+    var movies = 0;
+    var series = 0;
+    var anime = 0;
+    var withReview = 0;
+    var withMemoryTag = 0;
+    var favorites = 0;
+    var totalXp = 0;
+
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final type = item.contentType;
+      if (type == 'movie') {
+        movies++;
+      } else if (type == 'tv') {
+        series++;
+      } else if (type == 'anime') {
+        anime++;
+      }
+
+      if (item.hasReview) withReview++;
+      if (item.hasMemoryTag) withMemoryTag++;
+      if (item.isFavorite) favorites++;
+      totalXp += item.xpEarned;
+    }
+
     final stats = <String, dynamic>{
       'total': items.length,
-      'movies': items.where((i) => i.contentType == 'movie').length,
-      'series': items.where((i) => i.contentType == 'tv').length,
-      'anime': items.where((i) => i.contentType == 'anime').length,
-      'withReview': items.where((i) => i.hasReview).length,
-      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
-      'favorites': items.where((i) => i.isFavorite).length,
-      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
+      'movies': movies,
+      'series': series,
+      'anime': anime,
+      'withReview': withReview,
+      'withMemoryTag': withMemoryTag,
+      'favorites': favorites,
+      'totalXp': totalXp,
     };
     state = state.copyWith(stats: stats);
   }
