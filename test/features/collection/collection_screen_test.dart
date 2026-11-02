@@ -6,6 +6,7 @@ import 'package:collect_story/presentation/providers/collection_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeBackendApiService extends Fake implements BackendApiService {}
+
 class _FakeGamificationEngine extends Fake implements GamificationEngine {}
 
 void main() {
@@ -70,7 +71,9 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
-  test('CollectionState filters by type, tag, and search query simultaneously (fast single-pass)', () {
+  test(
+      'CollectionState filters by type, tag, and search query simultaneously (fast single-pass)',
+      () {
     final items = [
       const CollectionItemEntity(
         id: 'c1',
@@ -78,7 +81,8 @@ void main() {
         contentId: '101',
         contentType: 'tv',
         memoryTag: 'teen',
-        content: ContentEntity(id: '101', title: 'Dark Season 1', type: 'series'),
+        content:
+            ContentEntity(id: '101', title: 'Dark Season 1', type: 'series'),
       ),
       const CollectionItemEntity(
         id: 'c2',
@@ -86,7 +90,8 @@ void main() {
         contentId: '102',
         contentType: 'series',
         memoryTag: 'teen',
-        content: ContentEntity(id: '102', title: 'Stranger Things', type: 'series'),
+        content:
+            ContentEntity(id: '102', title: 'Stranger Things', type: 'series'),
       ),
       const CollectionItemEntity(
         id: 'c3',
@@ -113,7 +118,8 @@ void main() {
     expect(combinedState.filteredItems.first.id, 'c1');
   });
 
-  test('CollectionNotifier computes single-pass aggregated stats correctly', () async {
+  test('CollectionNotifier computes single-pass aggregated stats correctly',
+      () async {
     final items = [
       const CollectionItemEntity(
         id: 'm1',
