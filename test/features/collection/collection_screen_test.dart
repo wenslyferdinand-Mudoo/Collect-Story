@@ -67,7 +67,9 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
-  test('CollectionNotifier refreshStats calculates all counts and XP accurately in single pass', () async {
+  test(
+      'CollectionNotifier refreshStats calculates all counts and XP accurately in single pass',
+      () async {
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
       gamification: FakeGamificationEngine(),

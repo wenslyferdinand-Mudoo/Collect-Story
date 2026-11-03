@@ -13,7 +13,8 @@ import '../models/media_details_model.dart';
 /// Production media details provider.
 /// It wraps the existing [ContentDetails] data layer and enriches it with the
 /// user's local viewing state (history count, in-collection flags, etc.).
-class MediaDetailsNotifier extends StateNotifier<AsyncValue<MediaDetailsModel>> {
+class MediaDetailsNotifier
+    extends StateNotifier<AsyncValue<MediaDetailsModel>> {
   MediaDetailsNotifier(this._repository, this._api, this._contentId,
       this._contentType, this._region)
       : super(const AsyncValue.loading()) {
