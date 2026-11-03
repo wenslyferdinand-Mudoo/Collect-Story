@@ -343,15 +343,44 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> refreshStats() async {
     final items = state.items;
+    // ⚡ Bolt Optimization: Compute statistics in a single O(N) pass.
+    // Previously, 7 separate .where().length and .fold() iterations traversed
+    // the collection list repeatedly and allocated intermediate WhereIterable
+    // objects. This single loop reduces iterations from 7*N to 1*N with zero
+    // intermediate collection allocations.
+    var movies = 0;
+    var series = 0;
+    var anime = 0;
+    var withReview = 0;
+    var withMemoryTag = 0;
+    var favorites = 0;
+    var totalXp = 0;
+
+    for (final i in items) {
+      final type = i.contentType;
+      if (type == 'movie') {
+        movies++;
+      } else if (type == 'tv') {
+        series++;
+      } else if (type == 'anime') {
+        anime++;
+      }
+
+      if (i.hasReview) withReview++;
+      if (i.hasMemoryTag) withMemoryTag++;
+      if (i.isFavorite) favorites++;
+      totalXp += i.xpEarned;
+    }
+
     final stats = <String, dynamic>{
       'total': items.length,
-      'movies': items.where((i) => i.contentType == 'movie').length,
-      'series': items.where((i) => i.contentType == 'tv').length,
-      'anime': items.where((i) => i.contentType == 'anime').length,
-      'withReview': items.where((i) => i.hasReview).length,
-      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
-      'favorites': items.where((i) => i.isFavorite).length,
-      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
+      'movies': movies,
+      'series': series,
+      'anime': anime,
+      'withReview': withReview,
+      'withMemoryTag': withMemoryTag,
+      'favorites': favorites,
+      'totalXp': totalXp,
     };
     state = state.copyWith(stats: stats);
   }
