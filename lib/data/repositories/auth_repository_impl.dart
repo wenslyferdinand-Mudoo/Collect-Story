@@ -96,12 +96,8 @@ class AuthRepositoryImpl implements AuthRepository {
       // Exchange Firebase token for backend JWT
       final backendResult = await _exchangeFirebaseTokenForJWT();
       if (backendResult.isLeft()) {
-        return Future.value(
-          backendResult.fold(
-            Left.new,
-            (_) => Right(_mapFirebaseUserToEntity(credential.user!)),
-          ),
-        );
+        final failure = backendResult.fold((f) => f, (_) => null)!;
+        return Left(failure);
       }
 
       return Right(_mapFirebaseUserToEntity(credential.user!));
