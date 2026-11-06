@@ -58,36 +58,45 @@ class CollectionState {
   }
 
   List<CollectionItemEntity> get filteredItems {
-    var filtered = items;
+    final type = selectedType;
+    final tag = selectedMemoryTag;
+    final query = searchQuery?.trim();
 
-    if (selectedType != null) {
-      final type = selectedType!;
-      filtered = filtered.where((i) {
-        if (type == 'tv' || type == 'series') {
-          return i.contentType == 'tv' || i.contentType == 'series';
+    // Fast path: return unfiltered list directly to avoid allocations.
+    final hasType = type != null;
+    final hasTag = tag != null;
+    final hasQuery = query != null && query.isNotEmpty;
+    if (!hasType && !hasTag && !hasQuery) {
+      return items;
+    }
+
+    // Optimization: Pre-compute lowercase search query once outside iteration
+    // and filter in a single pass instead of allocating 3 intermediate lists.
+    final isSeries = type == 'tv' || type == 'series';
+    final queryLower = hasQuery ? query.toLowerCase() : '';
+
+    return items.where((i) {
+      if (hasType) {
+        if (isSeries) {
+          if (i.contentType != 'tv' && i.contentType != 'series') return false;
+        } else if (i.contentType != type) {
+          return false;
         }
-        return i.contentType == type;
-      }).toList();
-    }
+      }
 
-    if (selectedMemoryTag != null) {
-      filtered =
-          filtered.where((i) => i.memoryTag == selectedMemoryTag).toList();
-    }
+      if (hasTag && i.memoryTag != tag) {
+        return false;
+      }
 
-    if (searchQuery != null && searchQuery!.isNotEmpty) {
-      filtered = filtered
-          .where(
-            (i) =>
-                i.content?.title
-                    .toLowerCase()
-                    .contains(searchQuery!.toLowerCase()) ??
-                false,
-          )
-          .toList();
-    }
+      if (hasQuery) {
+        final title = i.content?.title;
+        if (title == null || !title.toLowerCase().contains(queryLower)) {
+          return false;
+        }
+      }
 
-    return filtered;
+      return true;
+    }).toList();
   }
 
   Map<String, List<CollectionItemEntity>> get groupedByMemoryTag {
