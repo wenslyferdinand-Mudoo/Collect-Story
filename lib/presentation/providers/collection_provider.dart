@@ -343,15 +343,42 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> refreshStats() async {
     final items = state.items;
+
+    // Bolt ⚡ Optimization: Aggregate collection metrics in a single O(N) pass
+    // instead of 7 separate full list iterations (where() x 6 + fold() x 1).
+    var movies = 0;
+    var series = 0;
+    var anime = 0;
+    var withReview = 0;
+    var withMemoryTag = 0;
+    var favorites = 0;
+    var totalXp = 0;
+
+    for (final item in items) {
+      final type = item.contentType;
+      if (type == 'movie') {
+        movies++;
+      } else if (type == 'tv') {
+        series++;
+      } else if (type == 'anime') {
+        anime++;
+      }
+
+      if (item.hasReview) withReview++;
+      if (item.hasMemoryTag) withMemoryTag++;
+      if (item.isFavorite) favorites++;
+      totalXp += item.xpEarned;
+    }
+
     final stats = <String, dynamic>{
       'total': items.length,
-      'movies': items.where((i) => i.contentType == 'movie').length,
-      'series': items.where((i) => i.contentType == 'tv').length,
-      'anime': items.where((i) => i.contentType == 'anime').length,
-      'withReview': items.where((i) => i.hasReview).length,
-      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
-      'favorites': items.where((i) => i.isFavorite).length,
-      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
+      'movies': movies,
+      'series': series,
+      'anime': anime,
+      'withReview': withReview,
+      'withMemoryTag': withMemoryTag,
+      'favorites': favorites,
+      'totalXp': totalXp,
     };
     state = state.copyWith(stats: stats);
   }
