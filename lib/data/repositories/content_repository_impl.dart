@@ -20,7 +20,8 @@ class ContentRepositoryImpl implements ContentRepository {
       final results = response.data?['results'] as List? ?? [];
       return Right(
         results
-            .map((e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
+            .map(
+                (e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
             .toList(),
       );
     } catch (e) {
@@ -62,7 +63,8 @@ class ContentRepositoryImpl implements ContentRepository {
       final results = response.data?['results'] as List? ?? [];
       return Right(
         results
-            .map((e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
+            .map(
+                (e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
             .toList(),
       );
     } catch (e) {
@@ -81,7 +83,8 @@ class ContentRepositoryImpl implements ContentRepository {
       final results = response.data?['results'] as List? ?? [];
       return Right(
         results
-            .map((e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
+            .map(
+                (e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
             .toList(),
       );
     } catch (e) {
@@ -112,7 +115,8 @@ class ContentRepositoryImpl implements ContentRepository {
       final results = response.data?['results'] as List? ?? [];
       return Right(
         results
-            .map((e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
+            .map(
+                (e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
             .toList(),
       );
     } catch (e) {
@@ -185,8 +189,7 @@ class ContentRepositoryImpl implements ContentRepository {
       final genres = response.data?['genres'] as List? ?? [];
       final map = {
         for (var g in genres)
-          (g as Map<String, dynamic>)['id'].toString():
-              g['name'].toString(),
+          (g as Map<String, dynamic>)['id'].toString(): g['name'].toString(),
       };
       return Right(map);
     } catch (e) {
@@ -212,7 +215,8 @@ class ContentRepositoryImpl implements ContentRepository {
       final results = response.data?['results'] as List? ?? [];
       return Right(
         results
-            .map((e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
+            .map(
+                (e) => _mapToEntity(e as Map<String, dynamic>, type ?? 'movie'))
             .toList(),
       );
     } catch (e) {

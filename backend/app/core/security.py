@@ -240,7 +240,7 @@ def get_rate_limit_key(user_id: Optional[str] = None, ip: Optional[str] = None) 
 # ====================
 
 def get_security_headers() -> Dict[str, str]:
-    """Get recommended security headers"""
+    """Get recommended security headers for defense-in-depth protection."""
     return {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
@@ -248,6 +248,11 @@ def get_security_headers() -> Dict[str, str]:
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
         "Content-Security-Policy": "default-src 'self'",
         "Referrer-Policy": "strict-origin-when-cross-origin",
+        # Restrict browser capabilities and access to sensitive hardware/APIs
+        "Permissions-Policy": "geolocation=(), camera=(), microphone=(), payment=()",
+        # Prevent intermediate proxies and browsers from caching sensitive API responses
+        "Cache-Control": "no-store, max-age=0",
+        "Pragma": "no-cache",
     }
 
 
