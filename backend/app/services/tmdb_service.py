@@ -136,6 +136,15 @@ class TmdbService:
 
     async def proxy_request(self, endpoint: str, params: Optional[str] = None) -> Dict[str, Any]:
         """Proxy a request to TMDb (for internal use only)"""
+        import re
+
+        # Security: Prevent path traversal and SSRF via endpoint parameter
+        clean_endpoint = endpoint.strip().lstrip("/")
+        if not clean_endpoint or ".." in clean_endpoint or "://" in clean_endpoint:
+            raise ValueError("Invalid TMDb proxy endpoint")
+        if not re.match(r"^[a-zA-Z0-9_\-\/]+$", clean_endpoint):
+            raise ValueError("Invalid TMDb proxy endpoint format")
+
         parsed_params = {}
         if params:
             # Parse query string to dict
@@ -143,7 +152,7 @@ class TmdbService:
             parsed = parse_qs(params)
             parsed_params = {k: v[0] for k, v in parsed.items()}
 
-        return await self._make_request(endpoint, parsed_params)
+        return await self._make_request(clean_endpoint, parsed_params)
 
     @staticmethod
     def get_image_url(path: Optional[str], size: str = "original") -> Optional[str]:
