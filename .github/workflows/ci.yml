@@ -16,6 +16,30 @@ permissions:
   pull-requests: write
 
 jobs:
+  firestore-rules:
+    name: Firestore rules emulator tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install rule test dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Run Firestore rules tests in the Emulator
+        run: npx firebase emulators:exec --project collect-story-rules-test --only firestore "npm run test:rules"
+
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests
   # ────────────────────────────────────────────────────────────────────────
