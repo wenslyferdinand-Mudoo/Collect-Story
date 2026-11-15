@@ -143,7 +143,7 @@ test('collection items allow owner CRUD while preserving ownership and protected
 
 test('server-managed collections reject all client writes', async () => {
   const alice = env.authenticatedContext('alice').firestore();
-  for (const path of ['userStats/alice', 'streaks/alice', 'badges/test', 'contentCache/test', 'leaderboards/test', 'quizzes/test', 'userQuizResults/alice/result']) {
+  for (const path of ['userStats/alice', 'streaks/alice', 'badges/test', 'contentCache/test', 'leaderboards/test', 'quizzes/test', 'userQuizResults/alice/results/result']) {
     await assertFails(setDoc(doc(alice, path), { userId: 'alice', totalXp: 1 }));
   }
 });
