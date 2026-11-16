@@ -1,3 +1,5 @@
+import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
+import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
@@ -64,4 +66,78 @@ void main() {
     expect(state.filteredItems.length, 1);
     expect(state.filteredItems.first.id, 'c1');
   });
+
+  test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
+    final notifier = CollectionNotifier(
+      FakeBackendApiService(),
+      gamification: FakeGamificationEngine(),
+    );
+
+    // Initially empty
+    await notifier.refreshStats();
+    expect(notifier.currentState.stats, {
+      'total': 0,
+      'movies': 0,
+      'series': 0,
+      'anime': 0,
+      'withReview': 0,
+      'withMemoryTag': 0,
+      'favorites': 0,
+      'totalXp': 0,
+    });
+
+    final testItems = [
+      const CollectionItemEntity(
+        id: '1',
+        userId: 'u1',
+        contentId: '101',
+        contentType: 'movie',
+        isFavorite: true,
+        review: 'Super film',
+        memoryTag: 'nostalgie',
+        xpEarned: 25,
+      ),
+      const CollectionItemEntity(
+        id: '2',
+        userId: 'u1',
+        contentId: '202',
+        contentType: 'tv',
+        xpEarned: 15,
+      ),
+      const CollectionItemEntity(
+        id: '3',
+        userId: 'u1',
+        contentId: '303',
+        contentType: 'anime',
+        isFavorite: true,
+        review: 'Incroyable',
+        xpEarned: 30,
+      ),
+    ];
+
+    notifier.setItemsForTesting(testItems);
+    await notifier.refreshStats();
+
+    expect(notifier.currentState.stats, {
+      'total': 3,
+      'movies': 1,
+      'series': 1,
+      'anime': 1,
+      'withReview': 2,
+      'withMemoryTag': 1,
+      'favorites': 2,
+      'totalXp': 70,
+    });
+  });
+}
+
+class FakeBackendApiService extends Fake implements BackendApiService {}
+
+class FakeGamificationEngine extends Fake implements GamificationEngine {}
+
+extension CollectionNotifierTestExt on CollectionNotifier {
+  CollectionState get currentState => state;
+  void setItemsForTesting(List<CollectionItemEntity> items) {
+    state = state.copyWith(items: items, totalCount: items.length);
+  }
 }

@@ -350,17 +350,58 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> refreshStats() async {
     final items = state.items;
-    final stats = <String, dynamic>{
-      'total': items.length,
-      'movies': items.where((i) => i.contentType == 'movie').length,
-      'series': items.where((i) => i.contentType == 'tv').length,
-      'anime': items.where((i) => i.contentType == 'anime').length,
-      'withReview': items.where((i) => i.hasReview).length,
-      'withMemoryTag': items.where((i) => i.hasMemoryTag).length,
-      'favorites': items.where((i) => i.isFavorite).length,
-      'totalXp': items.fold<int>(0, (sum, i) => sum + i.xpEarned),
-    };
-    state = state.copyWith(stats: stats);
+    if (items.isEmpty) {
+      state = state.copyWith(
+        stats: const {
+          'total': 0,
+          'movies': 0,
+          'series': 0,
+          'anime': 0,
+          'withReview': 0,
+          'withMemoryTag': 0,
+          'favorites': 0,
+          'totalXp': 0,
+        },
+      );
+      return;
+    }
+
+    // Performance optimization: Single-pass aggregation instead of 7 separate
+    // traversals with intermediate WhereIterable allocations. Computes all stats in O(N).
+    var movies = 0;
+    var series = 0;
+    var anime = 0;
+    var withReview = 0;
+    var withMemoryTag = 0;
+    var favorites = 0;
+    var totalXp = 0;
+
+    for (final i in items) {
+      if (i.contentType == 'movie') {
+        movies++;
+      } else if (i.contentType == 'tv') {
+        series++;
+      } else if (i.contentType == 'anime') {
+        anime++;
+      }
+      if (i.hasReview) withReview++;
+      if (i.hasMemoryTag) withMemoryTag++;
+      if (i.isFavorite) favorites++;
+      totalXp += i.xpEarned;
+    }
+
+    state = state.copyWith(
+      stats: {
+        'total': items.length,
+        'movies': movies,
+        'series': series,
+        'anime': anime,
+        'withReview': withReview,
+        'withMemoryTag': withMemoryTag,
+        'favorites': favorites,
+        'totalXp': totalXp,
+      },
+    );
   }
 
   Future<void> refresh() => loadCollection();
