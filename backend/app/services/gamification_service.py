@@ -44,60 +44,116 @@ class GamificationService:
 
     BADGES = [
         {
-            "id": "first_collection",
-            "name": "First Steps",
-            "description": "Add your first item to collection",
-            "icon": "🏁",
+            "id": "first_watch",
+            "name": "Premier Pas",
+            "description": "Ajoute ton premier contenu à ta collection",
+            "iconPath": "assets/badges/first_watch.png",
             "rarity": "common",
+            "xpBonus": 10,
         },
         {
-            "id": "movie_buff",
-            "name": "Movie Buff",
-            "description": "Add 50 movies to your collection",
-            "icon": "🎬",
+            "id": "cinema_explorer",
+            "name": "Explorateur",
+            "description": "Ajoute 5 films à ta collection",
+            "iconPath": "assets/badges/explorer.png",
+            "rarity": "common",
+            "xpBonus": 25,
+        },
+        {
+            "id": "anime_starter",
+            "name": "Otaku Débutant",
+            "description": "Ajoute ton premier anime",
+            "iconPath": "assets/badges/anime_starter.png",
+            "rarity": "common",
+            "xpBonus": 15,
+        },
+        {
+            "id": "memory_builder",
+            "name": "Architecte de Mémoires",
+            "description": "Ajoute 10 tags mémoire à ta collection",
+            "iconPath": "assets/badges/memory_builder.png",
+            "rarity": "uncommon",
+            "xpBonus": 50,
+        },
+        {
+            "id": "critic",
+            "name": "Critique",
+            "description": "Écris 10 reviews",
+            "iconPath": "assets/badges/critic.png",
+            "rarity": "uncommon",
+            "xpBonus": 50,
+        },
+        {
+            "id": "streak_7",
+            "name": "Semaine Parfaite",
+            "description": "Maintiens une streak de 7 jours",
+            "iconPath": "assets/badges/streak_7.png",
+            "rarity": "uncommon",
+            "xpBonus": 75,
+        },
+        {
+            "id": "100_collection_club",
+            "name": "Club des 100",
+            "description": "Atteins 100 items dans ta collection",
+            "iconPath": "assets/badges/100_club.png",
             "rarity": "rare",
+            "xpBonus": 150,
         },
         {
-            "id": "series_binger",
-            "name": "Series Binger",
-            "description": "Add 20 TV series to your collection",
-            "icon": "📺",
+            "id": "consistency_master",
+            "name": "Maître de la Consistance",
+            "description": "Maintiens une streak de 30 jours",
+            "iconPath": "assets/badges/consistency_master.png",
             "rarity": "rare",
+            "xpBonus": 200,
         },
         {
-            "id": "anime_fan",
-            "name": "Anime Fan",
-            "description": "Add 30 anime to your collection",
-            "icon": "🍜",
+            "id": "quiz_wizard",
+            "name": "Sorcier du Quiz",
+            "description": "Complète 10 quizzes avec un score parfait",
+            "iconPath": "assets/badges/quiz_wizard.png",
             "rarity": "rare",
+            "xpBonus": 100,
         },
         {
-            "id": "manga_collector",
-            "name": "Manga Collector",
-            "description": "Add 25 manga to your collection",
-            "icon": "📚",
+            "id": "level_20",
+            "name": "Maître Collectionneur",
+            "description": "Atteins le niveau 20",
+            "iconPath": "assets/badges/level_20.png",
             "rarity": "epic",
+            "xpBonus": 300,
         },
         {
-            "id": "quiz_master",
-            "name": "Quiz Master",
-            "description": "Complete 10 quizzes with 100% score",
-            "icon": "🏆",
+            "id": "500_collection_club",
+            "name": "Club des 500",
+            "description": "Atteins 500 items dans ta collection",
+            "iconPath": "assets/badges/500_club.png",
+            "rarity": "epic",
+            "xpBonus": 400,
+        },
+        {
+            "id": "legendary_collector",
+            "name": "Collectionneur Légendaire",
+            "description": "Atteins 1000 items dans ta collection",
+            "iconPath": "assets/badges/legendary.png",
             "rarity": "legendary",
+            "xpBonus": 1000,
         },
         {
-            "id": "streak_keeper",
-            "name": "Streak Keeper",
-            "description": "Maintain a 7-day streak",
-            "icon": "🔥",
-            "rarity": "rare",
+            "id": "level_50",
+            "name": "Immortel du Cinéma",
+            "description": "Atteins le niveau 50",
+            "iconPath": "assets/badges/level_50.png",
+            "rarity": "legendary",
+            "xpBonus": 2000,
         },
         {
-            "id": "memory_maker",
-            "name": "Memory Maker",
-            "description": "Add memory tags to 20 items",
-            "icon": "📝",
-            "rarity": "common",
+            "id": "streak_365",
+            "name": "Année Parfaite",
+            "description": "Maintiens une streak de 365 jours",
+            "iconPath": "assets/badges/streak_365.png",
+            "rarity": "legendary",
+            "xpBonus": 5000,
         },
     ]
 
@@ -257,18 +313,50 @@ class GamificationService:
                     badges.append(legacy_badge)
                     known_badges.add(legacy_badge.get("id"))
 
-            earned_ids = ["first_collection"] if counter_field else []
-            if counter_field == "totalMovies" and counter_value >= 50:
-                earned_ids.append("movie_buff")
-            if counter_field == "totalSeries" and counter_value >= 20:
-                earned_ids.append("series_binger")
-            if counter_field == "totalAnime" and counter_value >= 30:
-                earned_ids.append("anime_fan")
-            if counter_field == "totalManga" and counter_value >= 25:
-                earned_ids.append("manga_collector")
+            total_movies = int(user.get("totalMovies") or 0)
+            total_series = int(user.get("totalSeries") or 0)
+            total_anime = int(user.get("totalAnime") or 0)
+            total_manga = int(user.get("totalManga") or 0)
+            total_comics = int(user.get("totalComics") or 0)
+            if counter_field == "totalMovies":
+                total_movies = counter_value
+            elif counter_field == "totalSeries":
+                total_series = counter_value
+            elif counter_field == "totalAnime":
+                total_anime = counter_value
+            elif counter_field == "totalManga":
+                total_manga = counter_value
+            elif counter_field == "totalComics":
+                total_comics = counter_value
+            total_items = (
+                total_movies + total_series + total_anime + total_manga + total_comics
+            )
+
+            eligible_ids = []
+            if total_items >= 1:
+                eligible_ids.append("first_watch")
+            if total_movies >= 5:
+                eligible_ids.append("cinema_explorer")
+            if total_anime >= 1:
+                eligible_ids.append("anime_starter")
+            if total_items >= 100:
+                eligible_ids.append("100_collection_club")
+            if total_items >= 500:
+                eligible_ids.append("500_collection_club")
+            if total_items >= 1000:
+                eligible_ids.append("legendary_collector")
+            if has_review:
+                eligible_ids.append("critic")
+            if has_memory_tag:
+                eligible_ids.append("memory_builder")
+            if new_level >= 20:
+                eligible_ids.append("level_20")
+            if new_level >= 50:
+                eligible_ids.append("level_50")
 
             badge_by_id = {badge["id"]: badge for badge in self.BADGES}
-            for badge_id in earned_ids:
+            awarded_ids = []
+            for badge_id in eligible_ids:
                 badge = badge_by_id.get(badge_id)
                 if badge and badge_id not in known_badges:
                     badges.append(
@@ -276,12 +364,15 @@ class GamificationService:
                             "id": badge["id"],
                             "name": badge["name"],
                             "description": badge["description"],
-                            "iconPath": badge["icon"],
+                            "iconPath": badge["iconPath"],
                             "rarity": badge["rarity"],
-                            "awardedAt": gcf.SERVER_TIMESTAMP,
+                            "xpBonus": badge["xpBonus"],
+                            "isUnlocked": True,
+                            "unlockedAt": gcf.SERVER_TIMESTAMP,
                         }
                     )
                     known_badges.add(badge_id)
+                    awarded_ids.append(badge_id)
 
             if badges:
                 updates["badges"] = badges
@@ -306,7 +397,7 @@ class GamificationService:
                 "leveled_up": new_level > previous_level,
                 "counter_field": counter_field,
                 "counter_value": counter_value,
-                "badges": earned_ids,
+                "badges": awarded_ids,
             }
 
         return _update(client.transaction())
