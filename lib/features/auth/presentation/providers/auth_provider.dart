@@ -123,7 +123,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           if (!_dailyStreakRecorded.contains(user.id)) {
             _dailyStreakRecorded.add(user.id);
             unawaited(
-              _gamification.onAppOpened(user).then((delta) {
+              _gamification.onAppOpened().then((delta) {
                 if (delta != null && delta.extended) {
                   _logger.i(
                     '[Auth] streak extended to ${delta.newStreak} '
