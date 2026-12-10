@@ -251,46 +251,11 @@ class FirestoreService:
         doc = self.db.collection("userStats").document(user_id).get()
         return doc.to_dict() if doc.exists else None
 
-    def update_user_stats(self, user_id: str, stats: Dict[str, Any]):
-        """Update user stats (XP, level, etc.)"""
-        stats["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("userStats").document(user_id).set(stats, merge=True)
-        return stats
-
-    def add_xp(self, user_id: str, xp_amount: int, reason: str):
-        """Add XP to user"""
-        stats_ref = self.db.collection("userStats").document(user_id)
-
-        @firestore.transactional
-        def update_in_transaction(transaction, stats_ref, xp_amount):
-            snapshot = stats_ref.get(transaction=transaction)
-            current_stats = snapshot.to_dict() or {"totalXp": 0, "currentLevel": 1}
-
-            new_xp = current_stats.get("totalXp", 0) + xp_amount
-            new_level = calculate_level(new_xp)
-
-            transaction.update(stats_ref, {
-                "totalXp": new_xp,
-                "currentLevel": new_level,
-                "updatedAt": firestore.SERVER_TIMESTAMP
-            })
-
-            return new_xp, new_level
-
-        transaction = self.db.transaction()
-        return update_in_transaction(transaction, stats_ref, xp_amount)
-
     # Streaks
     def get_user_streak(self, user_id: str) -> Optional[Dict[str, Any]]:
         """Get user's streak data"""
         doc = self.db.collection("streaks").document(user_id).get()
         return doc.to_dict() if doc.exists else None
-
-    def update_streak(self, user_id: str, streak_data: Dict[str, Any]):
-        """Update user's streak"""
-        streak_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("streaks").document(user_id).set(streak_data, merge=True)
-        return streak_data
 
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
