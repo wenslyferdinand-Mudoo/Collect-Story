@@ -168,18 +168,30 @@ class FirestoreService:
         collection_data: Dict[str, Any],
         document_id: Optional[str] = None,
     ):
-        """Create or idempotently address a collection document."""
-        collection_data["userId"] = user_id
-        collection_data["createdAt"] = firestore.SERVER_TIMESTAMP
+        """Create a collection item once without overwriting an existing document."""
+        collection_data = {
+            **collection_data,
+            "userId": user_id,
+            "createdAt": firestore.SERVER_TIMESTAMP,
+        }
         collection_ref = self.db.collection("collections")
         doc_ref = (
             collection_ref.document(document_id)
             if document_id
             else collection_ref.document()
         )
-        doc_ref.set(collection_data)
-        collection_data["id"] = doc_ref.id
-        return collection_data
+
+        @firestore.transactional
+        def _create_or_get(transaction):
+            snapshot = doc_ref.get(transaction=transaction)
+            if snapshot.exists:
+                existing = snapshot.to_dict() or {}
+                return {"id": doc_ref.id, **existing}
+
+            transaction.create(doc_ref, collection_data)
+            return {"id": doc_ref.id, **collection_data}
+
+        return _create_or_get(self.db.transaction())
 
     def get_collection_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
         """Get a collection item by its document id."""
