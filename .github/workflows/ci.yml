@@ -66,7 +66,7 @@ jobs:
         run: flutter pub get
 
       - name: Format check
-        run: dart format --output=none --set-exit-if-changed lib test || true
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos
@@ -108,10 +108,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Lint (flake8)
-        run: flake8 app main.py --max-line-length=120 --extend-ignore=E203,W503 || true
+        run: flake8 app main.py --max-line-length=120 --extend-ignore=E203,W503
 
       - name: Type check (mypy)
-        run: mypy --ignore-missing-imports --no-strict-optional app main.py || true
+        run: mypy --ignore-missing-imports --no-strict-optional app main.py
 
       - name: pytest
         env:
@@ -125,7 +125,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: pytest -q || true
+        run: pytest -q
 
   # ────────────────────────────────────────────────────────────────────────
   # Security — secret scan
