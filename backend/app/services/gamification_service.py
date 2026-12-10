@@ -437,9 +437,11 @@ class GamificationService:
                     "id": badge["id"],
                     "name": badge["name"],
                     "description": badge["description"],
-                    "icon": badge["icon"],
+                    "iconPath": badge["iconPath"],
                     "rarity": badge["rarity"],
-                    "awardedAt": gcf.SERVER_TIMESTAMP,
+                    "xpBonus": badge["xpBonus"],
+                    "isUnlocked": True,
+                    "unlockedAt": gcf.SERVER_TIMESTAMP,
                 }
             )
             transaction.set(
