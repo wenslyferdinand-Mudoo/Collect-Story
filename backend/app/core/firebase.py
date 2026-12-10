@@ -162,11 +162,21 @@ class FirestoreService:
         docs = self.db.collection("collections").where("userId", "==", user_id).limit(limit).stream()
         return [{"id": doc.id, **doc.to_dict()} for doc in docs]
 
-    def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
-        """Create new collection"""
+    def create_collection(
+        self,
+        user_id: str,
+        collection_data: Dict[str, Any],
+        document_id: Optional[str] = None,
+    ):
+        """Create or idempotently address a collection document."""
         collection_data["userId"] = user_id
         collection_data["createdAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document()
+        collection_ref = self.db.collection("collections")
+        doc_ref = (
+            collection_ref.document(document_id)
+            if document_id
+            else collection_ref.document()
+        )
         doc_ref.set(collection_data)
         collection_data["id"] = doc_ref.id
         return collection_data
