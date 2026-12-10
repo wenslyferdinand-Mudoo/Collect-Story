@@ -463,19 +463,6 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak');
   }
 
-  Future<Response<Map<String, dynamic>>> awardXp({
-    required int amount,
-    String? source,
-  }) async {
-    return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/award-xp',
-      data: {
-        'amount': amount,
-        if (source != null) 'source': source,
-      },
-    );
-  }
-
   Future<Response<Map<String, dynamic>>> recordActivity() async {
     return _dio
         .post<Map<String, dynamic>>('/api/v1/gamification/record-activity');
@@ -487,23 +474,6 @@ class BackendApiService {
 
   Future<Response<Map<String, dynamic>>> getUserBadges() async {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges/my');
-  }
-
-  Future<Response<Map<String, dynamic>>> completeQuiz({
-    required String quizId,
-    required int score,
-    required int correctAnswers,
-    required int totalQuestions,
-  }) async {
-    return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/quiz/complete',
-      queryParameters: {
-        'quiz_id': quizId,
-        'score': score,
-        'correct_answers': correctAnswers,
-        'total_questions': totalQuestions,
-      },
-    );
   }
 
   Future<Response<List<dynamic>>> getLeaderboard() async {
