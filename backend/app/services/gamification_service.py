@@ -119,8 +119,11 @@ class GamificationService:
             legacy_snapshot = legacy_ref.get(transaction=transaction)
             user = snapshot.to_dict() or {}
             legacy = legacy_snapshot.to_dict() or {}
-            old_xp = int(user.get("totalXp", legacy.get("totalXp", 0)) or 0)
-            old_level = int(user.get("currentLevel", legacy.get("currentLevel", 1)) or 1)
+            old_xp = max(
+                int(user.get("totalXp") or 0),
+                int(legacy.get("totalXp") or 0),
+            )
+            old_level = _level_for_xp(old_xp)
             new_xp = old_xp + amount
             new_level = _level_for_xp(new_xp)
             transaction.set(
@@ -192,8 +195,18 @@ class GamificationService:
             legacy_snapshot = legacy_ref.get(transaction=transaction)
             user = snapshot.to_dict() or {}
             legacy = legacy_snapshot.to_dict() or {}
-            badges = list(user.get("badges", legacy.get("badges", [])) or [])
-            if any(isinstance(item, dict) and item.get("id") == badge_id for item in badges):
+            badges = list(user.get("badges") or [])
+            known_badge_ids = {
+                item.get("id") for item in badges if isinstance(item, dict)
+            }
+            for legacy_badge in legacy.get("badges") or []:
+                if (
+                    isinstance(legacy_badge, dict)
+                    and legacy_badge.get("id") not in known_badge_ids
+                ):
+                    badges.append(legacy_badge)
+                    known_badge_ids.add(legacy_badge.get("id"))
+            if badge_id in known_badge_ids:
                 return False
 
             badges.append(
