@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     XP_STREAK_BONUS_MULTIPLIER: float = Field(default=0.5, env="XP_STREAK_BONUS_MULTIPLIER")
     XP_QUIZ_CORRECT_BONUS: int = Field(default=50, env="XP_QUIZ_CORRECT_BONUS")
     XP_MEMORY_TAG_BONUS: int = Field(default=20, env="XP_MEMORY_TAG_BONUS")
+    XP_REVIEW_BONUS: int = Field(default=8, env="XP_REVIEW_BONUS")
     XP_RECOMMENDATION_BONUS: int = Field(default=30, env="XP_RECOMMENDATION_BONUS")
 
     STREAK_RESET_HOURS: int = Field(default=48, env="STREAK_RESET_HOURS")
