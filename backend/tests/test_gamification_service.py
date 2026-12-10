@@ -63,3 +63,25 @@ async def test_collection_rewards_are_calculated_from_server_settings(monkeypatc
     assert calls["xp"][0:2] == ("user-123", expected_xp)
     assert calls["counter"] == ("user-123", "movie")
     assert ("user-123", "first_collection") in calls["badges"]
+
+
+@pytest.mark.asyncio
+async def test_client_cannot_submit_arbitrary_xp():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.gamification import award_xp_is_disabled
+
+    with pytest.raises(HTTPException) as error:
+        await award_xp_is_disabled({"id": "user-123"})
+
+    assert error.value.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_quiz_rewards_stay_disabled_without_server_scored_attempts():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.gamification import complete_quiz_is_disabled
+
+    with pytest.raises(HTTPException) as error:
+        await complete_quiz_is_disabled({"id": "user-123"})
+
+    assert error.value.status_code == 501
