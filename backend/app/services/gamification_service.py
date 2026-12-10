@@ -111,13 +111,16 @@ class GamificationService:
 
         client = get_firestore_client()
         user_ref = client.collection("users").document(user_id)
+        legacy_ref = client.collection("userStats").document(user_id)
 
         @gcf.transactional
         def _update(transaction):
             snapshot = user_ref.get(transaction=transaction)
+            legacy_snapshot = legacy_ref.get(transaction=transaction)
             user = snapshot.to_dict() or {}
-            old_xp = int(user.get("totalXp") or 0)
-            old_level = int(user.get("currentLevel") or 1)
+            legacy = legacy_snapshot.to_dict() or {}
+            old_xp = int(user.get("totalXp", legacy.get("totalXp", 0)) or 0)
+            old_level = int(user.get("currentLevel", legacy.get("currentLevel", 1)) or 1)
             new_xp = old_xp + amount
             new_level = _level_for_xp(new_xp)
             transaction.set(
@@ -181,12 +184,15 @@ class GamificationService:
 
         client = get_firestore_client()
         user_ref = client.collection("users").document(user_id)
+        legacy_ref = client.collection("userStats").document(user_id)
 
         @gcf.transactional
         def _update(transaction):
             snapshot = user_ref.get(transaction=transaction)
+            legacy_snapshot = legacy_ref.get(transaction=transaction)
             user = snapshot.to_dict() or {}
-            badges = list(user.get("badges") or [])
+            legacy = legacy_snapshot.to_dict() or {}
+            badges = list(user.get("badges", legacy.get("badges", [])) or [])
             if any(isinstance(item, dict) and item.get("id") == badge_id for item in badges):
                 return False
 
