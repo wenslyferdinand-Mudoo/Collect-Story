@@ -25,16 +25,12 @@ def _level_progress(total_xp: int, current_level: int) -> tuple[int, float]:
 
 
 @router.post("/award-xp", status_code=status.HTTP_410_GONE)
-async def award_xp_is_disabled():
+async def award_xp_is_disabled(current_user: dict = Depends(get_current_user)):
     """Client-supplied XP amounts are not an authorized business event."""
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
         detail="Direct XP awards are disabled. XP is calculated from verified backend events.",
     )
-
-
-class RecordActivityResponse(dict):
-    """Keep the existing JSON response shape for Flutter clients."""
 
 
 @router.post("/record-activity")
@@ -54,8 +50,14 @@ async def record_activity(current_user: dict = Depends(get_current_user)):
         user = user_snapshot.to_dict() or {}
         legacy = legacy_snapshot.to_dict() or {}
 
-        previous_streak = int(user.get("currentStreak", legacy.get("currentStreak", 0)) or 0)
-        previous_longest = int(user.get("longestStreak", legacy.get("longestStreak", 0)) or 0)
+        previous_streak = max(
+            int(user.get("currentStreak") or 0),
+            int(legacy.get("currentStreak") or 0),
+        )
+        previous_longest = max(
+            int(user.get("longestStreak") or 0),
+            int(legacy.get("longestStreak") or 0),
+        )
         last = user.get("lastActivityDate") or legacy.get("lastActivity")
         last_dt: Optional[datetime] = None
         if hasattr(last, "to_datetime"):
@@ -112,16 +114,27 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_use
     user = db.get_user_doc(current_user["id"]) or {}
     legacy = db.get_user_stats(current_user["id"]) or {}
 
-    total_xp = int(user.get("totalXp", legacy.get("totalXp", 0)) or 0)
-    current_level = int(user.get("currentLevel", legacy.get("currentLevel", 1)) or 1)
+    total_xp = max(
+        int(user.get("totalXp") or 0),
+        int(legacy.get("totalXp") or 0),
+    )
+    current_level = 1
+    while round(100 * (current_level + 1) * 1.5) <= total_xp:
+        current_level += 1
     next_level_xp, progress = _level_progress(total_xp, current_level)
+    badges = list(user.get("badges") or [])
+    known_badges = {item.get("id") for item in badges if isinstance(item, dict)}
+    for legacy_badge in legacy.get("badges") or []:
+        if isinstance(legacy_badge, dict) and legacy_badge.get("id") not in known_badges:
+            badges.append(legacy_badge)
+            known_badges.add(legacy_badge.get("id"))
 
     return {
         "total_xp": total_xp,
         "current_level": current_level,
         "next_level_xp": next_level_xp,
         "level_progress": progress,
-        "badges": user.get("badges", legacy.get("badges", [])),
+        "badges": badges,
         "achievements": user.get("achievements", legacy.get("achievements", [])),
     }
 
@@ -134,8 +147,14 @@ async def get_my_streak(current_user: dict = Depends(get_current_user)):
     legacy = db.get_user_streak(current_user["id"]) or {}
     return {
         "userId": current_user["id"],
-        "currentStreak": user.get("currentStreak", legacy.get("currentStreak", 0)),
-        "longestStreak": user.get("longestStreak", legacy.get("longestStreak", 0)),
+        "currentStreak": max(
+            int(user.get("currentStreak") or 0),
+            int(legacy.get("currentStreak") or 0),
+        ),
+        "longestStreak": max(
+            int(user.get("longestStreak") or 0),
+            int(legacy.get("longestStreak") or 0),
+        ),
         "lastActivityDate": user.get("lastActivityDate", legacy.get("lastActivity")),
     }
 
@@ -158,11 +177,17 @@ async def get_my_badges(current_user: dict = Depends(get_current_user)):
     db = get_db_service()
     user = db.get_user_doc(current_user["id"]) or {}
     legacy = db.get_user_stats(current_user["id"]) or {}
-    return {"badges": user.get("badges", legacy.get("badges", []))}
+    badges = list(user.get("badges") or [])
+    known_badges = {item.get("id") for item in badges if isinstance(item, dict)}
+    for legacy_badge in legacy.get("badges") or []:
+        if isinstance(legacy_badge, dict) and legacy_badge.get("id") not in known_badges:
+            badges.append(legacy_badge)
+            known_badges.add(legacy_badge.get("id"))
+    return {"badges": badges}
 
 
 @router.post("/quiz/complete", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def complete_quiz_is_disabled():
+async def complete_quiz_is_disabled(current_user: dict = Depends(get_current_user)):
     """Quiz scoring is not yet backed by a verifiable server-side attempt."""
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
