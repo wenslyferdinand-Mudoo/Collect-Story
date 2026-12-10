@@ -42,13 +42,16 @@ async def record_activity(current_user: dict = Depends(get_current_user)):
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
     legacy_ref = client.collection("streaks").document(uid)
+    legacy_stats_ref = client.collection("userStats").document(uid)
 
     @gcf.transactional
     def _txn(transaction):
         user_snapshot = user_ref.get(transaction=transaction)
         legacy_snapshot = legacy_ref.get(transaction=transaction)
+        legacy_stats_snapshot = legacy_stats_ref.get(transaction=transaction)
         user = user_snapshot.to_dict() or {}
         legacy = legacy_snapshot.to_dict() or {}
+        legacy_stats = legacy_stats_snapshot.to_dict() or {}
 
         previous_streak = max(
             int(user.get("currentStreak") or 0),
@@ -87,16 +90,56 @@ async def record_activity(current_user: dict = Depends(get_current_user)):
             longest_streak = max(previous_longest, new_streak)
             counted_today = False
 
-        transaction.set(
-            user_ref,
-            {
-                "currentStreak": new_streak,
-                "longestStreak": longest_streak,
-                "lastActivityDate": gcf.SERVER_TIMESTAMP,
-                "updatedAt": gcf.SERVER_TIMESTAMP,
-            },
-            merge=True,
-        )
+        badges = list(user.get("badges") or [])
+        known_badges = {
+            badge.get("id") for badge in badges if isinstance(badge, dict)
+        }
+        for legacy_badge in legacy_stats.get("badges") or []:
+            if (
+                isinstance(legacy_badge, dict)
+                and legacy_badge.get("id") not in known_badges
+            ):
+                badges.append(legacy_badge)
+                known_badges.add(legacy_badge.get("id"))
+
+        eligible_badges = []
+        if new_streak >= 7:
+            eligible_badges.append("streak_7")
+        if new_streak >= 30:
+            eligible_badges.append("consistency_master")
+        if new_streak >= 365:
+            eligible_badges.append("streak_365")
+
+        badge_catalog = {
+            badge["id"]: badge for badge in gamification_service.get_all_badges()
+        }
+        for badge_id in eligible_badges:
+            badge = badge_catalog.get(badge_id)
+            if badge and badge_id not in known_badges:
+                badges.append(
+                    {
+                        "id": badge["id"],
+                        "name": badge["name"],
+                        "description": badge["description"],
+                        "iconPath": badge["iconPath"],
+                        "rarity": badge["rarity"],
+                        "xpBonus": badge["xpBonus"],
+                        "isUnlocked": True,
+                        "unlockedAt": gcf.SERVER_TIMESTAMP,
+                    }
+                )
+                known_badges.add(badge_id)
+
+        updates = {
+            "currentStreak": new_streak,
+            "longestStreak": longest_streak,
+            "lastActivityDate": gcf.SERVER_TIMESTAMP,
+            "updatedAt": gcf.SERVER_TIMESTAMP,
+        }
+        if badges:
+            updates["badges"] = badges
+
+        transaction.set(user_ref, updates, merge=True)
         return {
             "previous_streak": previous_streak,
             "new_streak": new_streak,
