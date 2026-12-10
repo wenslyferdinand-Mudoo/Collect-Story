@@ -179,6 +179,138 @@ class GamificationService:
 
         return _update(client.transaction())
 
+    async def award_collection_activity(
+        self,
+        user_id: str,
+        event_id: str,
+        content_type: str,
+        *,
+        has_review: bool = False,
+        has_memory_tag: bool = False,
+    ) -> Dict[str, Any]:
+        """Atomically award one collection event and persist its idempotency key."""
+        counter_fields = {
+            "movie": "totalMovies",
+            "tv": "totalSeries",
+            "series": "totalSeries",
+            "anime": "totalAnime",
+            "manga": "totalManga",
+            "comic": "totalComics",
+            "comics": "totalComics",
+        }
+        counter_field = counter_fields.get(content_type.lower())
+        amount = settings.XP_BASE_MULTIPLIER
+        if has_review:
+            amount += settings.XP_REVIEW_BONUS
+        if has_memory_tag:
+            amount += settings.XP_MEMORY_TAG_BONUS
+
+        client = get_firestore_client()
+        user_ref = client.collection("users").document(user_id)
+        legacy_ref = client.collection("userStats").document(user_id)
+        event_ref = user_ref.collection("gamificationEvents").document(
+            f"collection_{event_id}"
+        )
+
+        @gcf.transactional
+        def _update(transaction):
+            event_snapshot = event_ref.get(transaction=transaction)
+            user_snapshot = user_ref.get(transaction=transaction)
+            legacy_snapshot = legacy_ref.get(transaction=transaction)
+            if event_snapshot.exists:
+                return {
+                    "already_processed": True,
+                    "xp_added": 0,
+                    "total_xp": None,
+                }
+
+            user = user_snapshot.to_dict() or {}
+            legacy = legacy_snapshot.to_dict() or {}
+            previous_xp = max(
+                int(user.get("totalXp") or 0),
+                int(legacy.get("totalXp") or 0),
+            )
+            previous_level = _level_for_xp(previous_xp)
+            new_xp = previous_xp + amount
+            new_level = _level_for_xp(new_xp)
+
+            updates = {
+                "totalXp": new_xp,
+                "currentLevel": new_level,
+                "levelTitle": _title_for_level(new_level),
+                "updatedAt": gcf.SERVER_TIMESTAMP,
+            }
+            counter_value = None
+            if counter_field:
+                counter_value = int(user.get(counter_field) or 0) + 1
+                updates[counter_field] = counter_value
+
+            badges = list(user.get("badges") or [])
+            known_badges = {
+                item.get("id") for item in badges if isinstance(item, dict)
+            }
+            for legacy_badge in legacy.get("badges") or []:
+                if (
+                    isinstance(legacy_badge, dict)
+                    and legacy_badge.get("id") not in known_badges
+                ):
+                    badges.append(legacy_badge)
+                    known_badges.add(legacy_badge.get("id"))
+
+            earned_ids = ["first_collection"] if counter_field else []
+            if counter_field == "totalMovies" and counter_value >= 50:
+                earned_ids.append("movie_buff")
+            if counter_field == "totalSeries" and counter_value >= 20:
+                earned_ids.append("series_binger")
+            if counter_field == "totalAnime" and counter_value >= 30:
+                earned_ids.append("anime_fan")
+            if counter_field == "totalManga" and counter_value >= 25:
+                earned_ids.append("manga_collector")
+
+            badge_by_id = {badge["id"]: badge for badge in self.BADGES}
+            for badge_id in earned_ids:
+                badge = badge_by_id.get(badge_id)
+                if badge and badge_id not in known_badges:
+                    badges.append(
+                        {
+                            "id": badge["id"],
+                            "name": badge["name"],
+                            "description": badge["description"],
+                            "iconPath": badge["icon"],
+                            "rarity": badge["rarity"],
+                            "awardedAt": gcf.SERVER_TIMESTAMP,
+                        }
+                    )
+                    known_badges.add(badge_id)
+
+            if badges:
+                updates["badges"] = badges
+
+            transaction.set(user_ref, updates, merge=True)
+            transaction.set(
+                event_ref,
+                {
+                    "eventType": "collection_added",
+                    "sourceId": event_id,
+                    "contentType": content_type,
+                    "xpAwarded": amount,
+                    "processedAt": gcf.SERVER_TIMESTAMP,
+                },
+            )
+            return {
+                "already_processed": False,
+                "xp_added": amount,
+                "total_xp": new_xp,
+                "previous_level": previous_level,
+                "new_level": new_level,
+                "leveled_up": new_level > previous_level,
+                "counter_field": counter_field,
+                "counter_value": counter_value,
+                "badges": earned_ids,
+            }
+
+        return _update(client.transaction())
+
     async def check_and_award_badge(self, user_id: str, badge_id: str) -> bool:
         """Award a known badge once; badge contents are selected by the server."""
         badge = next((item for item in self.BADGES if item["id"] == badge_id), None)
@@ -234,34 +366,18 @@ class GamificationService:
 
 async def add_xp_for_collection(
     user_id: str,
+    event_id: str,
     content_type: str,
     *,
     has_review: bool = False,
     has_memory_tag: bool = False,
 ) -> Dict[str, Any]:
-    """Award collection XP and counters using server-derived request data."""
+    """Award one collection event; retries are idempotent by collection ID."""
     service = GamificationService()
-    amount = settings.XP_BASE_MULTIPLIER
-    if has_review:
-        amount += settings.XP_REVIEW_BONUS
-    if has_memory_tag:
-        amount += settings.XP_MEMORY_TAG_BONUS
-
-    result = await service.add_xp(
+    return await service.award_collection_activity(
         user_id,
-        amount,
-        f"Added {content_type} to collection",
+        event_id,
+        content_type,
+        has_review=has_review,
+        has_memory_tag=has_memory_tag,
     )
-    counters = service.increment_content_count(user_id, content_type)
-
-    await service.check_and_award_badge(user_id, "first_collection")
-    if counters.get("totalMovies", 0) >= 50:
-        await service.check_and_award_badge(user_id, "movie_buff")
-    if counters.get("totalSeries", 0) >= 20:
-        await service.check_and_award_badge(user_id, "series_binger")
-    if counters.get("totalAnime", 0) >= 30:
-        await service.check_and_award_badge(user_id, "anime_fan")
-    if counters.get("totalManga", 0) >= 25:
-        await service.check_and_award_badge(user_id, "manga_collector")
-
-    return result
