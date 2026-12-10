@@ -218,7 +218,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> addToCollection(CollectionItemEntity item) async {
-    var backendSucceeded = false;
     try {
       final body = CollectionItemModel.fromEntity(item).toJson();
       final response = await _api.addToCollection(body);
@@ -227,7 +226,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       state = state.copyWith(items: newItems, totalCount: newItems.length);
       await _persistCache(newItems);
       await refreshStats();
-      backendSucceeded = true;
     } catch (_) {
       final newItems = _dedupe([...state.items, item]);
       state = state.copyWith(items: newItems, totalCount: newItems.length);
