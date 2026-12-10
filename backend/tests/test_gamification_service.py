@@ -102,3 +102,23 @@ async def test_quiz_rewards_stay_disabled_without_server_scored_attempts():
         await complete_quiz_is_disabled({"id": "user-123"})
 
     assert error.value.status_code == 501
+
+
+def test_server_badge_catalog_matches_flutter_badge_identifiers():
+    badge_ids = {badge["id"] for badge in module.GamificationService.BADGES}
+
+    assert {
+        "first_watch",
+        "cinema_explorer",
+        "anime_starter",
+        "memory_builder",
+        "critic",
+        "streak_7",
+        "consistency_master",
+        "streak_365",
+        "100_collection_club",
+        "500_collection_club",
+        "legendary_collector",
+        "level_20",
+        "level_50",
+    }.issubset(badge_ids)
