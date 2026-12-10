@@ -56,15 +56,31 @@ async def add_to_collection(
     """Add an item to user's collection"""
     db = get_db_service()
 
-    # Avoid creating duplicate collection entries for the same content.
+    # Reward processing is idempotent by the persisted collection document ID.
+    # If a previous request created the item but failed before rewarding it,
+    # retrying this request completes the missing reward without duplicating it.
+    from app.services.gamification_service import add_xp_for_collection
+
     existing = db.get_user_collections(current_user["id"])
     for entry in existing:
-        if (entry.get("contentId") == item.content_id and
-                entry.get("contentType") == item.content_type):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Item already exists in collection",
+        if (
+            entry.get("contentId") == item.content_id
+            and entry.get("contentType") == item.content_type
+        ):
+            entry_id = entry.get("id")
+            if not entry_id:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Existing collection item has no document ID",
+                )
+            await add_xp_for_collection(
+                current_user["id"],
+                entry_id,
+                item.content_type,
+                has_review=bool(item.notes and item.notes.strip()),
+                has_memory_tag=bool(item.memory_tags),
             )
+            return entry
 
     collection_data = {
         "contentId": item.content_id,
@@ -80,9 +96,9 @@ async def add_to_collection(
     result = db.create_collection(current_user["id"], collection_data)
 
     # Gamification values are calculated and persisted by the backend only.
-    from app.services.gamification_service import add_xp_for_collection
     await add_xp_for_collection(
         current_user["id"],
+        result["id"],
         item.content_type,
         has_review=bool(item.notes and item.notes.strip()),
         has_memory_tag=bool(item.memory_tags),
