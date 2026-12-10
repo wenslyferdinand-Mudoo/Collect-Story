@@ -21,7 +21,7 @@ anilist_service = AniListService()
 
 class CollectionItemCreate(BaseModel):
     content_id: int = Field(..., gt=0)
-    content_type: Literal["movie", "tv", "anime", "manga"]
+    content_type: Literal["movie", "tv", "series", "anime", "manga"]
     # Client metadata is accepted for compatibility but canonical metadata is
     # always reloaded from TMDb or AniList before persistence.
     title: Optional[str] = None
@@ -55,7 +55,7 @@ async def _verify_content(content_id: int, content_type: str) -> dict:
             details = await tmdb_service.get_movie_details(content_id)
             title = details.get("title")
             poster = TmdbService.get_image_url(details.get("poster_path"))
-        elif content_type == "tv":
+        elif content_type in {"tv", "series"}:
             details = await tmdb_service.get_tv_details(content_id)
             title = details.get("name")
             poster = TmdbService.get_image_url(details.get("poster_path"))
