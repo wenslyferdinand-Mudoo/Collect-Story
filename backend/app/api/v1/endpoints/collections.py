@@ -5,7 +5,7 @@ User collection management
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.security import get_current_user
 from app.core.firebase import get_db_service
@@ -20,7 +20,7 @@ class CollectionItemCreate(BaseModel):
     poster_url: Optional[str] = None
     posterPath: Optional[str] = None
     rating: Optional[int] = None
-    memory_tags: Optional[List[str]] = []
+    memory_tags: List[str] = Field(default_factory=list)
     notes: Optional[str] = None
 
 
@@ -79,9 +79,14 @@ async def add_to_collection(
 
     result = db.create_collection(current_user["id"], collection_data)
 
-    # Add XP for adding to collection
+    # Gamification values are calculated and persisted by the backend only.
     from app.services.gamification_service import add_xp_for_collection
-    await add_xp_for_collection(current_user["id"], item.content_type)
+    await add_xp_for_collection(
+        current_user["id"],
+        item.content_type,
+        has_review=bool(item.notes and item.notes.strip()),
+        has_memory_tag=bool(item.memory_tags),
+    )
 
     return result
 
