@@ -1,6 +1,5 @@
 import 'package:logger/logger.dart';
 
-import '../../domain/entities/user_entity.dart';
 import '../datasources/remote/backend_api_service.dart';
 
 /// Client facade for gamification commands.
@@ -18,7 +17,7 @@ class GamificationEngine {
   final Logger _logger;
 
   /// Ask the backend to record today's activity for the authenticated user.
-  Future<StreakDelta?> onAppOpened(UserEntity user) async {
+  Future<StreakDelta?> onAppOpened() async {
     try {
       final response = await _api.recordActivity();
       final data = response.data ?? const <String, dynamic>{};
