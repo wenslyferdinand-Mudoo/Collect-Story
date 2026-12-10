@@ -1,289 +1,170 @@
 """
 Collect Story - Gamification Endpoints
-XP, levels, badges, streaks, and leaderboards
+Read and mutate authoritative gamification data through the backend.
 """
 
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
 
 from app.core.security import get_current_user
-from app.core.firebase import (
-    get_db_service,
-    calculate_level,
-    xp_for_next_level,
-    xp_progress_in_level,
-    get_firestore_client,
-)
+from app.core.firebase import get_db_service, get_firestore_client
 from app.services.gamification_service import GamificationService
 
 router = APIRouter()
 gamification_service = GamificationService()
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Server-authoritative gamification (P5)
-# ─────────────────────────────────────────────────────────────────────────
-# These endpoints mutate `users/{uid}` directly so the **server** owns the
-# XP / level / streak truth. The Flutter client should migrate from
-# direct Firestore writes (lib/data/services/gamification_engine.dart) to
-# calling these endpoints. Until that migration is complete, both code
-# paths produce the same data shape (idempotent transactions).
-
-# Mirror of the canonical XP curve used in Flutter
-# (FirestoreUserService.xpForLevel) and the existing Firestore helpers.
-
-_LEVEL_TITLES = [
-    (1, "Beginner Watcher"),
-    (5, "Cinema Explorer"),
-    (10, "Movie Archivist"),
-    (15, "Series Master"),
-    (20, "Master Collector"),
-    (25, "Cinema Legend"),
-    (30, "Ultimate Collector"),
-    (50, "Immortel du Cinéma"),
-]
+def _level_progress(total_xp: int, current_level: int) -> tuple[int, float]:
+    current_threshold = 0 if current_level <= 1 else round(100 * current_level * 1.5)
+    next_threshold = round(100 * (current_level + 1) * 1.5)
+    span = max(1, next_threshold - current_threshold)
+    progress = max(0.0, min(1.0, (total_xp - current_threshold) / span))
+    return next_threshold, progress
 
 
-def _title_for_level(level: int) -> str:
-    current = _LEVEL_TITLES[0][1]
-    for threshold, title in _LEVEL_TITLES:
-        if level >= threshold:
-            current = title
-    return current
+@router.post("/award-xp", status_code=status.HTTP_410_GONE)
+async def award_xp_is_disabled():
+    """Client-supplied XP amounts are not an authorized business event."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Direct XP awards are disabled. XP is calculated from verified backend events.",
+    )
 
 
-def _level_for_xp(total_xp: int) -> int:
-    level = 1
-    # XP(n) = round(100 * n * 1.5)
-    while round(100 * (level + 1) * 1.5) <= total_xp:
-        level += 1
-    return level
+class RecordActivityResponse(dict):
+    """Keep the existing JSON response shape for Flutter clients."""
 
 
-class AwardXpRequest(BaseModel):
-    amount: int = Field(..., ge=1, le=10_000)
-    source: Optional[str] = Field(default=None, max_length=64)
-
-
-class AwardXpResponse(BaseModel):
-    previous_xp: int
-    new_xp: int
-    previous_level: int
-    new_level: int
-    leveled_up: bool
-
-
-@router.post("/award-xp", response_model=AwardXpResponse)
-async def award_xp(
-    body: AwardXpRequest,
-    current_user: dict = Depends(get_current_user),
-):
-    """Atomically add XP to the current user and recompute level.
-
-    Server-authoritative version of `FirestoreUserService.incrementXp`.
-    Uses a Firestore transaction so concurrent calls don't lose updates.
-    """
-    from google.cloud import firestore as gcf  # lazy: only when endpoint hit
-
-    uid = current_user["id"]
-    client = get_firestore_client()
-    ref = client.collection("users").document(uid)
-
-    @gcf.transactional
-    def _txn(tx):
-        snap = ref.get(transaction=tx)
-        data = snap.to_dict() or {}
-        prev_xp = int(data.get("totalXp") or 0)
-        prev_level = int(data.get("currentLevel") or 1)
-        new_xp = prev_xp + body.amount
-        new_level = _level_for_xp(new_xp)
-        tx.set(
-            ref,
-            {
-                "totalXp": new_xp,
-                "currentLevel": new_level,
-                "levelTitle": _title_for_level(new_level),
-                "lastActivityDate": gcf.SERVER_TIMESTAMP,
-            },
-            merge=True,
-        )
-        return AwardXpResponse(
-            previous_xp=prev_xp,
-            new_xp=new_xp,
-            previous_level=prev_level,
-            new_level=new_level,
-            leveled_up=new_level > prev_level,
-        )
-
-    return _txn(client.transaction())
-
-
-class RecordActivityResponse(BaseModel):
-    previous_streak: int
-    new_streak: int
-    longest_streak: int
-    counted_today: bool
-
-
-@router.post("/record-activity", response_model=RecordActivityResponse)
+@router.post("/record-activity")
 async def record_activity(current_user: dict = Depends(get_current_user)):
-    """Update the user's daily streak (server-authoritative).
-
-    Rules mirror `FirestoreUserService.recordActivity`:
-        same day  → no-op
-        yesterday → streak += 1, longestStreak = max(...)
-        older     → streak resets to 1
-    """
+    """Record at most one daily streak transition for the authenticated user."""
     from google.cloud import firestore as gcf
 
     uid = current_user["id"]
     client = get_firestore_client()
-    ref = client.collection("users").document(uid)
+    user_ref = client.collection("users").document(uid)
+    legacy_ref = client.collection("streaks").document(uid)
 
     @gcf.transactional
-    def _txn(tx):
-        snap = ref.get(transaction=tx)
-        data = snap.to_dict() or {}
-        prev_streak = int(data.get("currentStreak") or 0)
-        prev_longest = int(data.get("longestStreak") or 0)
-        last = data.get("lastActivityDate")
+    def _txn(transaction):
+        user_snapshot = user_ref.get(transaction=transaction)
+        legacy_snapshot = legacy_ref.get(transaction=transaction)
+        user = user_snapshot.to_dict() or {}
+        legacy = legacy_snapshot.to_dict() or {}
+
+        previous_streak = int(user.get("currentStreak", legacy.get("currentStreak", 0)) or 0)
+        previous_longest = int(user.get("longestStreak", legacy.get("longestStreak", 0)) or 0)
+        last = user.get("lastActivityDate") or legacy.get("lastActivity")
         last_dt: Optional[datetime] = None
         if hasattr(last, "to_datetime"):
             last_dt = last.to_datetime()
         elif isinstance(last, datetime):
             last_dt = last
+        elif isinstance(last, str):
+            try:
+                last_dt = datetime.fromisoformat(last.replace("Z", "+00:00"))
+            except ValueError:
+                last_dt = None
 
         now = datetime.now(timezone.utc)
-        today = now.date()
         if last_dt is not None:
-            diff = (today - last_dt.date()).days
-            if diff == 0:
-                tx.set(
-                    ref,
-                    {"lastActivityDate": gcf.SERVER_TIMESTAMP},
-                    merge=True,
-                )
-                return RecordActivityResponse(
-                    previous_streak=prev_streak,
-                    new_streak=prev_streak,
-                    longest_streak=prev_longest,
-                    counted_today=True,
-                )
-            new_streak = prev_streak + 1 if diff == 1 else 1
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+            day_difference = (now.date() - last_dt.astimezone(timezone.utc).date()).days
         else:
-            new_streak = 1
+            day_difference = None
 
-        new_longest = max(prev_longest, new_streak)
-        tx.set(
-            ref,
+        if day_difference == 0:
+            new_streak = previous_streak
+            longest_streak = previous_longest
+            counted_today = True
+        else:
+            new_streak = previous_streak + 1 if day_difference == 1 else 1
+            longest_streak = max(previous_longest, new_streak)
+            counted_today = False
+
+        transaction.set(
+            user_ref,
             {
                 "currentStreak": new_streak,
-                "longestStreak": new_longest,
+                "longestStreak": longest_streak,
                 "lastActivityDate": gcf.SERVER_TIMESTAMP,
+                "updatedAt": gcf.SERVER_TIMESTAMP,
             },
             merge=True,
         )
-        return RecordActivityResponse(
-            previous_streak=prev_streak,
-            new_streak=new_streak,
-            longest_streak=new_longest,
-            counted_today=False,
-        )
+        return {
+            "previous_streak": previous_streak,
+            "new_streak": new_streak,
+            "longest_streak": longest_streak,
+            "counted_today": counted_today,
+        }
 
     return _txn(client.transaction())
 
 
 @router.get("/stats")
 async def get_my_gamification_stats(current_user: dict = Depends(get_current_user)):
-    """Get user's gamification stats"""
+    """Read canonical user stats, falling back to legacy data during migration."""
     db = get_db_service()
-    stats = db.get_user_stats(current_user["id"])
+    user = db.get_user_doc(current_user["id"]) or {}
+    legacy = db.get_user_stats(current_user["id"]) or {}
 
-    if not stats:
-        # Initialize stats
-        stats = {
-            "userId": current_user["id"],
-            "totalXp": 0,
-            "currentLevel": 1,
-            "createdAt": "__server_timestamp__"
-        }
-        db.update_user_stats(current_user["id"], stats)
-
-    # Calculate progress
-    total_xp = stats.get("totalXp", 0)
-    current_level = stats.get("currentLevel", 1)
-    next_level_xp = xp_for_next_level(current_level)
-    progress = xp_progress_in_level(total_xp, current_level)
+    total_xp = int(user.get("totalXp", legacy.get("totalXp", 0)) or 0)
+    current_level = int(user.get("currentLevel", legacy.get("currentLevel", 1)) or 1)
+    next_level_xp, progress = _level_progress(total_xp, current_level)
 
     return {
         "total_xp": total_xp,
         "current_level": current_level,
         "next_level_xp": next_level_xp,
         "level_progress": progress,
-        "badges": stats.get("badges", []),
-        "achievements": stats.get("achievements", [])
+        "badges": user.get("badges", legacy.get("badges", [])),
+        "achievements": user.get("achievements", legacy.get("achievements", [])),
     }
 
 
 @router.get("/streak")
 async def get_my_streak(current_user: dict = Depends(get_current_user)):
-    """Get user's current streak"""
+    """Read canonical streak data, with a legacy fallback during migration."""
     db = get_db_service()
-    streak = db.get_user_streak(current_user["id"])
-
-    if not streak:
-        streak = {
-            "userId": current_user["id"],
-            "currentStreak": 0,
-            "longestStreak": 0,
-            "lastActivity": None
-        }
-
-    return streak
+    user = db.get_user_doc(current_user["id"]) or {}
+    legacy = db.get_user_streak(current_user["id"]) or {}
+    return {
+        "userId": current_user["id"],
+        "currentStreak": user.get("currentStreak", legacy.get("currentStreak", 0)),
+        "longestStreak": user.get("longestStreak", legacy.get("longestStreak", 0)),
+        "lastActivityDate": user.get("lastActivityDate", legacy.get("lastActivity")),
+    }
 
 
 @router.get("/leaderboard")
 async def get_leaderboard(limit: int = 100, current_user: dict = Depends(get_current_user)):
-    """Get global leaderboard"""
-    # This would query the leaderboard collection
-    return {
-        "leaderboard": [],
-        "my_rank": None
-    }
+    """Get global leaderboard."""
+    return {"leaderboard": [], "my_rank": None}
 
 
 @router.get("/badges")
 async def get_available_badges(current_user: dict = Depends(get_current_user)):
-    """Get all available badges"""
-    badges = gamification_service.get_all_badges()
-    return {"badges": badges}
+    """Get all available badges."""
+    return {"badges": gamification_service.get_all_badges()}
 
 
 @router.get("/badges/my")
 async def get_my_badges(current_user: dict = Depends(get_current_user)):
-    """Get user's earned badges"""
+    """Read earned badges from the canonical user document."""
     db = get_db_service()
-    stats = db.get_user_stats(current_user["id"])
-    return {"badges": stats.get("badges", [])}
+    user = db.get_user_doc(current_user["id"]) or {}
+    legacy = db.get_user_stats(current_user["id"]) or {}
+    return {"badges": user.get("badges", legacy.get("badges", []))}
 
 
-@router.post("/quiz/complete")
-async def complete_quiz(
-    quiz_id: str,
-    score: int,
-    correct_answers: int,
-    total_questions: int,
-    current_user: dict = Depends(get_current_user)
-):
-    """Complete a quiz and award XP"""
-    result = await gamification_service.complete_quiz(
-        current_user["id"],
-        quiz_id,
-        score,
-        correct_answers,
-        total_questions
+@router.post("/quiz/complete", status_code=status.HTTP_501_NOT_IMPLEMENTED)
+async def complete_quiz_is_disabled():
+    """Quiz scoring is not yet backed by a verifiable server-side attempt."""
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Quiz rewards are disabled until quiz attempts are stored and scored server-side.",
     )
-    return result
