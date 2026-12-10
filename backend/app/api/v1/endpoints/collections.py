@@ -3,6 +3,7 @@ Collect Story - Collections Endpoints
 User collection management with provider-verified content.
 """
 
+from hashlib import sha256
 from typing import List, Literal, Optional
 
 import httpx
@@ -151,7 +152,14 @@ async def add_to_collection(
         "addedAt": "__server_timestamp__",
     }
 
-    result = db.create_collection(current_user["id"], collection_data)
+    deterministic_id = sha256(
+        f"{current_user['id']}:{item.content_type}:{content_id}".encode("utf-8")
+    ).hexdigest()
+    result = db.create_collection(
+        current_user["id"],
+        collection_data,
+        document_id=deterministic_id,
+    )
     await add_xp_for_collection(
         current_user["id"],
         result["id"],
