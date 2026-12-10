@@ -358,10 +358,7 @@ class GamificationService:
             )
             return True
 
-        awarded = _update(client.transaction())
-        if awarded:
-            await self.add_xp(user_id, 100, f"Badge earned: {badge['name']}")
-        return awarded
+        return _update(client.transaction())
 
 
 async def add_xp_for_collection(
