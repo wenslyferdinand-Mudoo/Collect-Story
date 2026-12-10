@@ -33,22 +33,35 @@ async def test_collection_rewards_are_calculated_from_server_settings(monkeypatc
         def __init__(self):
             pass
 
-        async def add_xp(self, user_id, amount, reason):
-            calls["xp"] = (user_id, amount, reason)
+        async def award_collection_activity(
+            self,
+            user_id,
+            event_id,
+            content_type,
+            *,
+            has_review=False,
+            has_memory_tag=False,
+        ):
+            amount = settings.XP_BASE_MULTIPLIER
+            if has_review:
+                amount += settings.XP_REVIEW_BONUS
+            if has_memory_tag:
+                amount += settings.XP_MEMORY_TAG_BONUS
+            calls["event"] = (
+                user_id,
+                event_id,
+                content_type,
+                has_review,
+                has_memory_tag,
+            )
             return {"xp_added": amount}
 
-        def increment_content_count(self, user_id, content_type):
-            calls["counter"] = (user_id, content_type)
-            return {"totalMovies": 1}
-
-        async def check_and_award_badge(self, user_id, badge_id):
-            calls.setdefault("badges", []).append((user_id, badge_id))
-            return False
 
     monkeypatch.setattr(module, "GamificationService", FakeGamificationService)
 
     result = await module.add_xp_for_collection(
         "user-123",
+        "collection-456",
         "movie",
         has_review=True,
         has_memory_tag=True,
@@ -60,9 +73,13 @@ async def test_collection_rewards_are_calculated_from_server_settings(monkeypatc
         + settings.XP_MEMORY_TAG_BONUS
     )
     assert result == {"xp_added": expected_xp}
-    assert calls["xp"][0:2] == ("user-123", expected_xp)
-    assert calls["counter"] == ("user-123", "movie")
-    assert ("user-123", "first_collection") in calls["badges"]
+    assert calls["event"] == (
+        "user-123",
+        "collection-456",
+        "movie",
+        True,
+        True,
+    )
 
 
 @pytest.mark.asyncio
