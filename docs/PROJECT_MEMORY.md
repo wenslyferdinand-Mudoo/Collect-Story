@@ -167,3 +167,17 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 - **Actions réalisées :** corrections du seul document de mémoire sur la branche de la PR ; aucun code applicatif, aucune règle Firebase, aucun secret ni environnement de production modifié.
 - **Actions restantes :** contrôler le nouveau commit et ses checks, obtenir les reviews requises, vérifier l'absence de conversations bloquantes et confirmer les protections avant toute intégration.
 - **Impact sur l'architecture, la sécurité et les données :** aucun impact applicatif ou production ; documentation uniquement.
+
+
+### 2026-12-11 10:46 UTC-05:00 — Passage de la PR #21 en revue
+- **Type :** gouvernance de pull request / suivi CI.
+- **Acteur :** assistant ChatGPT via intégration GitHub.
+- **Issue / PR :** [PR #21](https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/21) ; [issue #20](https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/20).
+- **Branche / commit contrôlé :** `fix/audit-complet-20261211` / `03645d982f4a75a36c55fedaa82c754926e368b8`.
+- **Constats CONFIRMÉS :** PR #21 passée de brouillon à ouverte pour revue. Elle reste non fusionnée et cible `main`. Aucun reviewer demandé, aucune review et aucun thread de revue n'étaient enregistrés au dernier contrôle.
+- **CI :** run #73 (ID `48817168970`) : FAIL sur les quatre jobs — Backend lint + pytest, Firestore rules emulator tests, Secret scan et Flutter analyze + test. L'API de récupération des étapes a renvoyé des listes vides ; les causes précises restent NON VÉRIFIÉES.
+- **Statut de fusion :** non autorisée à ce stade. La PR ne possède pas de validation CI verte et les reviews requises ne sont pas démontrées. Le statut GitHub `mergeable` était `true`, ce qui indique seulement l'absence de conflit détecté à cet instant ; cela ne remplace pas les checks ni les reviews.
+- **Validations VALIDÉES :** état PR, SHA de tête, diff documentaire, comparaison avec `main`, jobs CI et absence de reviews vérifiés via GitHub.
+- **Actions réalisées :** passage de la PR en état « prête pour revue ». Aucun code applicatif, aucune règle Firebase, aucun secret ni environnement de production modifié.
+- **Actions restantes :** obtenir une revue indépendante, comprendre/résoudre les quatre échecs CI, puis recontrôler checks, conversations, protections et branche avant toute intégration.
+- **Impact :** documentation et gouvernance uniquement ; aucune modification applicative ou production.
