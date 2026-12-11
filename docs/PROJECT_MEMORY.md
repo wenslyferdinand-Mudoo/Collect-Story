@@ -62,7 +62,7 @@ Ne pas modifier code, règles Firebase, secrets, production ou données sans aut
 
 ### Dépôt et branche
 - Dépôt : `wenslyferdinand-Mudoo/Collect-Story`.
-- Branche `main) observée au commit `2229ec4423660360d692baec289b97b934130a69`.
+- Branche `main` observée au commit `2229ec4423660360d692baec289b97b934130a69`.
 - Branche d'audit créée : `fix/audit-complet-20261211`.
 - Lors de la vérification, la branche d'audit et `main` pointaient sur le même commit ; aucun changement n'avait été commité sur la branche d'audit.
 - Cet état est un relevé daté, pas une affirmation sur l'état actuel futur du dépôt.
@@ -96,10 +96,11 @@ Ne pas modifier code, règles Firebase, secrets, production ou données sans aut
 
 ### 2026-12-11 — Initialisation de la mémoire permanente
 - **Type :** documentation / gouvernance projet.
-- **Acteur :** assistant ChatGPT via intégration GitHub ; commit à renseigner après création effective.
+- **Acteur :** assistant ChatGPT via intégration GitHub.
+- **Commit de création :** `4651a191076a7ba1e380ef457c56a94fabf70344`.
 - **Branche :** `fix/audit-complet-20261211`.
 - **Périmètre :** création du registre central et définition du protocole de mise à jour.
-- **Résultat :** à confirmer par le commit GitHub de création.
+- **Résultat :** fichier `docs/PROJECT_MEMORY.md` créé et confirmé par le commit GitHub ci-dessus (151 lignes ajoutées dans le commit initial).
 - **Code applicatif modifié :** non.
 - **Règles Firebase ou production modifiées :** non.
 - **Tests :** non applicables à cette création documentaire.
@@ -149,3 +150,20 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 
 ---
 **Règle finale :** cette mémoire est un registre d'observations prouvées, pas un substitut à la validation technique. Toute donnée périmée doit être recontrôlée avant d'être utilisée comme état courant.
+
+
+### 2026-12-11 10:45 UTC-05:00 — Revue initiale de la PR #21
+- **Type :** revue documentaire / contrôle préalable à intégration.
+- **Acteur :** assistant ChatGPT via intégration GitHub.
+- **Issue / PR :** [PR #21](https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/21) ; [issue #20](https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/20).
+- **Branche / commit inspecté :** `fix/audit-complet-20261211` / `4651a191076a7ba1e380ef457c56a94fabf70344`.
+- **Fichier concerné :** `docs/PROJECT_MEMORY.md`.
+- **Constats CONFIRMÉS :** PR #21 est ouverte en brouillon, cible `main`, avec un seul fichier documentaire ajouté (151 insertions, aucune suppression). La branche est en avance d'un commit et n'est pas en retard sur `main` au moment du contrôle. Aucun commentaire, aucune review et aucun thread de revue n'étaient enregistrés.
+- **Corrections documentaires :** correction de la coquille sur le nom de branche `main` et remplacement des mentions provisoires du commit de création par le SHA vérifié.
+- **CI :** run #72 (ID `48732790165`) associé au commit de la PR : FAIL. Les quatre jobs rapportés en échec sont Flutter analyze + test, Backend lint + pytest, Firestore rules emulator tests et Secret scan. Les journaux détaillés des jobs n'ont pas pu être récupérés (réponse GitHub 404 BlobNotFound) ; les causes précises restent NON VÉRIFIÉES.
+- **Validations VALIDÉES :** contrôle du diff et comparaison de branche uniquement. Aucun test applicatif, Emulator ou test documentaire automatisé n'a été exécuté.
+- **Problèmes / blocages :** CI rouge ; logs détaillés indisponibles ; PR encore en brouillon ; approbation indépendante requise si les protections du dépôt l'exigent.
+- **Décision :** intégration à `main` différée. Aucun contournement de protection et aucune approbation au nom du propriétaire.
+- **Actions réalisées :** corrections du seul document de mémoire sur la branche de la PR ; aucun code applicatif, aucune règle Firebase, aucun secret ni environnement de production modifié.
+- **Actions restantes :** contrôler le nouveau commit et ses checks, obtenir les reviews requises, vérifier l'absence de conversations bloquantes et confirmer les protections avant toute intégration.
+- **Impact sur l'architecture, la sécurité et les données :** aucun impact applicatif ou production ; documentation uniquement.
