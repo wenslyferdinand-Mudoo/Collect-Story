@@ -1,0 +1,151 @@
+# Collect Story — Mémoire technique permanente
+
+> Registre de référence du projet. Cette mémoire est versionnée dans Git et doit être consultée avant tout audit, diagnostic, amélioration ou décision technique.
+>
+> **Dépôt :** https://github.com/wenslyferdinand-Mudoo/Collect-Story  
+> **Langue de travail :** français  
+> **Principe :** AUDITER → STABILISER → SÉCURISER → TESTER → VALIDER → AMÉLIORER.
+
+## 1. Règles de tenue de la mémoire
+
+1. Consulter ce document et l'historique GitHub associé avant chaque nouvel audit ou modification.
+2. Après chaque audit, amélioration, correction ou incident, ajouter une entrée datée dans le journal ci-dessous et un commentaire dans l'issue de suivi dédiée.
+3. Chaque entrée doit distinguer les faits confirmés, les validations exécutées, les hypothèses, les problèmes, les éléments non vérifiés et les décisions.
+4. Chaque constat technique doit inclure une preuve : chemin de fichier, lignes ou commit, issue/PR, run CI, résultat de test ou lien GitHub.
+5. Ne jamais déclarer un test exécuté s'il ne l'a pas été. Ne jamais déclarer un contrôle VALIDÉ sans preuve reproductible.
+6. Conserver les anciennes entrées. Corriger une erreur par une nouvelle entrée qui référence explicitement l'entrée précédente.
+7. Documenter les changements avec : auteur ou acteur vérifiable, date/heure/fuseau, branche, commit, fichiers, motif, impact, tests et résultat.
+8. Une mention d'un agent (dont Google Labs Jules) ne prouve pas qu'il a démarré. Exiger une confirmation, un commit, une PR ou un résultat vérifiable.
+9. Ne pas exposer de secrets, jetons, clés privées, données personnelles ou informations sensibles dans ce document ou dans les commentaires GitHub.
+10. Cette mémoire ne remplace ni les tests, ni les reviews, ni les protections GitHub, ni la preuve de l'état de production.
+
+## 2. Statuts normalisés
+
+- **CONFIRMÉ** : constat soutenu directement par une preuve consultée.
+- **VALIDÉ** : critères d'acceptation démontrés par des tests ou contrôles réellement exécutés.
+- **EN COURS** : activité en cours et vérifiable.
+- **BLOQUÉ** : dépendance ou problème empêchant de progresser.
+- **NON VÉRIFIÉ** : preuve insuffisante ou contrôle non exécuté.
+- **FAIL / PASS / PENDING / ABSENT** : résultats CI tels que publiés par GitHub.
+
+## 3. Identité et périmètre produit
+
+Collect Story est une application culturelle de découverte et de suivi de contenus, organisée autour de quatre piliers :
+- Découverte de contenus culturels.
+- Bibliothèque personnelle.
+- Intelligence et recommandations.
+- Progression et gamification.
+
+La stack connue à revérifier dans le code avant toute affirmation : Flutter/Dart, Riverpod, GoRouter, Dio, Firebase Authentication, Cloud Firestore, FastAPI, TMDb, AniList, YouTube Data API et Sentry.
+
+## 4. Priorités et garde-fous permanents
+
+### Priorité P0 — Issue #14 : sécurité Firestore
+Vérifier et documenter :
+- Le fichier de règles sélectionné par la configuration Firebase et, séparément, l'état réellement déployé.
+- La divergence éventuelle entre `firestore.rules` et `backend/firestore.rules`, ainsi que tous les scripts qui pourraient utiliser le second.
+- L'allowlist des champs modifiables du profil.
+- L'interdiction des écritures client sur XP, niveau, badges, streak, Premium et autres données autoritaires.
+- L'isolation entre utilisateurs, les chemins racine et sous-collections.
+- Les tests Firebase Emulator / Rules Unit Testing.
+- Les écritures Admin SDK et les flux backend correspondants.
+
+### PR #15 / #16 / #18 / #19 et futures PR de sécurité
+Ne jamais fusionner une PR liée à la sécurité avant validation opérationnelle complète de #14 et revue des critères de fusion. Ne jamais approuver au nom du propriétaire, contourner une protection ou fusionner sans autorisation explicite. Après toute fusion autorisée, vérifier le commit sur `main` et les contrôles post-merge.
+
+### Préservation
+Ne pas modifier code, règles Firebase, secrets, production ou données sans autorisation. Ne pas supprimer de données, fermer d'issue ou supprimer de branche sans autorisation et nécessité démontrée. Préserver l'architecture et les fonctionnalités existantes.
+
+## 5. État de référence initial — 11 décembre 2026
+
+> Cette section constitue un instantané historique établi lors de l'audit du 11 décembre 2026. Elle doit être revalidée lors de chaque reprise.
+
+### Dépôt et branche
+- Dépôt : `wenslyferdinand-Mudoo/Collect-Story`.
+- Branche `main) observée au commit `2229ec4423660360d692baec289b97b934130a69`.
+- Branche d'audit créée : `fix/audit-complet-20261211`.
+- Lors de la vérification, la branche d'audit et `main` pointaient sur le même commit ; aucun changement n'avait été commité sur la branche d'audit.
+- Cet état est un relevé daté, pas une affirmation sur l'état actuel futur du dépôt.
+
+### Issue et PR
+- Issue #14 : ouverte au moment de l'audit ; validation opérationnelle non acquise.
+- PR #18 : ouverte en brouillon au moment de l'audit ; concerne `firestore.rules` et `tests/firestore.rules.test.js`.
+- PR #19 : ouverte en brouillon au moment de l'audit ; migration de la progression/gamification vers FastAPI / Firebase Admin SDK.
+- PR #15 avait été fusionnée antérieurement ; PR #16 avait été fermée sans fusion selon l'historique précédemment consulté. Revalider ces états au prochain audit.
+- Aucune PR #18 ou #19 ne doit être fusionnée avant validation opérationnelle de #14.
+
+### Sécurité Firestore — constats initiaux
+- **CONFIRMÉ :** `firebase.json` sélectionne le fichier racine `firestore.rules`.
+- **CONFIRMÉ :** `firestore.rules` et `backend/firestore.rules` divergent. Les consommateurs réels du fichier backend restent à identifier.
+- **CONFIRMÉ :** les règles racine inspectées interdisent la suppression directe du document utilisateur.
+- **RISQUE CONFIRMÉ dans la branche PR #19 :** `AuthRepositoryImpl.deleteAccount()` appelle `FirestoreUserService.deleteUserDoc(uid)`, intercepte l'échec Firestore puis continue la suppression Firebase Auth. Le document utilisateur peut rester orphelin. Le flux complet et son correctif sûr restent à analyser.
+- **NON VÉRIFIÉ :** état réellement déployé des règles sur Firebase ; aucun accès probant à la configuration/projet de production n'a été établi.
+- **NON VÉRIFIÉ :** fonctionnement réel des écritures Admin SDK et validation intégrale de tous les chemins.
+- **NON VALIDÉ :** suite Firebase Emulator.
+
+### CI/CD — constats initiaux
+- **CONFIRMÉ :** le workflow `.github/workflows/ci.yml` de `main` contient des commandes neutralisées par `|| true`, notamment dans les contrôles de formatage/lint/mypy/pytest observés.
+- **CONFIRMÉ :** run GitHub Actions #71 (ID `48611010137`) : quatre jobs en échec — Backend lint + pytest, Firestore rules emulator tests, Flutter analyze + test, Secret scan.
+- **BLOQUÉ / NON VÉRIFIÉ :** détails des erreurs du run #71 ; les journaux détaillés n'étaient pas accessibles via l'intégration au moment de l'audit.
+- **NON EXÉCUTÉ :** tests locaux Flutter, Python et Emulator.
+
+### Google Labs Jules
+- **NON VÉRIFIÉ :** aucune preuve suffisante d'un déclenchement de la tâche Jules spécifique à #14. Formulation à conserver en l'absence de preuve : « Déclenchement de la tâche Jules non démontré. »
+
+## 6. Journal chronologique des audits et améliorations
+
+### 2026-12-11 — Initialisation de la mémoire permanente
+- **Type :** documentation / gouvernance projet.
+- **Acteur :** assistant ChatGPT via intégration GitHub ; commit à renseigner après création effective.
+- **Branche :** `fix/audit-complet-20261211`.
+- **Périmètre :** création du registre central et définition du protocole de mise à jour.
+- **Résultat :** à confirmer par le commit GitHub de création.
+- **Code applicatif modifié :** non.
+- **Règles Firebase ou production modifiées :** non.
+- **Tests :** non applicables à cette création documentaire.
+- **Prochaine étape :** poursuivre l'audit #14 à partir des preuves CI détaillées et de la matrice complète des chemins Firestore.
+
+## 7. Modèle obligatoire pour chaque nouvelle entrée
+
+Pour chaque nouvel audit, amélioration, correction ou incident, ajouter une section selon ce modèle :
+
+```markdown
+### AAAA-MM-JJ HH:MM UTC±HH:MM — Titre de l'événement
+- **Type :** audit / amélioration / correction / incident / décision / release.
+- **Acteur :** personne ou agent dont l'activité est prouvée.
+- **Issue / PR :** liens GitHub.
+- **Branche / commit :** noms et SHA exacts.
+- **Fichiers concernés :** chemins et lignes si disponibles.
+- **Constats CONFIRMÉS :** faits et preuves.
+- **Validations VALIDÉES :** commandes/tests réellement exécutés, résultats et liens.
+- **Problèmes détectés :** gravité, impact, preuve et état.
+- **Éléments NON VÉRIFIÉS / BLOQUÉS :** raisons précises.
+- **Décision :** acceptée / rejetée / en attente, avec justification.
+- **Actions réalisées :** uniquement les opérations effectivement terminées.
+- **Actions restantes :** responsable, priorité et dépendances.
+- **Impact sur l'architecture, la sécurité et les données :** explicite.
+```
+
+## 8. Protocole de commentaire GitHub
+
+Après chaque audit ou amélioration, publier un commentaire dans l'issue de suivi de la mémoire :
+- Résumé de l'activité et horodatage.
+- Liens vers commits, PR, issues et workflows.
+- Ce qui est correct et démontré.
+- Problèmes détectés avec gravité et preuves.
+- Tests exécutés et résultats.
+- Ce qui reste non vérifié ou bloqué.
+- Prochaine action recommandée.
+
+Les commentaires doivent être factuels, non redondants et ne jamais annoncer une opération avant sa réussite.
+
+## 9. Liens de référence
+
+- Dépôt : https://github.com/wenslyferdinand-Mudoo/Collect-Story
+- Issue #14 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/14
+- PR #18 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/18
+- PR #19 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/19
+- GitHub Actions : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions
+
+---
+**Règle finale :** cette mémoire est un registre d'observations prouvées, pas un substitut à la validation technique. Toute donnée périmée doit être recontrôlée avant d'être utilisée comme état courant.
