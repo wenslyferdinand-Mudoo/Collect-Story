@@ -80,52 +80,6 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
   final ContentRepository _repository;
 
   // ---------------------------------------------------------------------------
-  // Parsing
-  // ---------------------------------------------------------------------------
-
-  List<ContentEntity> _parseList(List<Map<String, dynamic>> raw) => raw
-      .where((m) {
-        final mediaType =
-            (m['media_type'] as String?) ?? (m['type'] as String?) ?? 'movie';
-        if (mediaType == 'person') return false;
-        final id = m['id'];
-        return id != null && id.toString().isNotEmpty;
-      })
-      .map(_parseOne)
-      .toList(growable: false);
-
-  ContentEntity _parseOne(Map<String, dynamic> map) {
-    final mediaType =
-        (map['media_type'] as String?) ?? (map['type'] as String?) ?? 'movie';
-    final type = mediaType == 'tv' ? 'series' : mediaType;
-    final dateStr =
-        (map['release_date'] as String?) ?? (map['first_air_date'] as String?);
-    int? year;
-    if (dateStr != null && dateStr.length >= 4) {
-      year = int.tryParse(dateStr.substring(0, 4));
-    }
-    return ContentEntity(
-      id: map['id']?.toString() ?? '',
-      title: (map['title'] as String?) ??
-          (map['name'] as String?) ??
-          (map['original_title'] as String?) ??
-          (map['original_name'] as String?) ??
-          '',
-      originalTitle: (map['original_title'] as String?) ??
-          (map['original_name'] as String?),
-      overview: map['overview'] as String?,
-      posterPath: map['poster_path'] as String?,
-      backdropPath: map['backdrop_path'] as String?,
-      type: type,
-      rating: (map['vote_average'] as num?)?.toDouble(),
-      releaseYear: year,
-      releaseDate: dateStr,
-      popularity: (map['popularity'] as num?)?.toDouble() ?? 0.0,
-      voteCount: map['vote_count'] as int?,
-    );
-  }
-
-  // ---------------------------------------------------------------------------
   // Backend content requests
   // ---------------------------------------------------------------------------
 
