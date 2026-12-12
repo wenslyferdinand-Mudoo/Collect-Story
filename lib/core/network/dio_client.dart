@@ -103,7 +103,9 @@ class DioClient {
           final detail = error.response?.data is Map
               ? error.response?.data['detail']?.toString()
               : null;
-          if (detail != 'requires-recent-login') {
+          final isAccountDeletion = error.requestOptions.path == '/api/v1/users/me' &&
+              error.requestOptions.method.toUpperCase() == 'DELETE';
+          if (detail != 'requires-recent-login' && !isAccountDeletion) {
             _handleDioError(error);
           }
           return handler.next(error);
