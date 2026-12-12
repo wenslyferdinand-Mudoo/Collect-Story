@@ -61,7 +61,11 @@ async def get_quiz(quiz_id: str, current_user: dict = Depends(get_current_fireba
     questions = []
     for question in data.get("questions", []):
         if isinstance(question, dict):
-            questions.append({key: value for key, value in question.items() if key != "correct_answer"})
+            questions.append({
+                key: value
+                for key, value in question.items()
+                if key != "correct_answer"
+            })
     return {
         "id": snapshot.id,
         "title": data.get("title"),
