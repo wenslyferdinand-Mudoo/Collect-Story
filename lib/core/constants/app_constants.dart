@@ -44,7 +44,7 @@ class AppConstants {
   static const int xpPerMemoryTag = 7;
   static const double streakMultiplier = 1.5;
 
-  // XP Formula: XP(n) = 100 × n^1.5
+  // Linear cumulative level threshold: XP(n) = round(100 × n × 1.5)
   static int calculateXpForLevel(int level) {
     return (100 * level * 1.5).round();
   }
