@@ -61,8 +61,11 @@ class CollectionItemCreate(BaseModel):
     poster_url: Optional[str] = None
     posterPath: Optional[str] = None
     rating: Optional[int] = None
-    memory_tags: Optional[List[str]] = []
+    memory_tags: Optional[List[str]] = None
     notes: Optional[str] = None
+
+    class Config:
+        allow_population_by_field_name = True
 
 
 class CollectionItemUpdate(BaseModel):
@@ -172,7 +175,7 @@ async def get_collection_item(
 ):
     """Get a single collection item"""
     db = get_db_service()
-    existing = db.get_collection_by_id(item_id)
+    existing = db.get_collection_by_id(current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -211,7 +214,7 @@ async def update_collection_item(
     if "watchedDate" in updates:
         updates["watchedDate"] = updates["watchedDate"]
 
-    result = db.update_collection(item_id, updates)
+    result = db.update_collection(current_user["id"], item_id, updates)
     merged_data = {**existing, **updates}
     metadata_markers = _award_collection_metadata(
         current_user["id"],
@@ -239,7 +242,7 @@ async def remove_from_collection(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found"
         )
-    return db.delete_collection(item_id)
+    return db.delete_collection(current_user["id"], item_id)
 
 
 @router.get("/stats")
