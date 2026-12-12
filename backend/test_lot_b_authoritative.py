@@ -147,6 +147,7 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
         return {"awardedXp": amount, "totalXp": 10, "leveledUp": False}
     monkeypatch.setattr(gamification, "award_verified_event", award)
     monkeypatch.setattr(gamification, "check_and_unlock_badges", lambda uid: [])
+    monkeypatch.setattr(gamification, "record_activity", lambda uid: {})
 
     result = gamification.complete_verified_quiz("alice", "quiz-1", [1, 0])
     repeated = gamification.complete_verified_quiz("alice", "quiz-1", [1, 0])
