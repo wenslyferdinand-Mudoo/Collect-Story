@@ -59,7 +59,7 @@ class CollectionItemCreate(BaseModel):
     content_type: str = Field(alias="contentType")  # movie, tv, anime, manga
     title: str
     poster_url: Optional[str] = Field(default=None, alias="posterPath")
-    rating: Optional[int] = None
+    rating: Optional[str] = None
     memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag")
     notes: Optional[str] = Field(default=None, alias="review")
 
@@ -71,7 +71,7 @@ class CollectionItemUpdate(BaseModel):
     title: Optional[str] = None
     poster_url: Optional[str] = None
     posterPath: Optional[str] = None
-    rating: Optional[int] = None
+    rating: Optional[str] = None
     memory_tags: Optional[List[str]] = None
     notes: Optional[str] = None
     isFavorite: Optional[bool] = None
@@ -136,10 +136,10 @@ async def add_to_collection(
         "contentId": item.content_id,
         "contentType": item.content_type,
         "title": item.title,
-        "posterUrl": item.poster_url or item.posterPath,
+        "posterPath": item.poster_url or item.posterPath,
         "rating": item.rating,
-        "memoryTags": item.memory_tags,
-        "notes": item.notes,
+        "memoryTag": (item.memory_tags or [None])[0],
+        "review": item.notes,
         "addedAt": "__server_timestamp__"
     }
 
@@ -206,13 +206,13 @@ async def update_collection_item(
         return existing
 
     # Normalize frontend fields that differ from the stored schema
-    if "memoryTag" in updates and "memory_tags" not in updates:
-        tag = updates.pop("memoryTag")
-        updates["memoryTags"] = [tag] if tag else []
-    if "review" in updates and "notes" not in updates:
-        updates["notes"] = updates.pop("review")
-    if "posterPath" in updates and "poster_url" not in updates:
-        updates["posterUrl"] = updates.pop("posterPath")
+    if "memory_tags" in updates and "memoryTag" not in updates:
+        tags = updates.pop("memory_tags") or []
+        updates["memoryTag"] = tags[0] if tags else None
+    if "review" in updates and "notes" in updates:
+        updates.pop("notes")
+    elif "notes" in updates:
+        updates["review"] = updates.pop("notes")
     if "watchedDate" in updates:
         updates["watchedDate"] = updates["watchedDate"]
 
@@ -221,8 +221,8 @@ async def update_collection_item(
     metadata_markers = _award_collection_metadata(
         current_user["id"],
         item_id,
-        merged_data.get("notes"),
-        merged_data.get("memoryTags"),
+        merged_data.get("review"),
+        merged_data.get("memoryTag"),
         merged_data,
         db,
     )
