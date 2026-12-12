@@ -69,10 +69,11 @@ class CollectionItemCreate(BaseModel):
 
 class CollectionItemUpdate(BaseModel):
     title: Optional[str] = None
-    poster_url: Optional[str] = Field(default=None, alias="posterPath")
+    poster_url: Optional[str] = None
+    posterPath: Optional[str] = None
     rating: Optional[int] = None
-    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTags")
-    notes: Optional[str] = Field(default=None, alias="review")
+    memory_tags: Optional[List[str]] = None
+    notes: Optional[str] = None
     isFavorite: Optional[bool] = None
     watchlist: Optional[bool] = None
     isRewatched: Optional[bool] = None
