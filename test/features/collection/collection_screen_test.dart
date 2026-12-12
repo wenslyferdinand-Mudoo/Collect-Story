@@ -1,5 +1,4 @@
 import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
-import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
@@ -68,10 +67,7 @@ void main() {
   });
 
   test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
-    final notifier = CollectionNotifier(
-      FakeBackendApiService(),
-      gamification: FakeGamificationEngine(),
-    );
+    final notifier = CollectionNotifier(FakeBackendApiService());
 
     // Initially empty
     await notifier.refreshStats();
@@ -132,8 +128,6 @@ void main() {
 }
 
 class FakeBackendApiService extends Fake implements BackendApiService {}
-
-class FakeGamificationEngine extends Fake implements GamificationEngine {}
 
 extension CollectionNotifierTestExt on CollectionNotifier {
   CollectionState get currentState => state;

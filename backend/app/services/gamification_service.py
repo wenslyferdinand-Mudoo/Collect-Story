@@ -1,248 +1,348 @@
 """
 Collect Story - Gamification Service
-Business logic for XP, levels, badges, and streaks
+Server-authoritative XP, levels, badges, and collection counters.
 """
 
-from typing import Dict, Any, List
-from datetime import datetime, timedelta
+from typing import Any, Dict, List
+
+from google.cloud import firestore as gcf
 
 from app.core.config import settings
-from app.core.firebase import get_db_service, calculate_level, xp_for_next_level
+from app.core.firebase import get_firestore_client
+
+
+_LEVEL_TITLES = [
+    (1, "Beginner Watcher"),
+    (5, "Cinema Explorer"),
+    (10, "Movie Archivist"),
+    (15, "Series Master"),
+    (20, "Master Collector"),
+    (25, "Cinema Legend"),
+    (30, "Ultimate Collector"),
+    (50, "Immortel du Cinéma"),
+]
+
+
+def _level_for_xp(total_xp: int) -> int:
+    """Keep the XP curve aligned with the Flutter UserEntity formula."""
+    level = 1
+    while round(100 * (level + 1) * 1.5) <= total_xp:
+        level += 1
+    return level
+
+
+def _title_for_level(level: int) -> str:
+    title = _LEVEL_TITLES[0][1]
+    for threshold, candidate in _LEVEL_TITLES:
+        if level >= threshold:
+            title = candidate
+    return title
 
 
 class GamificationService:
-    """Gamification engine for Collect Story"""
+    """Mutate authoritative gamification fields only through Firebase Admin."""
 
-    # Predefined badges
     BADGES = [
         {
-            "id": "first_collection",
-            "name": "First Steps",
-            "description": "Add your first item to collection",
-            "icon": "🏁",
-            "rarity": "common"
+            "id": "first_watch",
+            "name": "Premier Pas",
+            "description": "Ajoute ton premier contenu à ta collection",
+            "iconPath": "assets/badges/first_watch.png",
+            "rarity": "common",
+            "xpBonus": 10,
         },
         {
-            "id": "movie_buff",
-            "name": "Movie Buff",
-            "description": "Add 50 movies to your collection",
-            "icon": "🎬",
-            "rarity": "rare"
+            "id": "cinema_explorer",
+            "name": "Explorateur",
+            "description": "Ajoute 5 films à ta collection",
+            "iconPath": "assets/badges/explorer.png",
+            "rarity": "common",
+            "xpBonus": 25,
         },
         {
-            "id": "series_binger",
-            "name": "Series Binger",
-            "description": "Add 20 TV series to your collection",
-            "icon": "📺",
-            "rarity": "rare"
+            "id": "anime_starter",
+            "name": "Otaku Débutant",
+            "description": "Ajoute ton premier anime",
+            "iconPath": "assets/badges/anime_starter.png",
+            "rarity": "common",
+            "xpBonus": 15,
         },
         {
-            "id": "anime_fan",
-            "name": "Anime Fan",
-            "description": "Add 30 anime to your collection",
-            "icon": "🍜",
-            "rarity": "rare"
+            "id": "memory_builder",
+            "name": "Architecte de Mémoires",
+            "description": "Ajoute 10 tags mémoire à ta collection",
+            "iconPath": "assets/badges/memory_builder.png",
+            "rarity": "uncommon",
+            "xpBonus": 50,
         },
         {
-            "id": "manga_collector",
-            "name": "Manga Collector",
-            "description": "Add 25 manga to your collection",
-            "icon": "📚",
-            "rarity": "epic"
+            "id": "critic",
+            "name": "Critique",
+            "description": "Écris 10 reviews",
+            "iconPath": "assets/badges/critic.png",
+            "rarity": "uncommon",
+            "xpBonus": 50,
         },
         {
-            "id": "quiz_master",
-            "name": "Quiz Master",
-            "description": "Complete 10 quizzes with 100% score",
-            "icon": "🏆",
-            "rarity": "legendary"
+            "id": "streak_7",
+            "name": "Semaine Parfaite",
+            "description": "Maintiens une streak de 7 jours",
+            "iconPath": "assets/badges/streak_7.png",
+            "rarity": "uncommon",
+            "xpBonus": 75,
         },
         {
-            "id": "streak_keeper",
-            "name": "Streak Keeper",
-            "description": "Maintain a 7-day streak",
-            "icon": "🔥",
-            "rarity": "rare"
+            "id": "100_collection_club",
+            "name": "Club des 100",
+            "description": "Atteins 100 items dans ta collection",
+            "iconPath": "assets/badges/100_club.png",
+            "rarity": "rare",
+            "xpBonus": 150,
         },
         {
-            "id": "memory_maker",
-            "name": "Memory Maker",
-            "description": "Add memory tags to 20 items",
-            "icon": "📝",
-            "rarity": "common"
-        }
+            "id": "consistency_master",
+            "name": "Maître de la Consistance",
+            "description": "Maintiens une streak de 30 jours",
+            "iconPath": "assets/badges/consistency_master.png",
+            "rarity": "rare",
+            "xpBonus": 200,
+        },
+        {
+            "id": "quiz_wizard",
+            "name": "Sorcier du Quiz",
+            "description": "Complète 10 quizzes avec un score parfait",
+            "iconPath": "assets/badges/quiz_wizard.png",
+            "rarity": "rare",
+            "xpBonus": 100,
+        },
+        {
+            "id": "level_20",
+            "name": "Maître Collectionneur",
+            "description": "Atteins le niveau 20",
+            "iconPath": "assets/badges/level_20.png",
+            "rarity": "epic",
+            "xpBonus": 300,
+        },
+        {
+            "id": "500_collection_club",
+            "name": "Club des 500",
+            "description": "Atteins 500 items dans ta collection",
+            "iconPath": "assets/badges/500_club.png",
+            "rarity": "epic",
+            "xpBonus": 400,
+        },
+        {
+            "id": "legendary_collector",
+            "name": "Collectionneur Légendaire",
+            "description": "Atteins 1000 items dans ta collection",
+            "iconPath": "assets/badges/legendary.png",
+            "rarity": "legendary",
+            "xpBonus": 1000,
+        },
+        {
+            "id": "level_50",
+            "name": "Immortel du Cinéma",
+            "description": "Atteins le niveau 50",
+            "iconPath": "assets/badges/level_50.png",
+            "rarity": "legendary",
+            "xpBonus": 2000,
+        },
+        {
+            "id": "streak_365",
+            "name": "Année Parfaite",
+            "description": "Maintiens une streak de 365 jours",
+            "iconPath": "assets/badges/streak_365.png",
+            "rarity": "legendary",
+            "xpBonus": 5000,
+        },
     ]
 
     def get_all_badges(self) -> List[Dict[str, Any]]:
-        """Get all available badges"""
         return self.BADGES
 
-    async def add_xp(self, user_id: str, amount: int, reason: str) -> Dict[str, Any]:
-        """Add XP to user and handle level up"""
-        db = get_db_service()
-
-        # Get current stats
-        stats = db.get_user_stats(user_id) or {
-            "userId": user_id,
-            "totalXp": 0,
-            "currentLevel": 1
+    async def award_collection_activity(
+        self,
+        user_id: str,
+        event_id: str,
+        content_type: str,
+        *,
+        has_review: bool = False,
+        has_memory_tag: bool = False,
+    ) -> Dict[str, Any]:
+        """Atomically award one collection event and persist its idempotency key."""
+        counter_fields = {
+            "movie": "totalMovies",
+            "tv": "totalSeries",
+            "series": "totalSeries",
+            "anime": "totalAnime",
+            "manga": "totalManga",
+            "comic": "totalComics",
+            "comics": "totalComics",
         }
+        counter_field = counter_fields.get(content_type.lower())
+        amount = settings.XP_BASE_MULTIPLIER
+        if has_review:
+            amount += settings.XP_REVIEW_BONUS
+        if has_memory_tag:
+            amount += settings.XP_MEMORY_TAG_BONUS
 
-        old_level = stats.get("currentLevel", 1)
-        old_xp = stats.get("totalXp", 0)
+        client = get_firestore_client()
+        user_ref = client.collection("users").document(user_id)
+        legacy_ref = client.collection("userStats").document(user_id)
+        event_ref = user_ref.collection("gamificationEvents").document(
+            f"collection_{event_id}"
+        )
 
-        # Add XP
-        new_xp = old_xp + amount
-        new_level = calculate_level(new_xp)
+        @gcf.transactional
+        def _update(transaction):
+            event_snapshot = event_ref.get(transaction=transaction)
+            user_snapshot = user_ref.get(transaction=transaction)
+            legacy_snapshot = legacy_ref.get(transaction=transaction)
+            if event_snapshot.exists:
+                return {
+                    "already_processed": True,
+                    "xp_added": 0,
+                    "total_xp": None,
+                }
 
-        # Update stats
-        stats["totalXp"] = new_xp
-        stats["currentLevel"] = new_level
-        db.update_user_stats(user_id, stats)
+            user = user_snapshot.to_dict() or {}
+            legacy = legacy_snapshot.to_dict() or {}
+            previous_xp = max(
+                int(user.get("totalXp") or 0),
+                int(legacy.get("totalXp") or 0),
+            )
+            previous_level = _level_for_xp(previous_xp)
+            new_xp = previous_xp + amount
+            new_level = _level_for_xp(new_xp)
 
-        # Check for level up
-        leveled_up = new_level > old_level
+            updates = {
+                "totalXp": new_xp,
+                "currentLevel": new_level,
+                "levelTitle": _title_for_level(new_level),
+                "updatedAt": gcf.SERVER_TIMESTAMP,
+            }
+            counter_value = None
+            if counter_field:
+                counter_value = int(user.get(counter_field) or 0) + 1
+                updates[counter_field] = counter_value
 
-        return {
-            "xp_added": amount,
-            "total_xp": new_xp,
-            "old_level": old_level,
-            "new_level": new_level,
-            "leveled_up": leveled_up,
-            "reason": reason
-        }
+            badges = list(user.get("badges") or [])
+            known_badges = {
+                item.get("id") for item in badges if isinstance(item, dict)
+            }
+            for legacy_badge in legacy.get("badges") or []:
+                if (
+                    isinstance(legacy_badge, dict)
+                    and legacy_badge.get("id") not in known_badges
+                ):
+                    badges.append(legacy_badge)
+                    known_badges.add(legacy_badge.get("id"))
 
-    async def check_and_award_badge(self, user_id: str, badge_id: str) -> bool:
-        """Check if user qualifies for badge and award it"""
-        db = get_db_service()
+            total_movies = int(user.get("totalMovies") or 0)
+            total_series = int(user.get("totalSeries") or 0)
+            total_anime = int(user.get("totalAnime") or 0)
+            total_manga = int(user.get("totalManga") or 0)
+            total_comics = int(user.get("totalComics") or 0)
+            if counter_field == "totalMovies":
+                total_movies = counter_value
+            elif counter_field == "totalSeries":
+                total_series = counter_value
+            elif counter_field == "totalAnime":
+                total_anime = counter_value
+            elif counter_field == "totalManga":
+                total_manga = counter_value
+            elif counter_field == "totalComics":
+                total_comics = counter_value
+            total_items = (
+                total_movies + total_series + total_anime + total_manga + total_comics
+            )
 
-        stats = db.get_user_stats(user_id)
-        if not stats:
-            return False
+            eligible_ids = []
+            if total_items >= 1:
+                eligible_ids.append("first_watch")
+            if total_movies >= 5:
+                eligible_ids.append("cinema_explorer")
+            if total_anime >= 1:
+                eligible_ids.append("anime_starter")
+            if total_items >= 100:
+                eligible_ids.append("100_collection_club")
+            if total_items >= 500:
+                eligible_ids.append("500_collection_club")
+            if total_items >= 1000:
+                eligible_ids.append("legendary_collector")
+            if has_review:
+                eligible_ids.append("critic")
+            if has_memory_tag:
+                eligible_ids.append("memory_builder")
+            if new_level >= 20:
+                eligible_ids.append("level_20")
+            if new_level >= 50:
+                eligible_ids.append("level_50")
 
-        current_badges = stats.get("badges", [])
+            badge_by_id = {badge["id"]: badge for badge in self.BADGES}
+            awarded_ids = []
+            for badge_id in eligible_ids:
+                badge = badge_by_id.get(badge_id)
+                if badge and badge_id not in known_badges:
+                    badges.append(
+                        {
+                            "id": badge["id"],
+                            "name": badge["name"],
+                            "description": badge["description"],
+                            "iconPath": badge["iconPath"],
+                            "rarity": badge["rarity"],
+                            "xpBonus": badge["xpBonus"],
+                            "isUnlocked": True,
+                            "unlockedAt": gcf.SERVER_TIMESTAMP,
+                        }
+                    )
+                    known_badges.add(badge_id)
+                    awarded_ids.append(badge_id)
 
-        # Check if already has badge
-        if any(b["id"] == badge_id for b in current_badges):
-            return False
+            if badges:
+                updates["badges"] = badges
 
-        # Get badge info
-        badge = next((b for b in self.BADGES if b["id"] == badge_id), None)
-        if not badge:
-            return False
+            transaction.set(user_ref, updates, merge=True)
+            transaction.set(
+                event_ref,
+                {
+                    "eventType": "collection_added",
+                    "sourceId": event_id,
+                    "contentType": content_type,
+                    "xpAwarded": amount,
+                    "processedAt": gcf.SERVER_TIMESTAMP,
+                },
+            )
+            return {
+                "already_processed": False,
+                "xp_added": amount,
+                "total_xp": new_xp,
+                "previous_level": previous_level,
+                "new_level": new_level,
+                "leveled_up": new_level > previous_level,
+                "counter_field": counter_field,
+                "counter_value": counter_value,
+                "badges": awarded_ids,
+            }
 
-        # Add badge
-        badge_award = {
-            "id": badge_id,
-            "awardedAt": "__server_timestamp__"
-        }
-        current_badges.append(badge_award)
-        stats["badges"] = current_badges
-
-        db.update_user_stats(user_id, stats)
-
-        # Award XP for badge
-        await self.add_xp(user_id, 100, f"Badge earned: {badge['name']}")
-
-        return True
-
-    async def update_streak(self, user_id: str) -> Dict[str, Any]:
-        """Update user's activity streak"""
-        db = get_db_service()
-
-        streak = db.get_user_streak(user_id) or {
-            "userId": user_id,
-            "currentStreak": 0,
-            "longestStreak": 0,
-            "lastActivity": None
-        }
-
-        now = datetime.now()
-        last_activity = streak.get("lastActivity")
-
-        if last_activity:
-            last_date = datetime.fromisoformat(last_activity)
-            days_since = (now - last_date).days
-
-            if days_since == 0:
-                # Already active today
-                return streak
-            elif days_since == 1:
-                # Continue streak
-                streak["currentStreak"] += 1
-            elif days_since <= settings.STREAK_RESET_HOURS / 24:
-                # Within grace period, continue streak
-                streak["currentStreak"] += 1
-            else:
-                # Streak broken
-                streak["currentStreak"] = 1
-        else:
-            # First activity
-            streak["currentStreak"] = 1
-
-        # Update longest streak
-        if streak["currentStreak"] > streak["longestStreak"]:
-            streak["longestStreak"] = streak["currentStreak"]
-
-        streak["lastActivity"] = now.isoformat()
-        db.update_streak(user_id, streak)
-
-        # Award XP for streak
-        streak_xp = min(streak["currentStreak"] * 5, 50)  # Cap at 50 XP
-        await self.add_xp(user_id, streak_xp, f"{streak['currentStreak']} day streak!")
-
-        return streak
-
-    def get_level_title(self, level: int) -> str:
-        """Get title for level"""
-        titles = {
-            1: "Novice Collector",
-            5: "Junior Archivist",
-            10: "Story Keeper",
-            20: "Collection Master",
-            30: "Legendary Curator",
-            50: "Mythical Historian",
-            75: "Supreme Archivist",
-            100: "Grandmaster of Stories"
-        }
-
-        # Find highest applicable title
-        applicable = [title for lvl, title in titles.items() if lvl <= level]
-        return applicable[-1] if applicable else "Novice Collector"
+        return _update(client.transaction())
 
 
-# Helper functions for endpoints
-async def add_xp_for_collection(user_id: str, content_type: str):
-    """Add XP when user adds item to collection"""
+
+async def add_xp_for_collection(
+    user_id: str,
+    event_id: str,
+    content_type: str,
+    *,
+    has_review: bool = False,
+    has_memory_tag: bool = False,
+) -> Dict[str, Any]:
+    """Award one collection event; retries are idempotent by collection ID."""
     service = GamificationService()
-
-    base_xp = settings.XP_BASE_MULTIPLIER
-    await service.add_xp(user_id, base_xp, f"Added {content_type} to collection")
-
-    # Update streak
-    await service.update_streak(user_id)
-
-
-async def complete_quiz(user_id: str, quiz_id: str, score: int, correct: int, total: int) -> Dict[str, Any]:
-    """Handle quiz completion and award XP"""
-    service = GamificationService()
-
-    # Calculate XP based on score
-    accuracy = correct / total if total > 0 else 0
-    base_xp = settings.XP_QUIZ_CORRECT_BONUS
-    bonus_xp = int(base_xp * accuracy)
-
-    result = await service.add_xp(user_id, bonus_xp, f"Completed quiz: {quiz_id}")
-
-    # Check for perfect score badge
-    if accuracy == 1.0:
-        await service.check_and_award_badge(user_id, "quiz_master")
-
-    return {
-        **result,
-        "quiz_id": quiz_id,
-        "score": score,
-        "correct_answers": correct,
-        "total_questions": total,
-        "accuracy": accuracy
-    }
+    return await service.award_collection_activity(
+        user_id,
+        event_id,
+        content_type,
+        has_review=has_review,
+        has_memory_tag=has_memory_tag,
+    )

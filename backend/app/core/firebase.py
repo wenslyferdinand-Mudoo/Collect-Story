@@ -162,14 +162,36 @@ class FirestoreService:
         docs = self.db.collection("collections").where("userId", "==", user_id).limit(limit).stream()
         return [{"id": doc.id, **doc.to_dict()} for doc in docs]
 
-    def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
-        """Create new collection"""
-        collection_data["userId"] = user_id
-        collection_data["createdAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document()
-        doc_ref.set(collection_data)
-        collection_data["id"] = doc_ref.id
-        return collection_data
+    def create_collection(
+        self,
+        user_id: str,
+        collection_data: Dict[str, Any],
+        document_id: Optional[str] = None,
+    ):
+        """Create a collection item once without overwriting an existing document."""
+        collection_data = {
+            **collection_data,
+            "userId": user_id,
+            "createdAt": firestore.SERVER_TIMESTAMP,
+        }
+        collection_ref = self.db.collection("collections")
+        doc_ref = (
+            collection_ref.document(document_id)
+            if document_id
+            else collection_ref.document()
+        )
+
+        @firestore.transactional
+        def _create_or_get(transaction):
+            snapshot = doc_ref.get(transaction=transaction)
+            if snapshot.exists:
+                existing = snapshot.to_dict() or {}
+                return {"id": doc_ref.id, **existing}
+
+            transaction.create(doc_ref, collection_data)
+            return {"id": doc_ref.id, **collection_data}
+
+        return _create_or_get(self.db.transaction())
 
     def get_collection_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
         """Get a collection item by its document id."""
@@ -241,46 +263,11 @@ class FirestoreService:
         doc = self.db.collection("userStats").document(user_id).get()
         return doc.to_dict() if doc.exists else None
 
-    def update_user_stats(self, user_id: str, stats: Dict[str, Any]):
-        """Update user stats (XP, level, etc.)"""
-        stats["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("userStats").document(user_id).set(stats, merge=True)
-        return stats
-
-    def add_xp(self, user_id: str, xp_amount: int, reason: str):
-        """Add XP to user"""
-        stats_ref = self.db.collection("userStats").document(user_id)
-
-        @firestore.transactional
-        def update_in_transaction(transaction, stats_ref, xp_amount):
-            snapshot = stats_ref.get(transaction=transaction)
-            current_stats = snapshot.to_dict() or {"totalXp": 0, "currentLevel": 1}
-
-            new_xp = current_stats.get("totalXp", 0) + xp_amount
-            new_level = calculate_level(new_xp)
-
-            transaction.update(stats_ref, {
-                "totalXp": new_xp,
-                "currentLevel": new_level,
-                "updatedAt": firestore.SERVER_TIMESTAMP
-            })
-
-            return new_xp, new_level
-
-        transaction = self.db.transaction()
-        return update_in_transaction(transaction, stats_ref, xp_amount)
-
     # Streaks
     def get_user_streak(self, user_id: str) -> Optional[Dict[str, Any]]:
         """Get user's streak data"""
         doc = self.db.collection("streaks").document(user_id).get()
         return doc.to_dict() if doc.exists else None
-
-    def update_streak(self, user_id: str, streak_data: Dict[str, Any]):
-        """Update user's streak"""
-        streak_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("streaks").document(user_id).set(streak_data, merge=True)
-        return streak_data
 
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
