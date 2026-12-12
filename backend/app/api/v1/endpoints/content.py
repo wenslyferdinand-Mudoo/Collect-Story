@@ -479,7 +479,7 @@ async def discover_content(
 
 
 # ====================
-# Internal Endpoints (for Flutter with API key)
+# Internal Endpoints (Firebase ID token required)
 # ====================
 
 @router.get("/internal/tmdb-proxy")
