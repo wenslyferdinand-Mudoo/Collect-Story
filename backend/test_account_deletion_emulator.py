@@ -125,6 +125,11 @@ def test_collection_api_writes_only_canonical_path_and_rewards_once():
     for doc in client.collection("collections").where("userId", "==", uid).stream():
         doc.reference.delete()
     client.collection("users").document(uid).set({"totalXp": 0, "currentLevel": 1})
+    client.collection("contentCache").document("movie_42").set({
+        "content": {"id": 42, "title": "Verified emulator fixture"},
+        "cachedAt": datetime.now(timezone.utc),
+        "ttl": 3600,
+    })
 
     payload = CollectionItemCreate(
         content_id="42",
@@ -159,7 +164,6 @@ def test_collection_api_writes_only_canonical_path_and_rewards_once():
 
 def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
     import asyncio
-    from app.core.firebase import FirestoreService, get_firestore_client, initialize_firebase
     from app.api.v1.endpoints import collections as collection_endpoint
     from datetime import timedelta
 
@@ -182,7 +186,6 @@ def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
         })
     batch.commit()
 
-    from app.core.firebase import FirestoreService
     service = FirestoreService()
     monkeypatch.setattr(collection_endpoint, "get_db_service", lambda: service)
 
