@@ -3,7 +3,7 @@ Collect Story - Content Endpoints
 Proxy to TMDb and AniList APIs with caching
 """
 
-from typing import Optional, List
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
