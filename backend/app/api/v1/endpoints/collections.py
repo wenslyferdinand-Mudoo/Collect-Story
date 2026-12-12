@@ -5,7 +5,7 @@ User collection management
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
@@ -50,19 +50,18 @@ def _award_collection_metadata(
         )
         marker_updates["memoryTagXpAwarded"] = True
     if marker_updates:
-        db.update_collection(item_id, marker_updates)
+        db.update_collection(user_id, item_id, marker_updates)
     return marker_updates
 
 
 class CollectionItemCreate(BaseModel):
-    content_id: str
-    content_type: str  # movie, tv, anime, manga
+    content_id: str = Field(alias="contentId")
+    content_type: str = Field(alias="contentType")  # movie, tv, anime, manga
     title: str
-    poster_url: Optional[str] = None
-    posterPath: Optional[str] = None
+    poster_url: Optional[str] = Field(default=None, alias="posterPath")
     rating: Optional[int] = None
-    memory_tags: Optional[List[str]] = None
-    notes: Optional[str] = None
+    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag")
+    notes: Optional[str] = Field(default=None, alias="review")
 
     class Config:
         allow_population_by_field_name = True
@@ -70,11 +69,10 @@ class CollectionItemCreate(BaseModel):
 
 class CollectionItemUpdate(BaseModel):
     title: Optional[str] = None
-    poster_url: Optional[str] = None
-    posterPath: Optional[str] = None
+    poster_url: Optional[str] = Field(default=None, alias="posterPath")
     rating: Optional[int] = None
-    memory_tags: Optional[List[str]] = None
-    notes: Optional[str] = None
+    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTags")
+    notes: Optional[str] = Field(default=None, alias="review")
     isFavorite: Optional[bool] = None
     watchlist: Optional[bool] = None
     isRewatched: Optional[bool] = None
@@ -82,6 +80,9 @@ class CollectionItemUpdate(BaseModel):
     watchedDate: Optional[str] = None
     memoryTag: Optional[str] = None
     review: Optional[str] = None
+
+    class Config:
+        allow_population_by_field_name = True
 
 
 @router.get("/")
@@ -192,7 +193,7 @@ async def update_collection_item(
 ):
     """Update an item in the user's collection"""
     db = get_db_service()
-    existing = db.get_collection_by_id(item_id)
+    existing = db.get_collection_by_id(current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
