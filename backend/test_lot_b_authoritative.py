@@ -41,7 +41,9 @@ class DocRef:
         self.data = {}
         self.children = {}
     def collection(self, name):
-        return CollectionRef(self, name)
+        if name not in self.children:
+            self.children[name] = {}
+        return CollectionRef(self, name, self.children[name])
     def get(self, transaction=None):
         return Snapshot(self)
     def set(self, data, merge=False):
@@ -49,13 +51,23 @@ class DocRef:
 
 
 class CollectionRef:
-    def __init__(self, parent, name):
+    def __init__(self, parent, name, docs=None):
         self.parent = parent
         self.name = name
-        self.docs = {}
+        self.docs = docs if docs is not None else {}
     def document(self, doc_id):
         if doc_id not in self.docs:
             self.docs[doc_id] = DocRef(doc_id, f"{self.parent.path}/{self.name}/{doc_id}")
+        return self.docs[doc_id]
+
+
+class RootCollection:
+    def __init__(self, name, docs):
+        self.name = name
+        self.docs = docs
+    def document(self, doc_id):
+        if doc_id not in self.docs:
+            self.docs[doc_id] = DocRef(doc_id, f"{self.name}/{doc_id}")
         return self.docs[doc_id]
 
 
@@ -68,23 +80,9 @@ class FakeClient:
     def __init__(self):
         self.collections = {}
     def collection(self, name):
-        if name not in self.collections:
-            self.collections[name] = CollectionRef(DocRef(name, name), "__root__")
-            self.collections[name].docs = {}
-        return RootCollection(self, name)
+        return RootCollection(name, self.collections.setdefault(name, {}))
     def transaction(self):
         return Transaction()
-
-
-class RootCollection:
-    def __init__(self, client, name):
-        self.client = client
-        self.name = name
-    def document(self, doc_id):
-        docs = self.client.collections[self.name].docs
-        if doc_id not in docs:
-            docs[doc_id] = DocRef(doc_id, f"{self.name}/{doc_id}")
-        return docs[doc_id]
 
 
 def install_fake_transactions(monkeypatch, client):
@@ -130,88 +128,129 @@ def test_event_keys_are_scoped_by_source_and_source_id():
     assert gamification.event_document_id("quiz", "42") != gamification.event_document_id("collection", "42")
 
 
-def test_quiz_score_is_recomputed_from_server_questions(monkeypatch):
-    class QuizDoc:
-        exists = True
-        def to_dict(self):
-            return {"questions": [
-                {"options": ["a", "b"], "correct_answer": 1},
-                {"options": ["c", "d"], "correct_answer": 0},
-            ]}
-    class ResultDoc:
-        exists = False
-    class ResultRef:
-        def get(self):
-            return ResultDoc()
-        def set(self, data, merge=False):
-            self.data = data
-    class UserResults:
-        def document(self, uid):
-            return self
-        def collection(self, name):
-            return self
-        def document_result(self, quiz_id):
-            return result_ref
-    class QuizRef:
-        def document(self, quiz_id):
-            return self
-        def get(self):
-            return QuizDoc()
-    class Client:
-        def collection(self, name):
-            return QuizRef() if name == "quizzes" else UserResults()
-    result_ref = ResultRef()
+def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
+    client = FakeClient()
+    client.collection("quizzes").document("quiz-1").set({
+        "questions": [
+            {"options": ["a", "b"], "correct_answer": 1},
+            {"options": ["c", "d"], "correct_answer": 0},
+        ]
+    })
     awarded = []
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: Client())
-    monkeypatch.setattr(
-        gamification, "award_verified_event",
-        lambda uid, source, source_id, amount, **kwargs: (
-            awarded.append((uid, source, source_id, amount)) or
-            {"awardedXp": amount, "totalXp": 10, "leveledUp": False}
-        ),
-    )
+    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
+    def award(uid, source, source_id, amount, **kwargs):
+        awarded.append((uid, source, source_id, amount))
+        return {"awardedXp": amount, "totalXp": 10, "leveledUp": False}
+    monkeypatch.setattr(gamification, "award_verified_event", award)
     monkeypatch.setattr(gamification, "check_and_unlock_badges", lambda uid: [])
-    # Patch the result path chain to return the in-memory result reference.
-    original_collection = UserResults.collection
-    def collection(self, name):
-        return self
-    def document(self, uid):
-        return self
-    def result_document(self, quiz_id):
-        return result_ref
-    UserResults.collection = collection
-    UserResults.document = result_document
+
     result = gamification.complete_verified_quiz("alice", "quiz-1", [1, 0])
+    repeated = gamification.complete_verified_quiz("alice", "quiz-1", [1, 0])
     assert result["score"] == 100
     assert result["correct_answers"] == 2
-    assert awarded == [("alice", "quiz_completion", "quiz-1", gamification.QUIZ_XP_MAX)]
+    assert repeated["score"] == 100
+    assert len(awarded) == 1
+    assert awarded[0] == ("alice", "quiz_completion", "quiz-1", gamification.QUIZ_XP_MAX)
 
 
 def test_quiz_rejects_out_of_range_answers(monkeypatch):
-    class QuizDoc:
-        exists = True
-        def to_dict(self):
-            return {"questions": [{"options": ["a"], "correct_answer": 0}]}
-    class QuizRef:
-        def document(self, quiz_id):
-            return self
-        def get(self):
-            return QuizDoc()
-    class Client:
-        def collection(self, name):
-            return QuizRef()
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: Client())
+    client = FakeClient()
+    client.collection("quizzes").document("quiz-1").set({
+        "questions": [{"options": ["a"], "correct_answer": 0}]
+    })
+    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
     with pytest.raises(ValueError):
         gamification.complete_verified_quiz("alice", "quiz-1", [999])
+
+
+class FakeQuery:
+    def __init__(self, docs):
+        self.docs = docs
+        self.filters = []
+    def where(self, field, operator, value):
+        self.filters.append((field, operator, value))
+        return self
+    def stream(self):
+        return self.docs
+
+
+class FakeDeleteDoc:
+    def __init__(self, path):
+        self.reference = type("Reference", (), {"path": path})()
+
+
+class FakeDeleteCollection:
+    def __init__(self, name, docs):
+        self.name = name
+        self.docs = docs
+    def document(self, uid):
+        return type("Reference", (), {"path": f"{self.name}/{uid}"})()
+    def where(self, field, operator, value):
+        return FakeQuery([FakeDeleteDoc(f"{self.name}/owned-by-{value}")])
+
+
+class FakeDeleteDb:
+    def __init__(self, fail=False):
+        self.deleted = []
+        self.queries = []
+        self.fail = fail
+    def collection(self, name):
+        return FakeDeleteCollection(name, [])
+    def recursive_delete(self, ref):
+        self.deleted.append(ref.path)
+        if self.fail and ref.path == "users/alice":
+            raise RuntimeError("simulated Firestore failure")
+
+
+@pytest.mark.asyncio
+async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
+    from app.api.v1.endpoints import users
+    db = FakeDeleteDb()
+    auth_deleted = []
+    monkeypatch.setattr(users, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(users, "initialize_firebase", lambda: None)
+    monkeypatch.setattr(users.firebase_auth, "delete_user", lambda uid: auth_deleted.append(uid))
+    auth_time = datetime.now(timezone.utc).timestamp()
+    result = await users.delete_my_account({
+        "id": "alice", "firebase_user": {"auth_time": auth_time},
+    })
+    assert result == {"deleted": True}
+    assert "users/alice" in db.deleted
+    assert "userStats/alice" in db.deleted
+    assert "streaks/alice" in db.deleted
+    assert "userQuizResults/alice" in db.deleted
+    assert "collections/owned-by-alice" in db.deleted
+    assert "viewingHistory/owned-by-alice" in db.deleted
+    assert auth_deleted == ["alice"]
+
+
+@pytest.mark.asyncio
+async def test_delete_account_does_not_delete_auth_if_firestore_cleanup_fails(monkeypatch):
+    from app.api.v1.endpoints import users
+    db = FakeDeleteDb(fail=True)
+    auth_deleted = []
+    monkeypatch.setattr(users, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(users, "initialize_firebase", lambda: None)
+    monkeypatch.setattr(users.firebase_auth, "delete_user", lambda uid: auth_deleted.append(uid))
+    auth_time = datetime.now(timezone.utc).timestamp()
+    with pytest.raises(HTTPException) as exc:
+        await users.delete_my_account({
+            "id": "alice", "firebase_user": {"auth_time": auth_time},
+        })
+    assert exc.value.status_code == 503
+    assert auth_deleted == []
 
 
 @pytest.mark.asyncio
 async def test_delete_account_requires_recent_firebase_authentication(monkeypatch):
     from app.api.v1.endpoints import users
+    monkeypatch.setattr(
+        users, "get_firestore_client",
+        lambda: (_ for _ in ()).throw(AssertionError("Firestore must not be touched")),
+    )
     with pytest.raises(HTTPException) as exc:
         await users.delete_my_account({
-            "id": "alice",
-            "firebase_user": {"auth_time": 1},
+            "id": "alice", "firebase_user": {"auth_time": 1},
         })
     assert exc.value.status_code == 401
     assert exc.value.detail == "requires-recent-login"
