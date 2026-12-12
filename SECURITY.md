@@ -8,8 +8,8 @@
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           CLIENT (Flutter)                                  │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐              │
-│  │   AUCUN SECRET  │  │  Firebase Auth  │  │   Internal API  │              │
-│  │   TMDb/AniList  │  │     Token       │  │     Key         │              │
+│  │   AUCUN SECRET  │  │  Firebase Auth  │  │ Public Backend  │              │
+│  │   Fournisseurs  │  │   ID Token      │  │      URL        │              │
 │  └─────────────────┘  └─────────────────┘  └─────────────────┘              │
 └─────────────────────────────────────────────────────────────────────────────┘
          │                       │                       │
@@ -71,19 +71,17 @@ FIREBASE_CLIENT_EMAIL=firebase-adminsdk@....iam.gserviceaccount.com
 JWT_SECRET=openssl_rand_hex_32_chars_minimum
 ```
 
-### Frontend (`flutter/.env`)
+### Frontend (configuration publique au build)
+
+Flutter reçoit uniquement l'URL publique FastAPI et les identifiants client Firebase publics via `--dart-define` ou `--dart-define-from-file`. Aucun secret fournisseur, Firebase Admin ou clé interne n'est distribué dans l'application.
 
 ```bash
-# Uniquement l'URL de l'API
-API_BASE_URL=https://api.collectstory.app/api/v1
-
-# Clé interne (non secrète, usage: rate limiting)
-INTERNAL_API_KEY=flutter_collectstory_dev_key
-
-# Firebase Client (public par conception)
-FIREBASE_WEB_API_KEY=AIzaSy... (ceci est PUBLIC)
+cp firebase.defines.example.json firebase.defines.json
+flutter run --dart-define-from-file=firebase.defines.json
 ```
 
+Le fichier local `firebase.defines.json` est ignoré par Git. Les clés TMDb, YouTube, les secrets AniList OAuth et les clés internes restent dans l'environnement backend.
+ 
 ## 🛡️ Layers de Sécurité
 
 ### 1. Transport (HTTPS/TLS)
