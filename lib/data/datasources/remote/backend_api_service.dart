@@ -366,7 +366,7 @@ class BackendApiService {
   // ====================
 
   Future<Response<List<dynamic>>> getUserCollections() async {
-    return _dio.get<List<dynamic>>('/api/v1/collections');
+    return _dio.get<List<dynamic>>('/api/v1/collections/');
   }
 
   Future<Response<Map<String, dynamic>>> addToCollection(
