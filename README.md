@@ -87,6 +87,11 @@ lib/
 - Les quiz doivent exister dans la collection serveur `quizzes`. Le client soumet uniquement les index de réponses ; le backend recalcule le score à partir des bonnes réponses conservées sur le serveur.
 - Le seuil linéaire est `XP(n) = round(100 × n × 1.5)`. Il représente le total XP nécessaire pour atteindre le niveau n ; il ne s'agit pas d'une formule de récompense par événement.
 
+
+#### Compatibilité des anciennes versions
+
+Cette évolution change les contrats de sécurité : les routes gamification, quiz et collections exigent désormais un Firebase ID token. Les anciennes versions qui envoient uniquement le JWT backend recevront une réponse 401. L'ancien endpoint `POST /api/v1/gamification/award-xp` est supprimé (404) ; les anciennes soumissions de quiz qui envoient un score calculé par le client ne sont plus acceptées. Les écritures directes client des champs XP, niveau, badges, streak et compteurs sont refusées par Firestore Rules. Une mise à jour Flutter est nécessaire avant d'activer cette version backend.
+
 #### Migration historique
 
 Depuis le dossier `backend`, exécuter d'abord :
