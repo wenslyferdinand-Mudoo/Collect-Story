@@ -98,8 +98,14 @@ class DioClient {
             }
           }
 
-          // Convert Dio errors to custom exceptions
-          _handleDioError(error);
+          // Preserve the account-deletion reauthentication signal so the
+          // repository can display the specific requires-recent-login action.
+          final detail = error.response?.data is Map
+              ? error.response?.data['detail']?.toString()
+              : null;
+          if (detail != 'requires-recent-login') {
+            _handleDioError(error);
+          }
           return handler.next(error);
         },
       ),
@@ -109,7 +115,11 @@ class DioClient {
   bool _requiresFirebaseAuthentication(String path) {
     return path.startsWith('/api/v1/content/') ||
         path.startsWith('/api/v1/youtube/') ||
-        path.startsWith('/api/v1/search/');
+        path.startsWith('/api/v1/search/') ||
+        path.startsWith('/api/v1/collections/') ||
+        path.startsWith('/api/v1/gamification/') ||
+        path.startsWith('/api/v1/quiz/') ||
+        path == '/api/v1/users/me';
   }
 
   Future<bool> _handleTokenRefresh() async {
