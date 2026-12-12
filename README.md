@@ -281,3 +281,26 @@ Pour toute question ou suggestion, contactez-nous à : support@collectstory.app
 ---
 
 **Collect Story** - *Le cerveau de ta vie cinématographique*
+
+## Collection storage migration (Lot B)
+
+The application collection API now reads and writes the canonical path
+`users/{uid}/collection/{itemId}` through the backend Firebase Admin SDK.
+Flutter may read its own canonical documents, but client create/update/delete
+operations are denied by `firestore.rules`. XP, streaks, counters and badge
+qualification are computed by the backend and protected by idempotency keys.
+
+Existing documents in the legacy root `collections` collection are not
+silently discarded. Review the migration before changing the deployed backend:
+
+```bash
+cd backend
+python scripts/migrate_legacy_collections.py                 # dry-run
+python scripts/migrate_legacy_collections.py --apply --delete-legacy
+```
+
+The second command copies eligible documents to the canonical per-user path,
+verifies each destination, then deletes its legacy source. It is an operator
+action and was not executed as part of CI or this pull request. Account deletion
+continues to purge both canonical nested data and any remaining legacy root
+documents so retries remain complete.
