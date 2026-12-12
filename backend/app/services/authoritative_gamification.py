@@ -237,9 +237,16 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     for answer, question in zip(answers, questions):
         if not isinstance(answer, int) or isinstance(answer, bool):
             raise ValueError("Answers must be integer option indexes")
-        expected = question.get("correct_answer") if isinstance(question, dict) else None
+        if not isinstance(question, dict):
+            raise ValueError("Stored quiz question is malformed")
+        expected = question.get("correct_answer")
         options = question.get("options", [])
-        if not isinstance(expected, int) or answer < 0 or answer >= len(options):
+        if (
+            not isinstance(expected, int)
+            or not isinstance(options, list)
+            or answer < 0
+            or answer >= len(options)
+        ):
             raise ValueError("Stored quiz is malformed or answer index is invalid")
         if answer == expected:
             correct += 1
