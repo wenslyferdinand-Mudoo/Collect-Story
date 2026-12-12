@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
 import 'package:dartz/dartz.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
@@ -448,8 +449,8 @@ class AuthRepositoryImpl implements AuthRepository {
     return _mapFirebaseUserToEntity(u);
   }
 
-  /// Delete both the Firestore user document and the Firebase Auth account.
-  /// Required for App Store / Play Store compliance (Apple GR 5.1.1(v)).
+  /// Delete the account through the trusted backend cascade.
+  /// Firestore documents are never deleted directly by the client.
   Future<Either<Failure, void>> deleteAccount() async {
     try {
       final user = _firebaseAuth.currentUser;
@@ -459,30 +460,50 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       }
       final uid = user.uid;
-      // Firestore first — if it fails we still have the auth account to retry.
-      try {
-        await _firestoreUserService.deleteUserDoc(uid);
-      } catch (e) {
-        _logger.w('Could not delete Firestore user doc: $e');
+
+      // Ensure the request uses the current Firebase ID token. The backend
+      // checks auth_time and returns requires-recent-login when needed.
+      final idToken = await user.getIdToken(true);
+      if (idToken == null || idToken.isEmpty) {
+        return const Left(
+          AuthenticationFailure(message: 'Session Firebase invalide.'),
+        );
       }
-      await user.delete();
-      try {
-        await _googleSignIn.signOut();
-      } catch (_) {/* ignore */}
+      await _backendApi.deleteMyAccount();
+
+      // The backend has deleted Firestore ownership data and Firebase Auth.
+      // Clear local state only after it confirms success.
       await _tokenManager.clearTokens();
-      _logger.w('[Auth] Account permanently deleted: $uid');
+      await _googleSignIn.signOut();
+      await _firebaseAuth.signOut();
+      _logger.w('[Auth] Account permanently deleted by backend: $uid');
       return const Right(null);
     } on FirebaseAuthException catch (e) {
       _logger.e('deleteAccount FirebaseAuthException: ${e.code}');
       if (e.code == 'requires-recent-login') {
         return const Left(
           AuthenticationFailure(
-            message: 'Pour supprimer votre compte, reconnectez-vous puis '
-                'réessayez (sécurité Firebase).',
+            message: 'Pour supprimer votre compte, reconnectez-vous puis réessayez.',
           ),
         );
       }
       return Left(_mapFirebaseAuthError(e));
+    } on DioException catch (e) {
+      final responseData = e.response?.data;
+      final detail = responseData is Map ? responseData['detail']?.toString() : null;
+      if (detail == 'requires-recent-login') {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Session trop ancienne. Reconnectez-vous avant de supprimer votre compte.',
+          ),
+        );
+      }
+      _logger.e('Backend account deletion failed: ${e.message}');
+      return Left(
+        ServerFailure(
+          message: detail ?? 'Le serveur n’a pas pu terminer la suppression. Réessayez.',
+        ),
+      );
     } catch (e) {
       _logger.e('deleteAccount error: $e');
       return Left(
