@@ -48,9 +48,6 @@ dependencies:
   fl_chart: ^1.2.0
   syncfusion_flutter_charts: ^33.2.5
 
-  # Environment Variables
-  flutter_dotenv: ^6.0.1
-
   # Utilities
   freezed_annotation: ^2.4.1
   json_annotation: ^4.8.1
@@ -101,7 +98,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env
     - assets/images/
     - assets/icons/
     - assets/animations/
