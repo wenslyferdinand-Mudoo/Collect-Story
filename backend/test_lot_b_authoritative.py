@@ -329,3 +329,45 @@ async def test_delete_account_is_retryable_when_auth_user_is_already_gone(monkey
     assert await users.delete_my_account(current_user) == {"deleted": True}
     assert calls["count"] == 2
     assert all("bob" not in path for path in db.deleted)
+
+
+@pytest.mark.asyncio
+async def test_gamification_routes_require_firebase_and_reject_client_reward_fields(monkeypatch):
+    from httpx import ASGITransport, AsyncClient
+    from main import app
+    from app.core import firebase as firebase_module
+    from app.core import security as security_module
+    from app.api.v1.endpoints import gamification as endpoints
+
+    async def verified(_token):
+        return {"uid": "alice", "email": "alice@example.test"}
+
+    monkeypatch.setattr(security_module, "verify_firebase_id_token", verified)
+    monkeypatch.setattr(firebase_module, "verify_firebase_token", verified)
+    monkeypatch.setattr(
+        endpoints, "complete_verified_quiz",
+        lambda uid, quiz_id, answers: {
+            "quiz_id": quiz_id, "score": 0, "correct_answers": 0,
+            "total_questions": len(answers), "xp_earned": 0,
+        },
+    )
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        unauthorized = await client.post("/api/v1/gamification/record-activity")
+        assert unauthorized.status_code == 401
+
+        removed = await client.post(
+            "/api/v1/gamification/award-xp",
+            headers={"Authorization": "Bearer firebase-test"},
+            json={"amount": 10000, "source": "forged"},
+        )
+        assert removed.status_code == 404
+
+        quiz = await client.post(
+            "/api/v1/gamification/quiz/complete?quiz_id=quiz-1&score=100&correct_answers=100&total_questions=100",
+            headers={"Authorization": "Bearer firebase-test"},
+            json={"answers": [0]},
+        )
+        assert quiz.status_code == 200, quiz.text
+        assert quiz.json()["score"] == 0
+        assert quiz.json()["correct_answers"] == 0
