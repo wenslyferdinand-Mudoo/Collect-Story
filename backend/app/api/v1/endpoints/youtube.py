@@ -4,13 +4,10 @@ Proxy for YouTube Data API v3.
 API key is kept server-side — never returned to the client.
 """
 
-from typing import Optional
-
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.security import get_current_firebase_user
 from app.services.youtube_service import youtube_service
-from fastapi import Depends
 
 router = APIRouter()
 
