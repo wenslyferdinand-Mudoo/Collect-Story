@@ -164,9 +164,12 @@ async def add_to_collection(
             current_user["id"], "collection_item", item_id,
             max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
         )
+        metadata_markers = _award_collection_metadata(
+            current_user["id"], item_id, item.notes, item.memory_tags, existing, db
+        )
         record_activity(current_user["id"])
         badges = check_and_unlock_badges(current_user["id"])
-        return {**existing, "gamification": event, "new_badges": badges}
+        return {**existing, **metadata_markers, "gamification": event, "new_badges": badges}
 
     collection_data = {
         "contentId": item.content_id,
