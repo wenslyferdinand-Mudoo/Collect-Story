@@ -124,8 +124,9 @@ def test_daily_xp_cap_is_enforced_in_transaction(monkeypatch):
 
 
 def test_event_keys_are_scoped_by_source_and_source_id():
-    assert gamification.event_document_id("quiz", "42") == gamification.event_document_id("quiz", "42")
-    assert gamification.event_document_id("quiz", "42") != gamification.event_document_id("collection", "42")
+    same_event = gamification.event_document_id("quiz", "42")
+    assert same_event == gamification.event_document_id("quiz", "42")
+    assert same_event != gamification.event_document_id("collection", "42")
 
 
 def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
@@ -364,7 +365,11 @@ async def test_gamification_routes_require_firebase_and_reject_client_reward_fie
         assert removed.status_code == 404
 
         quiz = await client.post(
-            "/api/v1/gamification/quiz/complete?quiz_id=quiz-1&score=100&correct_answers=100&total_questions=100",
+            "/api/v1/gamification/quiz/complete",
+            params={
+                "quiz_id": "quiz-1", "score": 100,
+                "correct_answers": 100, "total_questions": 100,
+            },
             headers={"Authorization": "Bearer firebase-test"},
             json={"answers": [0]},
         )
