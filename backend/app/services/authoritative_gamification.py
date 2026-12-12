@@ -187,9 +187,10 @@ def record_activity(uid: str):
 
 
 def check_and_unlock_badges(uid: str):
-    """Evaluate server-derived profile counters and unlock eligible badges."""
+    """Unlock server-qualified badges and award their XP bonus exactly once."""
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
+
     def total_items(data: dict) -> int:
         return sum(
             int(data.get(key, 0))
@@ -201,21 +202,22 @@ def check_and_unlock_badges(uid: str):
                 "totalComics",
             )
         )
+
     badge_rules = (
-        ("first_watch", lambda d: total_items(d) >= 1),
-        ("cinema_explorer", lambda d: int(d.get("totalMovies", 0)) >= 5),
-        ("anime_starter", lambda d: int(d.get("totalAnime", 0)) >= 1),
-        ("critic", lambda d: int(d.get("totalReviews", 0)) >= 10),
-        ("memory_builder", lambda d: int(d.get("totalMemoryTags", 0)) >= 10),
-        ("100_collection_club", lambda d: total_items(d) >= 100),
-        ("500_collection_club", lambda d: total_items(d) >= 500),
-        ("legendary_collector", lambda d: total_items(d) >= 1000),
-        ("streak_7", lambda d: int(d.get("currentStreak", 0)) >= 7),
-        ("consistency_master", lambda d: int(d.get("currentStreak", 0)) >= 30),
-        ("streak_365", lambda d: int(d.get("currentStreak", 0)) >= 365),
-        ("level_20", lambda d: int(d.get("currentLevel", 1)) >= 20),
-        ("level_50", lambda d: int(d.get("currentLevel", 1)) >= 50),
-        ("quiz_wizard", lambda d: int(d.get("perfectQuizCount", 0)) >= 10),
+        ("first_watch", lambda data: total_items(data) >= 1, 10),
+        ("cinema_explorer", lambda data: int(data.get("totalMovies", 0)) >= 5, 25),
+        ("anime_starter", lambda data: int(data.get("totalAnime", 0)) >= 1, 15),
+        ("critic", lambda data: int(data.get("totalReviews", 0)) >= 10, 50),
+        ("memory_builder", lambda data: int(data.get("totalMemoryTags", 0)) >= 10, 50),
+        ("100_collection_club", lambda data: total_items(data) >= 100, 150),
+        ("500_collection_club", lambda data: total_items(data) >= 500, 400),
+        ("legendary_collector", lambda data: total_items(data) >= 1000, 1000),
+        ("streak_7", lambda data: int(data.get("currentStreak", 0)) >= 7, 75),
+        ("consistency_master", lambda data: int(data.get("currentStreak", 0)) >= 30, 200),
+        ("streak_365", lambda data: int(data.get("currentStreak", 0)) >= 365, 5000),
+        ("level_20", lambda data: int(data.get("currentLevel", 1)) >= 20, 300),
+        ("level_50", lambda data: int(data.get("currentLevel", 1)) >= 50, 2000),
+        ("quiz_wizard", lambda data: int(data.get("perfectQuizCount", 0)) >= 10, 100),
     )
 
     @firestore.transactional
@@ -223,16 +225,69 @@ def check_and_unlock_badges(uid: str):
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
         existing = data.get("badges") or []
-        existing_ids = {item.get("id") for item in existing if isinstance(item, dict)}
+        existing_ids = {
+            item.get("id") for item in existing if isinstance(item, dict)
+        }
+        eligible = [
+            (badge_id, bonus)
+            for badge_id, qualifies, bonus in badge_rules
+            if badge_id not in existing_ids and qualifies(data)
+        ]
+        if not eligible:
+            return []
+
+        # Read every idempotency document before issuing any transaction writes.
+        event_refs = {
+            badge_id: user_ref.collection("xpHistory").document(
+                event_document_id("badge_unlock", badge_id)
+            )
+            for badge_id, _ in eligible
+        }
+        event_snapshots = {
+            badge_id: event_ref.get(transaction=transaction)
+            for badge_id, event_ref in event_refs.items()
+        }
+
+        today = datetime.now(timezone.utc).date().isoformat()
+        daily_awarded = (
+            int(data.get("dailyXpAwarded", 0))
+            if data.get("dailyXpDate") == today
+            else 0
+        )
+        total_xp = int(data.get("totalXp", 0))
         unlocked = []
-        for badge_id, qualifies in badge_rules:
-            if badge_id not in existing_ids and qualifies(data):
-                unlocked.append({
-                    "id": badge_id,
-                    "unlockedAt": datetime.now(timezone.utc).isoformat(),
+        for badge_id, bonus in eligible:
+            event_ref = event_refs[badge_id]
+            event_snapshot = event_snapshots[badge_id]
+            awarded = 0
+            if not event_snapshot.exists:
+                awarded = min(bonus, max(0, DAILY_XP_CAP - daily_awarded))
+                daily_awarded += awarded
+                total_xp += awarded
+                transaction.set(event_ref, {
+                    "eventId": event_ref.id,
+                    "source": "badge_unlock",
+                    "sourceId": badge_id,
+                    "awardedXp": awarded,
+                    "createdAt": firestore.SERVER_TIMESTAMP,
                 })
-        if unlocked:
-            transaction.set(user_ref, {"badges": existing + unlocked}, merge=True)
+            unlocked.append({
+                "id": badge_id,
+                "unlockedAt": datetime.now(timezone.utc).isoformat(),
+                "xpAwarded": awarded,
+            })
+
+        update = {"badges": existing + unlocked}
+        if any(not event_snapshots[badge_id].exists for badge_id, _ in eligible):
+            new_level = level_for_xp(total_xp)
+            update.update({
+                "totalXp": total_xp,
+                "currentLevel": new_level,
+                "levelTitle": level_title(new_level),
+                "dailyXpDate": today,
+                "dailyXpAwarded": daily_awarded,
+            })
+        transaction.set(user_ref, update, merge=True)
         return unlocked
 
     return apply(client.transaction())
