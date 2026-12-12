@@ -281,11 +281,15 @@ class FirestoreService:
         doc = self.db.collection("contentCache").document(cache_key).get()
         if doc.exists:
             data = doc.to_dict()
-            # Check if cache is still valid
+            # Check cache freshness using a real UTC clock, never the
+            # SERVER_TIMESTAMP sentinel (which is only valid in writes).
+            from datetime import datetime, timezone
             cached_at = data.get("cachedAt")
-            ttl = data.get("ttl", 3600)
-            if cached_at and (firestore.SERVER_TIMESTAMP - cached_at).seconds < ttl:
-                return data.get("content")
+            ttl = int(data.get("ttl", 3600))
+            if cached_at and hasattr(cached_at, "timestamp"):
+                age = (datetime.now(timezone.utc) - cached_at).total_seconds()
+                if 0 <= age < ttl:
+                    return data.get("content")
         return None
 
     def cache_content(self, content_id: str, content_type: str, content: Dict[str, Any], ttl: int = 3600):
