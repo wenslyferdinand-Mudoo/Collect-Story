@@ -60,7 +60,7 @@ class EnvConfig {
           defaultValue: 'collect-story.appspot.com');
   static const String firebaseIosBundleId =
       String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID',
-          defaultValue: 'com.collectstory.app');
+          defaultValue: 'com.collectstory.collectStory');
 
   static const String firebaseMacosApiKey =
       String.fromEnvironment('FIREBASE_MACOS_API_KEY');
