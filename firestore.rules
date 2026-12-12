@@ -121,8 +121,9 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    // Quiz answer keys are server-only; clients must use the sanitized API.
     match /quizzes/{id} {
-      allow read: if signedIn();
+      allow read: if false;
       allow write: if false;
     }
     match /userQuizResults/{uid} {
