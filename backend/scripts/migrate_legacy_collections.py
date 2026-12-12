@@ -41,6 +41,11 @@ def canonical_item(user_id: str, legacy_id: str, data: dict[str, Any]) -> tuple[
     return item_id, item
 
 
+def matches_canonical(existing: dict[str, Any], expected: dict[str, Any]) -> bool:
+    """Only treat an existing destination as migrated when payloads agree."""
+    return all(existing.get(key) == value for key, value in expected.items())
+
+
 def migrate(apply: bool = False, delete_legacy: bool = False) -> dict[str, int]:
     if delete_legacy and not apply:
         raise ValueError("--delete-legacy requires --apply")
@@ -59,7 +64,9 @@ def migrate(apply: bool = False, delete_legacy: bool = False) -> dict[str, int]:
         current = destination.get()
         if current.exists:
             existing = current.to_dict() or {}
-            if existing.get("userId") != user_id or existing.get("contentId") != item["contentId"] or existing.get("contentType") != item["contentType"]:
+            if not matches_canonical(existing, item):
+                # Preserve both copies when any canonical field diverges; an
+                # operator must reconcile the conflict before legacy deletion.
                 stats["conflicts"] += 1
                 continue
             stats["already_present"] += 1
@@ -71,7 +78,7 @@ def migrate(apply: bool = False, delete_legacy: bool = False) -> dict[str, int]:
         if apply and delete_legacy:
             # Re-read the destination before deleting the legacy source.
             verified = destination.get().to_dict() or {}
-            if verified.get("userId") == user_id and verified.get("contentId") == item["contentId"] and verified.get("contentType") == item["contentType"]:
+            if matches_canonical(verified, item):
                 legacy.reference.delete()
                 stats["deleted"] += 1
             else:
