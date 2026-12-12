@@ -216,7 +216,7 @@ async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
     monkeypatch.setattr(users, "initialize_firebase", lambda: None)
     monkeypatch.setattr(users.firebase_auth, "delete_user", lambda uid: auth_deleted.append(uid))
     auth_time = datetime.now(timezone.utc).timestamp()
-    result = await users.delete_my_account({
+    result = users.delete_my_account({
         "id": "alice", "firebase_user": {"auth_time": auth_time},
     })
     assert result == {"deleted": True}
@@ -338,7 +338,7 @@ async def test_delete_account_is_retryable_when_auth_user_is_already_gone(monkey
     auth_time = datetime.now(timezone.utc).timestamp()
     current_user = {"id": "alice", "firebase_user": {"auth_time": auth_time}}
 
-    assert await users.delete_my_account(current_user) == {"deleted": True}
+    assert users.delete_my_account(current_user) == {"deleted": True}
     assert await users.delete_my_account(current_user) == {"deleted": True}
     assert calls["count"] == 2
     assert all("bob" not in path for path in db.deleted)
