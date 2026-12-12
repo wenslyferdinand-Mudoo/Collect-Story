@@ -5,6 +5,7 @@
  */
 
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:injectable/injectable.dart';
 import '../../../../core/constants/env_config.dart';
 import '../../../../core/errors/exceptions.dart';
@@ -41,10 +42,22 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
 
   String get _baseUrl => EnvConfig.fastApiBaseUrl;
 
-  Map<String, dynamic> get _headers => {
-        'Content-Type': 'application/json',
-        'X-API-Key': EnvConfig.fastApiApiKey,
-      };
+  Future<Options> _firebaseOptions() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw const AuthenticationException(
+        'A Firebase session is required to access AniList content.',
+      );
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const AuthenticationException('Unable to obtain Firebase ID token.');
+    }
+    return Options(headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    });
+  }
 
   @override
   Future<List<AnimeModel>> searchAnime(String query, {int page = 1}) async {
@@ -56,7 +69,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
           'type': 'anime',
           'page': page,
         },
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       final results = response.data['results'] as List<dynamic>;
