@@ -27,20 +27,6 @@ class PermissionService {
     return true;
   }
 
-  static Future<bool> requestStoragePermission() async {
-    if (Platform.isAndroid) {
-      final sdkInt = await _getAndroidSdkVersion();
-      if (sdkInt >= 33) {
-        final photos = await Permission.photos.request();
-        return photos.isGranted;
-      } else {
-        final storage = await Permission.storage.request();
-        return storage.isGranted;
-      }
-    }
-    return true;
-  }
-
   static Future<bool> checkNotificationPermission() async {
     return (await Permission.notification.status).isGranted;
   }
@@ -49,13 +35,4 @@ class PermissionService {
     await openAppSettings();
   }
 
-  static Future<int> _getAndroidSdkVersion() async {
-    try {
-      if (Platform.isAndroid) {
-        final result = await Process.run('getprop', ['ro.build.version.sdk']);
-        return int.tryParse(result.stdout.toString().trim()) ?? 29;
-      }
-    } catch (_) {}
-    return 29;
-  }
 }
