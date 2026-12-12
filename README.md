@@ -319,11 +319,11 @@ keyPassword=YOUR_KEY_PASSWORD
 Create the upload keystore locally with keytool:
 
 ~~~bash
-keytool -genkeypair -v -keystore collect-story-upload.jks -keyalg RSA -keysize 4096 -validity 10000 -alias collect-story-upload
+keytool -genkeypair -v -keystore android/app/collect-story-upload.jks -keyalg RSA -keysize 4096 -validity 10000 -alias collect-story-upload
 ~~~
 
 Keep the JKS file and key.properties outside commits and backups. For GitHub Actions, create these repository Actions secrets:
-- ANDROID_KEYSTORE_BASE64: base64 encoding of the JKS file (Linux: base64 -w0 collect-story-upload.jks; PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("collect-story-upload.jks"))).
+- ANDROID_KEYSTORE_BASE64: base64 encoding of the JKS file (Linux: base64 -w0 android/app/collect-story-upload.jks; PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("collect-story-upload.jks"))).
 - ANDROID_KEY_ALIAS: the alias passed to keytool.
 - ANDROID_KEY_PASSWORD: private-key password.
 - ANDROID_STORE_PASSWORD: keystore password.

@@ -258,7 +258,7 @@ jobs:
           cd android
           ./gradlew :app:processReleaseMainManifest --no-daemon
           cd ..
-          manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep -E '/release/.*merged_manifest|/release/.*merged_manifests' | head -n 1)"
+          manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep -E '/merged_manifests?/release/' | head -n 1)"
           test -n "$manifest"
           echo "Merged release manifest: $manifest"
           grep -E 'uses-permission|uses-sdk' "$manifest" || true
@@ -272,6 +272,19 @@ jobs:
             echo "::error::uses-sdk must be managed by Gradle."
             exit 1
           fi
+      - name: Verify release signing fails closed without credentials
+        shell: bash
+        run: |
+          set +e
+          output="$(cd android && ./gradlew :app:validateReleaseSigning --no-daemon 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "::error::Release signing unexpectedly succeeded without a configured keystore."
+            exit 1
+          fi
+          printf '%s' "$output" | grep -q "Release signing is not configured"
       - name: Check Android release secrets are available
         id: release_secrets
         shell: bash
