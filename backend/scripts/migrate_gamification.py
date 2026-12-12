@@ -7,7 +7,7 @@ import argparse
 import json
 
 from app.core.firebase import get_firestore_client
-from app.services.authoritative_gamification import level_for_xp, level_title
+from app.services.authoritative_gamification import level_for_xp, level_title, xp_for_level
 
 
 def _integer(value, default=0):
@@ -21,9 +21,21 @@ def build_migration(user_data, legacy_stats, legacy_streak):
         "userStats.totalXp": _integer(legacy_stats.get("totalXp"), -1),
     }
     valid = [value for value in candidates.values() if value >= 0]
-    total_xp = max(valid, default=0)  # Never sum potentially duplicated ledgers.
-    conflicts = len(set(valid)) > 1
+    level_candidates = {
+        "users.level": _integer(user_data.get("level"), -1),
+        "userStats.currentLevel": _integer(legacy_stats.get("currentLevel"), -1),
+    }
+    valid_levels = [value for value in level_candidates.values() if value >= 1]
+    total_xp = max(valid, default=-1)  # Never sum potentially duplicated ledgers.
+    if total_xp < 0:
+        inferred_level = max(valid_levels, default=1)
+        total_xp = xp_for_level(inferred_level) if inferred_level > 1 else 0
     level = level_for_xp(total_xp)
+    conflicts = (
+        len(set(valid)) > 1
+        or len(set(valid_levels)) > 1
+        or any(candidate != level for candidate in valid_levels)
+    )
     result = {
         "totalXp": total_xp,
         "currentLevel": level,
@@ -57,6 +69,7 @@ def main():
     db = get_firestore_client()
     users = db.collection("users").stream()
     report = []
+    applied_count = 0
     for user_snapshot in users:
         uid = user_snapshot.id
         user_data = user_snapshot.to_dict() or {}
@@ -73,13 +86,15 @@ def main():
             "xp_candidates": candidates,
             "proposed": proposed,
         })
-        if args.apply:
+        if args.apply and not conflict:
             db.collection("users").document(uid).set(proposed, merge=True)
+            applied_count += 1
 
     print(json.dumps({
         "mode": "apply" if args.apply else "dry-run",
         "users_scanned": len(report),
         "conflicts_requiring_review": sum(1 for item in report if item["conflict"]),
+        "documents_applied": applied_count,
         "results": report,
     }, default=str, indent=2))
 
