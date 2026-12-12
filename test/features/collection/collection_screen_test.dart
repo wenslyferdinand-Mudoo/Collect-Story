@@ -83,7 +83,7 @@ void main() {
       'withReview': 0,
       'withMemoryTag': 0,
       'favorites': 0,
-      'totalXp': 0,
+      'totalXp': 42,
     });
 
     final testItems = [
@@ -126,14 +126,19 @@ void main() {
       'withReview': 2,
       'withMemoryTag': 1,
       'favorites': 2,
-      'totalXp': 70,
+      'totalXp': 42,
     });
   });
 }
 
 class FakeBackendApiService extends Fake implements BackendApiService {}
 
-class FakeGamificationEngine extends Fake implements GamificationEngine {}
+class FakeGamificationEngine extends Fake implements GamificationEngine {
+  @override
+  Future<Map<String, dynamic>> getAuthoritativeStats() async {
+    return {'total_xp': 42};
+  }
+}
 
 extension CollectionNotifierTestExt on CollectionNotifier {
   CollectionState get currentState => state;
