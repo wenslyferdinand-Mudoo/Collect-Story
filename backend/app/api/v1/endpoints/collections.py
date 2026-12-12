@@ -3,12 +3,13 @@ Collect Story - Collections Endpoints
 User collection management
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from typing import Any, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Any, List, Optional, Literal
 from pydantic import BaseModel, Field
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
+from app.api.v1.endpoints.content import tmdb_service, anilist_service
 from app.services.authoritative_gamification import (
     award_verified_event,
     check_and_unlock_badges,
@@ -56,7 +57,7 @@ def _award_collection_metadata(
 
 class CollectionItemCreate(BaseModel):
     content_id: str = Field(alias="contentId")
-    content_type: str = Field(alias="contentType")  # movie, tv, anime, manga
+    content_type: Literal["movie", "tv", "anime", "manga", "comic"] = Field(alias="contentType")
     title: str
     poster_url: Optional[str] = Field(default=None, alias="posterPath")
     rating: Optional[str] = None
@@ -92,11 +93,48 @@ class CollectionItemUpdate(BaseModel):
 
 
 @router.get("/")
-async def get_my_collections(current_user: dict = Depends(get_current_firebase_user)):
-    """Get all user's collections"""
+async def get_my_collections(
+    limit: int = Query(default=50, ge=1, le=100),
+    start_after: Optional[str] = Query(default=None, min_length=1, max_length=180),
+    current_user: dict = Depends(get_current_firebase_user),
+):
+    """Get a stable cursor page from the user's canonical collection."""
     db = get_db_service()
-    collections = db.get_user_collections(current_user["id"])
-    return {"collections": collections}
+    try:
+        return db.get_user_collections(current_user["id"], limit=limit, start_after=start_after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def _verify_content_exists(content_type: str, content_id: str, db) -> dict:
+    """Verify catalog identity from trusted cache or the provider API."""
+    if not content_id.isdigit() or int(content_id) <= 0:
+        raise HTTPException(status_code=422, detail="Invalid contentId")
+    cached = db.get_cached_content(content_id, content_type)
+    if cached:
+        return cached
+    try:
+        if content_type == "movie":
+            content = await tmdb_service.get_movie_details(int(content_id))
+        elif content_type == "tv":
+            content = await tmdb_service.get_tv_details(int(content_id))
+        elif content_type == "anime":
+            content = await anilist_service.get_anime_details(int(content_id))
+        elif content_type == "manga":
+            content = await anilist_service.get_manga_details(int(content_id))
+        else:
+            # Comics have no verified external provider integration yet.
+            # Only accept an existing trusted catalog cache entry.
+            raise HTTPException(status_code=422, detail="Comic is not present in the verified catalog cache")
+        if not content or not content.get("id"):
+            raise HTTPException(status_code=422, detail="Content not found in the verified catalog")
+        db.cache_content(content_id, content_type, content)
+        return content
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # Provider outages must not turn an unverified submission into a write.
+        raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
 
 
 @router.post("/items")
@@ -106,36 +144,12 @@ async def add_to_collection(
 ):
     """Add an item to user's collection"""
     db = get_db_service()
-
-    # Avoid creating duplicate collection entries for the same content.
-    existing = db.get_user_collections(current_user["id"])
-    for entry in existing:
-        if (entry.get("contentId") == item.content_id and
-                entry.get("contentType") == item.content_type):
-            # A retry after a partial response must not award XP twice.
-            # The stable Firestore item ID is the XP idempotency key.
-            from app.core.config import settings
-            event = award_verified_event(
-                current_user["id"], "collection_item", str(entry["id"]),
-                max(1, int(settings.XP_BASE_MULTIPLIER)),
-                str(entry.get("contentType", item.content_type)),
-            )
-            metadata_markers = _award_collection_metadata(
-                current_user["id"],
-                str(entry["id"]),
-                entry.get("notes"),
-                entry.get("memoryTags"),
-                entry,
-                db,
-            )
-            record_activity(current_user["id"])
-            badges = check_and_unlock_badges(current_user["id"])
-            return {
-                **entry,
-                **metadata_markers,
-                "gamification": event,
-                "new_badges": badges,
-            }
+    # Reject unknown IDs before any document, XP, counter, streak or badge write.
+    await _verify_content_exists(item.content_type, item.content_id, db)
+    item_id = f"{item.content_type}_{item.content_id}"
+    existing = db.get_collection_by_id(current_user["id"], item_id)
+    if existing:
+        return existing
 
     collection_data = {
         "contentId": item.content_id,
