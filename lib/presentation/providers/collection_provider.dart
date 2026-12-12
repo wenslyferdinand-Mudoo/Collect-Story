@@ -203,11 +203,28 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       state = state.copyWith(isLoading: true);
     }
     try {
-      final response = await _api.getUserCollections();
-      final rawList = _extractCollectionList(response.data);
-      final items =
-          rawList.map(CollectionItemModel.fromJson).toList(growable: false);
-      final deduped = _dedupe(items);
+      const pageSize = 100;
+      String? cursor;
+      var hasMore = true;
+      final allItems = <CollectionItemEntity>[];
+      final seenCursors = <String>{};
+      while (hasMore) {
+        final response = await _api.getUserCollections(
+          limit: pageSize,
+          startAfter: cursor,
+        );
+        final data = response.data ?? const <String, dynamic>{};
+        final rawList = _extractCollectionList(data);
+        allItems.addAll(rawList.map(CollectionItemModel.fromJson));
+        hasMore = data['has_more'] == true;
+        final nextCursor = data['next_cursor'] as String?;
+        if (!hasMore || nextCursor == null || !seenCursors.add(nextCursor)) {
+          hasMore = false;
+        } else {
+          cursor = nextCursor;
+        }
+      }
+      final deduped = _dedupe(allItems);
       state = state.copyWith(
         isLoading: false,
         items: deduped,
