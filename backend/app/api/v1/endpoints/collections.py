@@ -62,6 +62,11 @@ class CollectionItemCreate(BaseModel):
     rating: Optional[str] = None
     memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag")
     notes: Optional[str] = Field(default=None, alias="review")
+    isFavorite: bool = False
+    watchlist: bool = False
+    isRewatched: bool = False
+    rewatchCount: int = 0
+    watchedDate: Optional[str] = None
 
     class Config:
         allow_population_by_field_name = True
@@ -140,6 +145,11 @@ async def add_to_collection(
         "rating": item.rating,
         "memoryTag": (item.memory_tags or [None])[0],
         "review": item.notes,
+        "isFavorite": item.isFavorite,
+        "watchlist": item.watchlist,
+        "isRewatched": item.isRewatched,
+        "rewatchCount": item.rewatchCount,
+        "watchedDate": item.watchedDate,
         "addedAt": "__server_timestamp__"
     }
 
@@ -213,8 +223,8 @@ async def update_collection_item(
         updates.pop("notes")
     elif "notes" in updates:
         updates["review"] = updates.pop("notes")
-    if "watchedDate" in updates:
-        updates["watchedDate"] = updates["watchedDate"]
+    if "poster_url" in updates and "posterPath" not in updates:
+        updates["posterPath"] = updates.pop("poster_url")
 
     result = db.update_collection(current_user["id"], item_id, updates)
     merged_data = {**existing, **updates}
