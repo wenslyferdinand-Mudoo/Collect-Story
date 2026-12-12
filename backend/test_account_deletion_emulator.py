@@ -164,6 +164,7 @@ def test_collection_api_writes_only_canonical_path_and_rewards_once():
 
 def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
     import asyncio
+    from app.core.firebase import get_firestore_client, initialize_firebase
     from app.api.v1.endpoints import collections as collection_endpoint
     from datetime import timedelta
 
