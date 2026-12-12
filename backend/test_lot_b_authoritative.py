@@ -254,3 +254,78 @@ async def test_delete_account_requires_recent_firebase_authentication(monkeypatc
         })
     assert exc.value.status_code == 401
     assert exc.value.detail == "requires-recent-login"
+
+
+def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    client.collection("users").document("alice").set({
+        "totalMovies": 5, "totalAnime": 1, "currentLevel": 20,
+        "currentStreak": 7, "badges": [],
+    })
+    first = gamification.check_and_unlock_badges("alice")
+    second = gamification.check_and_unlock_badges("alice")
+    ids = {badge["id"] for badge in first}
+    assert {"first_watch", "cinema_explorer", "anime_starter", "level_20", "streak_7"} <= ids
+    assert second == []
+
+
+def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    clock = {"now": datetime(2026, 12, 12, 2, 0, tzinfo=timezone.utc)}
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            value = clock["now"]
+            return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+
+    monkeypatch.setattr(gamification, "datetime", FrozenDateTime)
+    monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", clock["now"])
+    user_ref = client.collection("users").document("alice")
+    user_ref.set({
+        "preferences": {"timezone": "America/Port-au-Prince"},
+        "currentStreak": 4,
+        "longestStreak": 6,
+        # UTC date is Dec 12, but this is still Dec 11 in Port-au-Prince.
+        "lastActivityDate": datetime(2026, 12, 12, 1, 0, tzinfo=timezone.utc),
+    })
+    same_local_day = gamification.record_activity("alice")
+    assert same_local_day["countedToday"] is True
+    assert same_local_day["currentStreak"] == 4
+
+    clock["now"] = datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", clock["now"])
+    next_local_day = gamification.record_activity("alice")
+    assert next_local_day["countedToday"] is False
+    assert next_local_day["currentStreak"] == 5
+    assert next_local_day["longestStreak"] == 6
+
+
+@pytest.mark.asyncio
+async def test_delete_account_is_retryable_when_auth_user_is_already_gone(monkeypatch):
+    from app.api.v1.endpoints import users
+
+    class AlreadyDeleted(Exception):
+        pass
+
+    monkeypatch.setattr(users.firebase_auth, "UserNotFoundError", AlreadyDeleted)
+    db = FakeDeleteDb()
+    calls = {"count": 0}
+
+    def delete_user(uid):
+        calls["count"] += 1
+        if calls["count"] > 1:
+            raise AlreadyDeleted("already deleted")
+
+    monkeypatch.setattr(users, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(users, "initialize_firebase", lambda: None)
+    monkeypatch.setattr(users.firebase_auth, "delete_user", delete_user)
+    auth_time = datetime.now(timezone.utc).timestamp()
+    current_user = {"id": "alice", "firebase_user": {"auth_time": auth_time}}
+
+    assert await users.delete_my_account(current_user) == {"deleted": True}
+    assert await users.delete_my_account(current_user) == {"deleted": True}
+    assert calls["count"] == 2
+    assert all("bob" not in path for path in db.deleted)
