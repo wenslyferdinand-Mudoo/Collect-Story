@@ -85,12 +85,6 @@ async def test_anime_static_routes_are_not_captured_by_anime_id(
         "verify_firebase_id_token",
         AsyncMock(return_value={"uid": "alice", "email": "alice@example.test"}),
     )
-    monkeypatch.setattr(
-        getattr(content_endpoints.anilist_service, service_method),
-        "__call__",
-        AsyncMock(return_value=[]),
-        raising=False,
-    )
     # Replace the bound async service method itself so the test does not call AniList.
     monkeypatch.setattr(
         content_endpoints.anilist_service,
