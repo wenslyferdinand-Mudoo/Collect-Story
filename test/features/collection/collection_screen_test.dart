@@ -176,7 +176,7 @@ class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
   }) async {
     calls++;
     final start = startAfter == null ? 0 : int.parse(startAfter) + 1;
-    final end = (start + limit).clamp(0, 120);
+    final end = (start + limit).clamp(0, 120).toInt();
     final items = List.generate(end - start, (offset) {
       final index = start + offset;
       return <String, dynamic>{
