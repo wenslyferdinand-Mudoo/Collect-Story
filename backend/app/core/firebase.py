@@ -189,7 +189,8 @@ class FirestoreService:
             "addedAt": firestore.SERVER_TIMESTAMP,
         })
         doc_ref.create(data)
-        return {"id": item_id, **data}
+        saved = doc_ref.get().to_dict() or data
+        return {"id": item_id, **saved}
 
     def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
         """Read only an item beneath the authenticated user's collection."""
@@ -204,7 +205,8 @@ class FirestoreService:
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self._user_collection(user_id).document(item_id)
         doc_ref.update(data)
-        return {**data, "id": item_id}
+        saved = doc_ref.get().to_dict() or data
+        return {"id": item_id, **saved}
 
     def delete_collection(self, user_id: str, item_id: str):
         """Delete an item only within the authenticated user's collection."""
