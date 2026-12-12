@@ -235,53 +235,6 @@ class FirestoreService:
         self.db.collection("viewingHistory").document(entry_id).delete()
         return {"message": "Entry removed", "entry_id": entry_id}
 
-    # Gamification - User Stats
-    def get_user_stats(self, user_id: str) -> Optional[Dict[str, Any]]:
-        """Get user's gamification stats"""
-        doc = self.db.collection("userStats").document(user_id).get()
-        return doc.to_dict() if doc.exists else None
-
-    def update_user_stats(self, user_id: str, stats: Dict[str, Any]):
-        """Update user stats (XP, level, etc.)"""
-        stats["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("userStats").document(user_id).set(stats, merge=True)
-        return stats
-
-    def add_xp(self, user_id: str, xp_amount: int, reason: str):
-        """Add XP to user"""
-        stats_ref = self.db.collection("userStats").document(user_id)
-
-        @firestore.transactional
-        def update_in_transaction(transaction, stats_ref, xp_amount):
-            snapshot = stats_ref.get(transaction=transaction)
-            current_stats = snapshot.to_dict() or {"totalXp": 0, "currentLevel": 1}
-
-            new_xp = current_stats.get("totalXp", 0) + xp_amount
-            new_level = calculate_level(new_xp)
-
-            transaction.update(stats_ref, {
-                "totalXp": new_xp,
-                "currentLevel": new_level,
-                "updatedAt": firestore.SERVER_TIMESTAMP
-            })
-
-            return new_xp, new_level
-
-        transaction = self.db.transaction()
-        return update_in_transaction(transaction, stats_ref, xp_amount)
-
-    # Streaks
-    def get_user_streak(self, user_id: str) -> Optional[Dict[str, Any]]:
-        """Get user's streak data"""
-        doc = self.db.collection("streaks").document(user_id).get()
-        return doc.to_dict() if doc.exists else None
-
-    def update_streak(self, user_id: str, streak_data: Dict[str, Any]):
-        """Update user's streak"""
-        streak_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("streaks").document(user_id).set(streak_data, merge=True)
-        return streak_data
-
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
         """Get cached content from Firestore"""
@@ -306,31 +259,6 @@ class FirestoreService:
             "cachedAt": firestore.SERVER_TIMESTAMP,
             "ttl": ttl
         })
-
-
-# ====================
-# Gamification Helpers
-# ====================
-
-def calculate_level(total_xp: int) -> int:
-    """Calculate level based on total XP"""
-    # Level formula: XP needed = level^2 * 100
-    import math
-    return max(1, int(math.sqrt(total_xp / 100)))
-
-
-def xp_for_next_level(current_level: int) -> int:
-    """Calculate XP needed for next level"""
-    return (current_level + 1) ** 2 * 100
-
-
-def xp_progress_in_level(total_xp: int, current_level: int) -> float:
-    """Calculate XP progress percentage in current level"""
-    xp_for_current = (current_level ** 2) * 100
-    xp_for_next = ((current_level + 1) ** 2) * 100
-    current_level_xp = total_xp - xp_for_current
-    next_level_xp = xp_for_next - xp_for_current
-    return min(1.0, current_level_xp / next_level_xp) if next_level_xp > 0 else 1.0
 
 
 # ====================
