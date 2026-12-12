@@ -104,6 +104,10 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
     assert _exists(client, "collections/other_user")
     assert _exists(client, "viewingHistory/other_history")
 
+    # Confirm Firebase Auth was deleted only after all Firestore paths.
+    with pytest.raises(firebase_auth.UserNotFoundError):
+        firebase_auth.get_user(uid)
+
     # A repeat request is safe even though the Auth account is already gone.
     assert users.delete_my_account(current_user=claims) == {"deleted": True}
 
