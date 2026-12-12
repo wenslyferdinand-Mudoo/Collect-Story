@@ -36,11 +36,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   Future<void> _loadQuiz() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-      _result = null;
-    });
+    if (!_isLoading || _errorMessage != null || _result != null) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+        _result = null;
+      });
+    }
     try {
       final available = await _gamification.getAvailableQuizzes();
       Map<String, dynamic>? matchingQuiz;
