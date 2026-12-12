@@ -28,15 +28,15 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Initialize Firebase — try env options first, fall back to native google-services.json
+  // Initialize Firebase from public build-time options, with native config fallback
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    logger.i('[main] ✅ Firebase initialized with env options');
+    logger.i('[main] Firebase initialized with build-time options');
   } catch (e) {
     logger.w(
-      '[main] Firebase env options failed ($e), retrying with native config',
+      '[main] Build-time Firebase options unavailable ($e), retrying with native config',
     );
     try {
       await Firebase.initializeApp();
