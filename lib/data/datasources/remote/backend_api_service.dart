@@ -377,8 +377,8 @@ class BackendApiService {
       'content_id': body['contentId'] ?? body['content_id'] ?? '',
       'content_type': body['contentType'] ?? body['content_type'] ?? 'movie',
       'title': content?['title'] ?? body['title'] ?? '',
-      'poster_url': content?['posterPath'] ?? body['poster_url'],
-      'rating': int.tryParse(body['rating']?.toString() ?? ''),
+      'poster_url': content?['posterPath'] ?? body['posterPath'] ?? body['poster_url'],
+      'rating': body['rating']?.toString(),
       'memory_tags': (body['memoryTag'] as String?) != null
           ? [body['memoryTag']]
           : const <String>[],
