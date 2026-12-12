@@ -65,33 +65,10 @@ service cloud.firestore {
       }
 
       match /collection/{itemId} {
-        function validCollectionItem() {
-          return request.resource.data.keys().hasOnly([
-              'id', 'userId', 'contentId', 'contentType', 'title',
-              'posterPath', 'content', 'watchedDate', 'memoryTag', 'rating',
-              'recommendations', 'review', 'isFavorite', 'watchlist',
-              'isRewatched', 'rewatchCount', 'addedAt', 'updatedAt'
-            ])
-            && request.resource.data.userId == uid
-            && request.resource.data.contentId is string
-            && request.resource.data.contentType is string
-            && request.resource.data.isFavorite is bool
-            && request.resource.data.watchlist is bool
-            && request.resource.data.recommendations is list;
-        }
-
-        function collectionEditOnly() {
-          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'watchedDate', 'memoryTag', 'rating', 'recommendations', 'review',
-            'isFavorite', 'watchlist', 'isRewatched', 'rewatchCount', 'updatedAt'
-          ])
-          && request.resource.data.userId == uid;
-        }
-
+        // Collection item mutations are exclusively performed by the trusted
+        // backend through the Firebase Admin SDK. Clients may read their own.
         allow read: if isOwner(uid);
-        allow create: if isOwner(uid) && validCollectionItem();
-        allow update: if isOwner(uid) && collectionEditOnly();
-        allow delete: if isOwner(uid);
+        allow create, update, delete: if false;
       }
     }
 
