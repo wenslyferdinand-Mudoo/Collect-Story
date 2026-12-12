@@ -26,6 +26,15 @@ async def test_firebase_proxy_dependency_accepts_verified_firebase_id_token(monk
         "verify_firebase_id_token",
         AsyncMock(return_value={"uid": "alice", "email": "alice@example.test"}),
     )
+    # The request middleware independently verifies Firebase tokens before
+    # FastAPI dependency resolution, so mock that verification path as well.
+    from app.core import firebase as firebase_module
+
+    monkeypatch.setattr(
+        firebase_module,
+        "verify_firebase_token",
+        AsyncMock(return_value={"uid": "alice", "email": "alice@example.test"}),
+    )
     credentials = HTTPAuthorizationCredentials(
         scheme="Bearer",
         credentials="firebase-id-token",
