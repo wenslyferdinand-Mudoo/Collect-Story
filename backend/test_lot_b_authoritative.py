@@ -379,3 +379,26 @@ async def test_gamification_routes_require_firebase_and_reject_client_reward_fie
         assert quiz.status_code == 200, quiz.text
         assert quiz.json()["score"] == 0
         assert quiz.json()["correct_answers"] == 0
+
+
+def test_streak_resets_after_a_missed_local_day(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(gamification, "datetime", FrozenDateTime)
+    monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", now)
+    client.collection("users").document("alice").set({
+        "preferences": {"timezone": "UTC"},
+        "currentStreak": 5,
+        "longestStreak": 8,
+        "lastActivityDate": FrozenDateTime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
+    })
+    result = gamification.record_activity("alice")
+    assert result["currentStreak"] == 1
+    assert result["longestStreak"] == 8
