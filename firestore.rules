@@ -120,7 +120,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    match /userQuizResults/{uid}/{resultId} {
+    match /userQuizResults/{uid}/results/{resultId} {
       allow read: if isOwner(uid);
       allow write: if false;
     }
