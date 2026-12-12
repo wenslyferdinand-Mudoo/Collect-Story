@@ -264,7 +264,7 @@ def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatc
     client = FakeClient()
     install_fake_transactions(monkeypatch, client)
     client.collection("users").document("alice").set({
-        "totalMovies": 5, "totalAnime": 1, "currentLevel": 20,
+        "totalMovies": 5, "totalAnime": 1, "currentLevel": 20, "totalXp": 3000,
         "currentStreak": 7, "totalReviews": 10,
         "totalMemoryTags": 10, "badges": [],
     })
