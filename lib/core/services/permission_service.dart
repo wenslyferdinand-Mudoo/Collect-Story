@@ -15,11 +15,6 @@ class PermissionService {
     }
   }
 
-  static Future<bool> requestCameraPermission() async {
-    final status = await Permission.camera.request();
-    return status.isGranted;
-  }
-
   static Future<bool> requestNotificationPermission() async {
     return _requestNotificationPermission();
   }
@@ -44,10 +39,6 @@ class PermissionService {
       }
     }
     return true;
-  }
-
-  static Future<bool> checkCameraPermission() async {
-    return (await Permission.camera.status).isGranted;
   }
 
   static Future<bool> checkNotificationPermission() async {
