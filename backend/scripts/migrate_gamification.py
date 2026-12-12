@@ -22,6 +22,7 @@ def build_migration(user_data, legacy_stats, legacy_streak):
     }
     valid = [value for value in candidates.values() if value >= 0]
     level_candidates = {
+        "users.currentLevel": _integer(user_data.get("currentLevel"), -1),
         "users.level": _integer(user_data.get("level"), -1),
         "userStats.currentLevel": _integer(legacy_stats.get("currentLevel"), -1),
     }
@@ -31,6 +32,7 @@ def build_migration(user_data, legacy_stats, legacy_streak):
         inferred_level = max(valid_levels, default=1)
         total_xp = xp_for_level(inferred_level) if inferred_level > 1 else 0
     level = level_for_xp(total_xp)
+    candidates.update(level_candidates)
     conflicts = (
         len(set(valid)) > 1
         or len(set(valid_levels)) > 1
@@ -83,7 +85,7 @@ def main():
         report.append({
             "uid": uid,
             "conflict": conflict,
-            "xp_candidates": candidates,
+            "candidates": candidates,
             "proposed": proposed,
         })
         if args.apply and not conflict:
