@@ -62,3 +62,48 @@ async def test_firebase_proxy_dependency_rejects_missing_credentials():
         await security.get_current_firebase_user(None)
 
     assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "service_method"),
+    [
+        ("/api/v1/content/anime/trending", "get_trending_anime"),
+        ("/api/v1/content/anime/popular", "get_popular_anime"),
+    ],
+)
+async def test_anime_static_routes_are_not_captured_by_anime_id(
+    monkeypatch, path, service_method
+):
+    """Static anime paths must resolve and return 200 with a mocked Firebase ID token."""
+    from httpx import ASGITransport, AsyncClient
+    from app.api.v1.endpoints import content as content_endpoints
+    from main import app
+
+    monkeypatch.setattr(
+        security,
+        "verify_firebase_id_token",
+        AsyncMock(return_value={"uid": "alice", "email": "alice@example.test"}),
+    )
+    monkeypatch.setattr(
+        getattr(content_endpoints.anilist_service, service_method),
+        "__call__",
+        AsyncMock(return_value=[]),
+        raising=False,
+    )
+    # Replace the bound async service method itself so the test does not call AniList.
+    monkeypatch.setattr(
+        content_endpoints.anilist_service,
+        service_method,
+        AsyncMock(return_value=[]),
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            path,
+            headers={"Authorization": "Bearer mocked-firebase-id-token"},
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.status_code != 422
