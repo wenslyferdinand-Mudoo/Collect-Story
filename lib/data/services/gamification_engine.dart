@@ -28,6 +28,11 @@ class GamificationEngine {
     }
   }
 
+  Future<Map<String, dynamic>> getAuthoritativeStats() async {
+    final response = await _api.getGamificationStats();
+    return response.data ?? <String, dynamic>{};
+  }
+
   /// The collection endpoint has already created the verified item and
   /// awarded its idempotent server-side XP. Refresh only; never award locally.
   Future<Map<String, dynamic>?> onContentAdded({
@@ -38,8 +43,7 @@ class GamificationEngine {
     bool awardBaseXp = false,
   }) async {
     try {
-      final response = await _api.getGamificationStats();
-      return response.data;
+      return await getAuthoritativeStats();
     } catch (error) {
       _logger.w('[GamificationEngine] stats refresh failed: $error');
       return null;
