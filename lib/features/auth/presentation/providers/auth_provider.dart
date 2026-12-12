@@ -337,10 +337,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Permanently delete the current user account (Firestore doc + Firebase
   /// Auth identity). Required for App Store / Play Store compliance.
-  Future<bool> deleteAccount() async {
+  Future<bool> deleteAccount({String? password}) async {
     _logger.w('[Auth] deleteAccount initiated');
     state = AuthState.loading();
-    final result = await _authRepository.deleteAccount();
+    var result = await _authRepository.deleteAccount();
+    final needsRecentLogin = result.fold(
+      (failure) => failure.message.toLowerCase().contains('session trop ancienne') ||
+          failure.message.toLowerCase().contains('reconnectez-vous'),
+      (_) => false,
+    );
+    if (needsRecentLogin) {
+      final reauth = await _authRepository.reauthenticateForAccountDeletion(
+        password: password,
+      );
+      final reauthFailure = reauth.fold((failure) => failure, (_) => null);
+      if (reauthFailure != null) {
+        state = AuthState.error(reauthFailure.message);
+        return false;
+      }
+      result = await _authRepository.deleteAccount();
+    }
     return result.fold(
       (failure) {
         state = AuthState.error(failure.message);
