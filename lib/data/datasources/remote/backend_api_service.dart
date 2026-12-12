@@ -365,8 +365,17 @@ class BackendApiService {
   // Collections
   // ====================
 
-  Future<Response<Map<String, dynamic>>> getUserCollections() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/collections/');
+  Future<Response<Map<String, dynamic>>> getUserCollections({
+    int limit = 100,
+    String? startAfter,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/collections/',
+      queryParameters: {
+        'limit': limit,
+        if (startAfter != null) 'start_after': startAfter,
+      },
+    );
   }
 
   Future<Response<Map<String, dynamic>>> addToCollection(
