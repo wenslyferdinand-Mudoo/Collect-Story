@@ -160,18 +160,7 @@ Le mode simulation est le mode par défaut. Le script compare `users/{uid}`, `us
    flutter build web --release --dart-define-from-file=firebase.defines.json
    ```
 
-   **CI de release GitHub Actions :** le dépôt ne contient actuellement aucun workflow de release dédié. Lorsqu'il sera ajouté, il devra reconstruire le fichier ignoré `firebase.defines.json` à partir de variables/secrets GitHub (sans committer le fichier), puis transmettre exactement `--dart-define-from-file=firebase.defines.json` à chaque commande `flutter build`. Exemple de préparation :
-
-   ```yaml
-   - name: Create public Firebase build configuration
-     env:
-       FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
-     run: |
-       test -n "$FIREBASE_DEFINES_JSON"
-       printf '%s' "$FIREBASE_DEFINES_JSON" > firebase.defines.json
-   - name: Build Android release
-     run: flutter build appbundle --release --dart-define-from-file=firebase.defines.json
-   ```
+   **CI de release GitHub Actions :** le workflow `.github/workflows/ci.yml` reconstruit les fichiers temporaires `firebase.defines.json` et `android/app/google-services.json` à partir de configuration factice non secrète pour les PR, puis utilise les secrets dédiés pour les builds signés de distribution. Ces fichiers ne sont jamais versionnés.
 
    `FIREBASE_DEFINES_JSON` doit contenir uniquement la configuration Firebase publique et `FASTAPI_BASE_URL`, jamais de clé fournisseur, secret Admin, clé interne, keystore ou mot de passe de signature. Les secrets de signature iOS/Android doivent rester gérés séparément par les mécanismes sécurisés du pipeline.
 
