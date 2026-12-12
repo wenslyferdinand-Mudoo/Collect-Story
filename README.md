@@ -328,7 +328,16 @@ Keep the JKS file and key.properties outside commits and backups. For GitHub Act
 - ANDROID_KEY_PASSWORD: private-key password.
 - ANDROID_STORE_PASSWORD: keystore password.
 - FIREBASE_DEFINES_JSON: JSON object containing only public Flutter dart-defines (FASTAPI_BASE_URL and Firebase client configuration from firebase.defines.example.json). Never place provider API keys, Firebase Admin credentials, internal API keys or signing values in this JSON.
+- GOOGLE_SERVICES_JSON_BASE64: contenu Base64 du fichier `android/app/google-services.json` téléchargé depuis Firebase Console pour l'application Android dont le package est `com.wensly.collectstory`. Ce fichier contient la configuration client Firebase, pas de clé Admin. Linux : `base64 -w0 android/app/google-services.json` ; PowerShell : `[Convert]::ToBase64String([IO.File]::ReadAllBytes("android/app/google-services.json"))`.
 
-The android-release-build workflow checks the merged release manifest and wrapper files on every run. It builds a signed APK and AAB only when all five secrets are present; on fork pull requests or repositories without signing secrets, the release build step is explicitly skipped. The Docker workflow builds the backend image, starts it as a non-root user and verifies the Docker healthcheck plus the /health endpoint.
+
+The `android-release-build` workflow is pinned to Flutter 3.50.3 and prints the complete `flutter --version` output. Every run creates a non-secret, structurally valid `android/app/google-services.json` for PR builds, generates a short-lived CI keystore with `keytool`, and **must** build a release APK with R8/minify enabled. The job fails if this APK build fails; it is never skipped for missing secrets. When all production signing/Firebase secrets are available, it replaces the dummy configuration with the real Google Services file and builds a separately signed APK and AAB.
 
 The release build enables R8 minification and resource shrinking. ProGuard rules preserve Flutter embedding/plugin registration and runtime metadata; Firebase SDK consumer rules remain in effect. Validate runtime flows on a release candidate before publishing.
+
+Le fichier `google-services.json` réel est ignoré par Git. Pour les builds de PR, le workflow génère un fichier factice valide, non secret, avec le package `com.wensly.collectstory`. Pour les builds signés de distribution, le secret `GOOGLE_SERVICES_JSON_BASE64` remplace ce fichier factice avant la compilation. Le fichier temporaire est supprimé en fin de job.
+
+Le contrôle de signature sans credentials doit échouer explicitement avec `Release signing is not configured`. Ensuite, un keystore jetable est créé dans `RUNNER_TEMP` et sert uniquement au build APK obligatoire de validation CI. Il n'est jamais commité et ne doit jamais être utilisé pour publier une version.
+
+Le manifeste release définit `android:allowBackup="false"` : les sauvegardes Android et transferts automatiques sont désactivés pour éviter l'inclusion de données locales ou de jetons dans une sauvegarde. Les permissions `FOREGROUND_SERVICE*`, `USE_BIOMETRIC` et `USE_FINGERPRINT` sont absentes tant qu'aucun service de premier plan ou flux biométrique actif ne les justifie.
+
