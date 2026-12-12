@@ -22,6 +22,8 @@ LEVEL_TITLES = (
     (50, "Immortel du Cinéma"),
 )
 DAILY_XP_CAP = 500
+REVIEW_XP = 8
+MEMORY_TAG_XP = 7
 QUIZ_XP_MAX = max(1, int(settings.XP_QUIZ_CORRECT_BONUS))
 
 
@@ -203,6 +205,8 @@ def check_and_unlock_badges(uid: str):
         ("first_watch", lambda d: total_items(d) >= 1),
         ("cinema_explorer", lambda d: int(d.get("totalMovies", 0)) >= 5),
         ("anime_starter", lambda d: int(d.get("totalAnime", 0)) >= 1),
+        ("critic", lambda d: int(d.get("totalReviews", 0)) >= 10),
+        ("memory_builder", lambda d: int(d.get("totalMemoryTags", 0)) >= 10),
         ("100_collection_club", lambda d: total_items(d) >= 100),
         ("500_collection_club", lambda d: total_items(d) >= 500),
         ("legendary_collector", lambda d: total_items(d) >= 1000),
