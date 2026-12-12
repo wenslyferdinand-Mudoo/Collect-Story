@@ -27,8 +27,7 @@ async def get_trending(
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """
-    Get trending content from TMDb.
-    No authentication required, but rate limiting applies.
+    Get trending content from TMDb. A valid Firebase ID token is required.
     """
     try:
         data = await tmdb_service.get_trending(media_type, time_window, page)
