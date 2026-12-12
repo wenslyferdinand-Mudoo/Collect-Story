@@ -37,7 +37,10 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_fir
         "current_level": current_level,
         "level_title": (stats or {}).get("levelTitle", "Beginner Watcher"),
         "next_level_xp": next_level_xp,
-        "level_progress": max(0.0, min(1.0, (total_xp - current_level_xp) / max(1, next_level_xp - current_level_xp))),
+        "level_progress": max(
+            0.0,
+            min(1.0, (total_xp - current_level_xp) / max(1, next_level_xp - current_level_xp)),
+        ),
         "badges": (stats or {}).get("badges", []),
         "current_streak": int((stats or {}).get("currentStreak", 0)),
         "longest_streak": int((stats or {}).get("longestStreak", 0)),
