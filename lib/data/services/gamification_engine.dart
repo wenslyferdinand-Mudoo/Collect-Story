@@ -46,20 +46,37 @@ class GamificationEngine {
     }
   }
 
-  /// Quiz answers are sent to the backend; score and XP are recomputed there.
-  Future<Map<String, dynamic>?> onQuizCompleted({
+  Future<List<Map<String, dynamic>>> getAvailableQuizzes() async {
+    final response = await _api.getAvailableQuizzes();
+    final raw = response.data?['quizzes'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<dynamic, dynamic>>()
+        .map(Map<String, dynamic>.from)
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> getQuizDetails(String quizId) async {
+    final response = await _api.getQuizDetails(quizId);
+    return response.data ?? <String, dynamic>{};
+  }
+
+  /// Answers are sent to the backend; score, streak and XP are recomputed there.
+  Future<Map<String, dynamic>> onQuizCompleted({
     required String quizId,
     required List<int> answers,
+    int timeTaken = 0,
   }) async {
     try {
-      final response = await _api.completeQuiz(
+      final response = await _api.submitQuiz(
         quizId: quizId,
         answers: answers,
+        timeTaken: timeTaken,
       );
-      return response.data;
+      return response.data ?? <String, dynamic>{};
     } catch (error) {
       _logger.w('[GamificationEngine] quiz submission failed: $error');
-      return null;
+      rethrow;
     }
   }
 }
