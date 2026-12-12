@@ -126,23 +126,22 @@ test('profile updates are limited to safe profile fields and auth email', async 
   await assertFails(deleteDoc(doc(alice, 'users/alice')));
 });
 
-test('collection items allow owner CRUD while preserving ownership and protected fields', async () => {
+test('collection items are readable by owner but all client mutations are denied', async () => {
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
   const aliceItem = doc(alice, 'users/alice/collection/movie_42');
-  await assertSucceeds(setDoc(aliceItem, collectionItem()));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice/collection/movie_42'), collectionItem());
+  });
   await assertSucceeds(getDoc(aliceItem));
   await assertSucceeds(getDocs(query(collection(alice, 'users/alice/collection'))));
-  await assertSucceeds(updateDoc(aliceItem, { review: 'Great', isFavorite: true, updatedAt: 'now' }));
-  await assertFails(setDoc(doc(alice, 'users/alice/collection/forged'), collectionItem('bob')));
-  await assertFails(updateDoc(aliceItem, { userId: 'bob' }));
+  await assertFails(setDoc(doc(alice, 'users/alice/collection/forged'), collectionItem()));
+  await assertFails(updateDoc(aliceItem, { review: 'Great' }));
+  await assertFails(updateDoc(aliceItem, { isFavorite: true }));
   await assertFails(updateDoc(aliceItem, { xpEarned: 999999, quizCompleted: true, quizScore: 100 }));
-  await assertFails(setDoc(doc(alice, 'users/alice/collection/forged-xp'), {
-    ...collectionItem(), xpEarned: 999999,
-  }));
+  await assertFails(deleteDoc(aliceItem));
   await assertFails(getDoc(doc(bob, 'users/alice/collection/movie_42')));
   await assertFails(deleteDoc(doc(bob, 'users/alice/collection/movie_42')));
-  await assertSucceeds(deleteDoc(aliceItem));
 });
 
 test('server-managed collections reject all client writes', async () => {
