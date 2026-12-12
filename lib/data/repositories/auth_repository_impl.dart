@@ -474,7 +474,11 @@ class AuthRepositoryImpl implements AuthRepository {
       // The backend has deleted Firestore ownership data and Firebase Auth.
       // Clear local state only after it confirms success.
       await _tokenManager.clearTokens();
-      await _googleSignIn.signOut();
+      try {
+        await _googleSignIn.signOut();
+      } catch (error) {
+        _logger.w('Google Sign-In local cleanup failed after account deletion: $error');
+      }
       await _firebaseAuth.signOut();
       _logger.w('[Auth] Account permanently deleted by backend: $uid');
       return const Right(null);
