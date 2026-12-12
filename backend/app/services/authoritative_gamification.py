@@ -50,7 +50,7 @@ def event_document_id(source: str, source_id: str) -> str:
     return sha256(f"{source}:{source_id}".encode("utf-8")).hexdigest()
 
 
-def award_verified_event(uid: str, source: str, source_id: str, amount: int):
+def award_verified_event(uid: str, source: str, source_id: str, amount: int, content_type: str | None = None):
     """Award a server-calculated event once, applying a per-user daily cap."""
     if not source or not source_id or amount < 0:
         raise ValueError("Invalid verified event")
@@ -80,14 +80,22 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int):
             "createdAt": firestore.SERVER_TIMESTAMP,
         }
         transaction.set(event_ref, event_data)
-        transaction.set(user_ref, {
+        profile_update = {
             "totalXp": new_xp,
             "currentLevel": new_level,
             "levelTitle": level_title(new_level),
             "lastActivityDate": firestore.SERVER_TIMESTAMP,
             "dailyXpDate": today,
             "dailyXpAwarded": already_awarded + awarded,
-        }, merge=True)
+        }
+        counter_field = {
+            "movie": "totalMovies", "tv": "totalSeries", "series": "totalSeries",
+            "anime": "totalAnime", "manga": "totalManga", "comic": "totalComics",
+            "comics": "totalComics",
+        }.get(content_type) if source == "collection_item" else None
+        if counter_field:
+            profile_update[counter_field] = int(user_data.get(counter_field, 0)) + 1
+        transaction.set(user_ref, profile_update, merge=True)
         return {
             **event_data,
             "previousXp": previous_xp,
