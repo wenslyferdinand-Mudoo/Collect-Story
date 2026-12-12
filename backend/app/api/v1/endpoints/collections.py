@@ -12,10 +12,46 @@ from app.core.firebase import get_db_service
 from app.services.authoritative_gamification import (
     award_verified_event,
     check_and_unlock_badges,
+    MEMORY_TAG_XP,
     record_activity,
+    REVIEW_XP,
 )
 
 router = APIRouter()
+
+
+def _award_collection_metadata(
+    user_id: str,
+    item_id: str,
+    notes: Optional[str],
+    memory_tags,
+    marker_data: dict,
+    db,
+):
+    """Award one-time metadata bonuses from persisted collection state."""
+    marker_updates = {}
+    if notes and not marker_data.get("reviewXpAwarded", False):
+        award_verified_event(
+            user_id,
+            "collection_review",
+            item_id,
+            REVIEW_XP,
+            increment_field="totalReviews",
+        )
+        marker_updates["reviewXpAwarded"] = True
+    has_memory_tag = bool(memory_tags)
+    if has_memory_tag and not marker_data.get("memoryTagXpAwarded", False):
+        award_verified_event(
+            user_id,
+            "collection_memory_tag",
+            item_id,
+            MEMORY_TAG_XP,
+            increment_field="totalMemoryTags",
+        )
+        marker_updates["memoryTagXpAwarded"] = True
+    if marker_updates:
+        db.update_collection(item_id, marker_updates)
+    return marker_updates
 
 
 class CollectionItemCreate(BaseModel):
@@ -74,9 +110,22 @@ async def add_to_collection(
                 max(1, int(settings.XP_BASE_MULTIPLIER)),
                 str(entry.get("contentType", item.content_type)),
             )
+            metadata_markers = _award_collection_metadata(
+                current_user["id"],
+                str(entry["id"]),
+                entry.get("notes"),
+                entry.get("memoryTags"),
+                entry,
+                db,
+            )
             record_activity(current_user["id"])
             badges = check_and_unlock_badges(current_user["id"])
-            return {**entry, "gamification": event, "new_badges": badges}
+            return {
+                **entry,
+                **metadata_markers,
+                "gamification": event,
+                "new_badges": badges,
+            }
 
     collection_data = {
         "contentId": item.content_id,
@@ -98,9 +147,22 @@ async def add_to_collection(
         current_user["id"], "collection_item", str(result["id"]),
         max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
     )
+    metadata_markers = _award_collection_metadata(
+        current_user["id"],
+        str(result["id"]),
+        item.notes,
+        item.memory_tags,
+        result,
+        db,
+    )
     record_activity(current_user["id"])
     badges = check_and_unlock_badges(current_user["id"])
-    return {**result, "gamification": event, "new_badges": badges}
+    return {
+        **result,
+        **metadata_markers,
+        "gamification": event,
+        "new_badges": badges,
+    }
 
 
 @router.get("/items/{item_id}")
@@ -150,7 +212,17 @@ async def update_collection_item(
         updates["watchedDate"] = updates["watchedDate"]
 
     result = db.update_collection(item_id, updates)
-    return result
+    merged_data = {**existing, **updates}
+    metadata_markers = _award_collection_metadata(
+        current_user["id"],
+        item_id,
+        merged_data.get("notes"),
+        merged_data.get("memoryTags"),
+        merged_data,
+        db,
+    )
+    badges = check_and_unlock_badges(current_user["id"])
+    return {**result, **metadata_markers, "new_badges": badges}
 
 
 @router.delete("/items/{item_id}")
