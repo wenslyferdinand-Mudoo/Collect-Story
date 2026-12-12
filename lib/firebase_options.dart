@@ -4,10 +4,8 @@ import 'package:flutter/foundation.dart'
 
 import 'core/constants/env_config.dart';
 
-/// Firebase Options using environment variables
-///
-/// All sensitive configuration is loaded from .env file
-/// via EnvConfig class. Never hardcode API keys here!
+/// Firebase client options supplied through public --dart-define values.
+/// These Firebase identifiers are client configuration, not Admin credentials.
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
