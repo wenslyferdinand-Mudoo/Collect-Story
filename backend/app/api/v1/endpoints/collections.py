@@ -221,8 +221,7 @@ async def update_collection_item(
         merged_data,
         db,
     )
-    if metadata_markers:
-        record_activity(current_user["id"])
+    record_activity(current_user["id"])
     badges = check_and_unlock_badges(current_user["id"])
     return {**result, **metadata_markers, "new_badges": badges}
 
