@@ -24,7 +24,7 @@ async def get_trending(
     media_type: str = Query(default="all", enum=["all", "movie", "tv"]),
     time_window: str = Query(default="week", enum=["day", "week"]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_firebase_user)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get trending content from TMDb.
@@ -50,7 +50,7 @@ async def search_content(
     query: str = Query(..., min_length=2, max_length=100),
     media_type: Optional[str] = Query(default=None, enum=["movie", "tv", "anime", "manga"]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Search content across TMDb (movies/TV) and AniList (anime/manga).
@@ -117,7 +117,7 @@ async def get_tv_watch_providers(
 @router.get("/movie/{movie_id}")
 async def get_movie_details(
     movie_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get detailed information about a movie from TMDb.
@@ -147,7 +147,7 @@ async def get_movie_details(
 @router.get("/tv/{series_id}")
 async def get_tv_details(
     series_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get detailed information about a TV series from TMDb.
@@ -173,7 +173,7 @@ async def get_tv_details(
 @router.get("/anime/{anime_id}")
 async def get_anime_details(
     anime_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get detailed information about an anime from AniList.
@@ -199,7 +199,7 @@ async def get_anime_details(
 @router.get("/manga/{manga_id}")
 async def get_manga_details(
     manga_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get detailed information about a manga from AniList.
@@ -226,7 +226,7 @@ async def get_manga_details(
 async def get_trending_anime(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=50),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get trending anime from AniList.
@@ -249,7 +249,7 @@ async def get_trending_anime(
 async def get_popular_anime(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=50),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Get popular anime from AniList.
@@ -271,7 +271,7 @@ async def get_popular_anime(
 @router.get("/movie/{movie_id}/videos")
 async def get_movie_videos(
     movie_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get trailers and videos for a movie from TMDb."""
     try:
@@ -285,7 +285,7 @@ async def get_movie_videos(
 @router.get("/tv/{series_id}/videos")
 async def get_tv_videos(
     series_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get trailers and videos for a TV series from TMDb."""
     try:
@@ -299,7 +299,7 @@ async def get_tv_videos(
 @router.get("/movie/{movie_id}/credits")
 async def get_movie_credits(
     movie_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get cast and crew for a movie from TMDb."""
     try:
@@ -313,7 +313,7 @@ async def get_movie_credits(
 @router.get("/tv/{series_id}/credits")
 async def get_tv_credits(
     series_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get cast and crew for a TV series from TMDb."""
     try:
@@ -328,7 +328,7 @@ async def get_tv_credits(
 async def get_similar_movies(
     movie_id: int,
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get similar movies from TMDb."""
     try:
@@ -342,7 +342,7 @@ async def get_similar_movies(
 async def get_similar_tv(
     series_id: int,
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get similar TV series from TMDb."""
     try:
@@ -356,7 +356,7 @@ async def get_similar_tv(
 async def get_movie_recommendations(
     movie_id: int,
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get movie recommendations from TMDb."""
     try:
@@ -370,7 +370,7 @@ async def get_movie_recommendations(
 async def get_tv_recommendations(
     series_id: int,
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get TV series recommendations from TMDb."""
     try:
@@ -383,7 +383,7 @@ async def get_tv_recommendations(
 @router.get("/anime/{anime_id}/recommendations")
 async def get_anime_recommendations(
     anime_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get anime recommendations from AniList."""
     try:
@@ -396,7 +396,7 @@ async def get_anime_recommendations(
 @router.get("/manga/{manga_id}/recommendations")
 async def get_manga_recommendations(
     manga_id: int,
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get manga recommendations from AniList."""
     try:
@@ -410,7 +410,7 @@ async def get_manga_recommendations(
 async def get_popular_content(
     media_type: str = Query(default="movie", enum=["movie", "tv"]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get popular movies or TV series from TMDb."""
     try:
@@ -428,7 +428,7 @@ async def get_popular_content(
 async def get_top_rated_content(
     media_type: str = Query(default="movie", enum=["movie", "tv"]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get top-rated movies or TV series from TMDb."""
     try:
@@ -453,7 +453,7 @@ async def discover_content(
         "release_date.desc", "release_date.asc"
     ]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Discover content with filters from TMDb.
@@ -490,7 +490,7 @@ async def tmdb_proxy_endpoint(
 ):
     """
     Internal endpoint for Flutter to proxy TMDb requests.
-    Requires internal API key.
+    Requires a valid Firebase ID token.
     """
     # This ensures TMDb API key is never exposed in Flutter
     try:
@@ -516,7 +516,7 @@ async def anilist_proxy_endpoint(
 ):
     """
     Internal endpoint for Flutter to proxy AniList GraphQL requests.
-    Requires internal API key.
+    Requires a valid Firebase ID token.
     """
     # This ensures AniList rate limits are managed server-side
     try:
