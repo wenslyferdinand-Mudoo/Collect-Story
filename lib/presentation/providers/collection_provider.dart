@@ -110,11 +110,14 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   CollectionNotifier(
     this._api, {
     GamificationEngine? gamification,
+    bool cacheEnabled = true,
   })  : _gamification = gamification ?? GamificationEngine(),
+        _cacheEnabled = cacheEnabled,
         super(const CollectionState());
 
   final BackendApiService _api;
   final GamificationEngine _gamification;
+  final bool _cacheEnabled;
   static const String _cacheBoxName = 'collection_cache';
   static const String _cacheKey = 'items_v1';
   Timer? _syncTimer;
@@ -133,6 +136,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> _hydrateFromCache() async {
+    if (!_cacheEnabled) return;
     try {
       final box = await Hive.openBox<dynamic>(_cacheBoxName);
       final raw = box.get(_cacheKey);
@@ -152,6 +156,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> _persistCache(List<CollectionItemEntity> items) async {
+    if (!_cacheEnabled) return;
     try {
       final box = await Hive.openBox<dynamic>(_cacheBoxName);
       final payload = items
