@@ -158,7 +158,7 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
         levelTitle: stats['level_title']?.toString() ??
             stats['levelTitle']?.toString() ??
             'Beginner Watcher',
-        levelProgress: progress.clamp(0.0, 1.0),
+        levelProgress: progress.clamp(0.0, 1.0).toDouble(),
         xpToNextLevel: nextLevelXp - totalXp,
         currentStreak: currentStreak,
         longestStreak: longestStreak,
