@@ -74,6 +74,7 @@ void main() {
     final notifier = CollectionNotifier(
       api,
       gamification: FakeGamificationEngine(),
+      cacheEnabled: false,
     );
 
     await notifier.loadCollection();
@@ -185,6 +186,9 @@ class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
         'contentId': '${index + 1}',
         'contentType': 'movie',
         'title': 'Item $index',
+        'addedAt': DateTime.utc(2026, 1, 1)
+            .add(Duration(seconds: 120 - index))
+            .toIso8601String(),
       };
     });
     final hasMore = end < 120;
