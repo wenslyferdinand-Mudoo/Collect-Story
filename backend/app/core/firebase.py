@@ -158,12 +158,31 @@ class FirestoreService:
     def _user_collection(self, user_id: str):
         return self.db.collection("users").document(user_id).collection("collection")
 
-    def get_user_collections(self, user_id: str, limit: int = 50) -> list:
-        """Read the canonical per-user collection used by the Flutter app."""
-        docs = self._user_collection(user_id).order_by(
+    def get_user_collections(
+        self, user_id: str, limit: int = 50, start_after: Optional[str] = None
+    ) -> dict:
+        """Read one cursor page from the canonical per-user collection.
+
+        Ordering by addedAt and document ID makes pagination deterministic when
+        multiple items share the same timestamp.
+        """
+        query = self._user_collection(user_id).order_by(
             "addedAt", direction=firestore.Query.DESCENDING
-        ).limit(limit).stream()
-        return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+        ).order_by("__name__", direction=firestore.Query.DESCENDING)
+        if start_after:
+            cursor = self._user_collection(user_id).document(start_after).get()
+            if not cursor.exists:
+                raise ValueError("Invalid collection cursor")
+            query = query.start_after(cursor)
+        docs = list(query.limit(limit + 1).stream())
+        has_more = len(docs) > limit
+        page_docs = docs[:limit]
+        items = [{"id": doc.id, **doc.to_dict()} for doc in page_docs]
+        return {
+            "collections": items,
+            "next_cursor": page_docs[-1].id if has_more and page_docs else None,
+            "has_more": has_more,
+        }
 
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
         """Create a canonical collection item with a stable idempotency key."""
