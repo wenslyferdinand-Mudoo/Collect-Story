@@ -265,12 +265,16 @@ def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatc
     install_fake_transactions(monkeypatch, client)
     client.collection("users").document("alice").set({
         "totalMovies": 5, "totalAnime": 1, "currentLevel": 20,
-        "currentStreak": 7, "badges": [],
+        "currentStreak": 7, "totalReviews": 10,
+        "totalMemoryTags": 10, "badges": [],
     })
     first = gamification.check_and_unlock_badges("alice")
     second = gamification.check_and_unlock_badges("alice")
     ids = {badge["id"] for badge in first}
-    assert {"first_watch", "cinema_explorer", "anime_starter", "level_20", "streak_7"} <= ids
+    assert {
+        "first_watch", "cinema_explorer", "anime_starter", "level_20",
+        "streak_7", "critic", "memory_builder",
+    } <= ids
     assert second == []
 
 
@@ -403,3 +407,24 @@ def test_streak_resets_after_a_missed_local_day(monkeypatch):
     assert result["currentStreak"] == 1
     assert result["longestStreak"] == 8
     assert client.collection("users").document("alice").data["preferences"]["timezone"] == "UTC"
+
+
+def test_review_and_memory_bonus_counters_are_idempotent(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    gamification.award_verified_event(
+        "alice", "collection_review", "item-9", gamification.REVIEW_XP,
+        increment_field="totalReviews",
+    )
+    gamification.award_verified_event(
+        "alice", "collection_review", "item-9", gamification.REVIEW_XP,
+        increment_field="totalReviews",
+    )
+    gamification.award_verified_event(
+        "alice", "collection_memory_tag", "item-9", gamification.MEMORY_TAG_XP,
+        increment_field="totalMemoryTags",
+    )
+    user = client.collection("users").document("alice").data
+    assert user["totalReviews"] == 1
+    assert user["totalMemoryTags"] == 1
+    assert user["totalXp"] == gamification.REVIEW_XP + gamification.MEMORY_TAG_XP
