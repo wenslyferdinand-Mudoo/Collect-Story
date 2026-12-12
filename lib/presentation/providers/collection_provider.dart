@@ -245,18 +245,15 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       await _persistCache(newItems);
       await refreshStats();
     }
-    // Gamification: award XP, update counters, evaluate badges. The user
-    // entity stays in sync via Firestore live stream in AuthNotifier.
-    // The backend collection endpoint already awards base XP, so only award
-    // it locally when the backend call failed (offline mode).
+    // The backend collection endpoint owns XP, counters and badge checks.
+    // Offline optimistic cache entries never grant local rewards.
     final user = _userResolver?.call();
-    if (user != null) {
+    if (backendSucceeded && user != null) {
       await _gamification.onContentAdded(
         user: user,
         contentType: item.contentType,
         hasReview: item.hasReview,
         hasMemoryTag: item.hasMemoryTag,
-        awardBaseXp: !backendSucceeded,
       );
     }
   }
