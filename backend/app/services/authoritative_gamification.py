@@ -84,7 +84,6 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int, con
             "totalXp": new_xp,
             "currentLevel": new_level,
             "levelTitle": level_title(new_level),
-            "lastActivityDate": firestore.SERVER_TIMESTAMP,
             "dailyXpDate": today,
             "dailyXpAwarded": already_awarded + awarded,
         }
@@ -200,6 +199,10 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     if not quiz_snapshot.exists:
         return None
     quiz = quiz_snapshot.to_dict() or {}
+    result_ref = client.collection("userQuizResults").document(uid).collection("results").document(quiz_id)
+    existing_result = result_ref.get()
+    if existing_result.exists:
+        return {"quiz_id": quiz_id, **(existing_result.to_dict() or {})}
     questions = quiz.get("questions")
     if not isinstance(questions, list) or not questions or len(answers) != len(questions):
         raise ValueError("Answer count does not match the stored quiz")
@@ -216,7 +219,6 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     score = round(correct * 100 / total)
     amount = round(QUIZ_XP_MAX * correct / total)
     event = award_verified_event(uid, "quiz_completion", quiz_id, amount)
-    result_ref = client.collection("userQuizResults").document(uid).collection("results").document(quiz_id)
     result_ref.set({
         "quizId": quiz_id,
         "score": score,
