@@ -59,7 +59,6 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int):
     event_id = event_document_id(source, source_id)
     event_ref = user_ref.collection("xpHistory").document(event_id)
     today = datetime.now(timezone.utc).date().isoformat()
-    daily_ref = user_ref.collection("xpDaily").document(today)
 
     @firestore.transactional
     def apply(transaction):
@@ -67,10 +66,8 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int):
         if event.exists:
             return event.to_dict()
         user_snapshot = user_ref.get(transaction=transaction)
-        daily_snapshot = daily_ref.get(transaction=transaction)
         user_data = user_snapshot.to_dict() or {}
-        daily_data = daily_snapshot.to_dict() or {}
-        already_awarded = int(daily_data.get("awardedXp", 0))
+        already_awarded = int(user_data.get("dailyXpAwarded", 0)) if user_data.get("dailyXpDate") == today else 0
         awarded = min(amount, max(0, DAILY_XP_CAP - already_awarded))
         previous_xp = int(user_data.get("totalXp", 0))
         new_xp = previous_xp + awarded
@@ -83,16 +80,13 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int):
             "createdAt": firestore.SERVER_TIMESTAMP,
         }
         transaction.set(event_ref, event_data)
-        transaction.set(daily_ref, {
-            "day": today,
-            "awardedXp": already_awarded + awarded,
-            "updatedAt": firestore.SERVER_TIMESTAMP,
-        }, merge=True)
         transaction.set(user_ref, {
             "totalXp": new_xp,
             "currentLevel": new_level,
             "levelTitle": level_title(new_level),
             "lastActivityDate": firestore.SERVER_TIMESTAMP,
+            "dailyXpDate": today,
+            "dailyXpAwarded": already_awarded + awarded,
         }, merge=True)
         return {
             **event_data,
@@ -187,3 +181,50 @@ def get_xp_history(uid: str, limit: int = 50):
              .order_by("createdAt", direction=firestore.Query.DESCENDING)
              .limit(max(1, min(limit, 100))))
     return [{"id": doc.id, **(doc.to_dict() or {})} for doc in query.stream()]
+
+
+def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
+    """Score answers against the server-owned quiz document, never client scores."""
+    if not quiz_id or not isinstance(answers, list) or not answers:
+        raise ValueError("Quiz ID and answers are required")
+    client = get_firestore_client()
+    quiz_snapshot = client.collection("quizzes").document(quiz_id).get()
+    if not quiz_snapshot.exists:
+        return None
+    quiz = quiz_snapshot.to_dict() or {}
+    questions = quiz.get("questions")
+    if not isinstance(questions, list) or not questions or len(answers) != len(questions):
+        raise ValueError("Answer count does not match the stored quiz")
+    correct = 0
+    for answer, question in zip(answers, questions):
+        if not isinstance(answer, int) or isinstance(answer, bool):
+            raise ValueError("Answers must be integer option indexes")
+        expected = question.get("correct_answer") if isinstance(question, dict) else None
+        if not isinstance(expected, int) or answer < 0 or answer >= len(question.get("options", [])):
+            raise ValueError("Stored quiz is malformed or answer index is invalid")
+        if answer == expected:
+            correct += 1
+    total = len(questions)
+    score = round(correct * 100 / total)
+    amount = round(QUIZ_XP_MAX * correct / total)
+    event = award_verified_event(uid, "quiz_completion", quiz_id, amount)
+    result_ref = client.collection("userQuizResults").document(uid).collection("results").document(quiz_id)
+    result_ref.set({
+        "quizId": quiz_id,
+        "score": score,
+        "correctAnswers": correct,
+        "totalQuestions": total,
+        "xpEarned": int(event.get("awardedXp", 0)),
+        "completedAt": firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+    badges = check_and_unlock_badges(uid)
+    return {
+        "quiz_id": quiz_id,
+        "score": score,
+        "correct_answers": correct,
+        "total_questions": total,
+        "xp_earned": int(event.get("awardedXp", 0)),
+        "total_xp": event.get("totalXp"),
+        "leveled_up": event.get("leveledUp", False),
+        "new_badges": badges,
+    }
