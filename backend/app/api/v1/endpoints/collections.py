@@ -237,7 +237,7 @@ async def remove_from_collection(
 ):
     """Remove item from collection"""
     db = get_db_service()
-    existing = db.get_collection_by_id(item_id)
+    existing = db.get_collection_by_id(current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
