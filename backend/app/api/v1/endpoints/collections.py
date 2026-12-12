@@ -9,7 +9,11 @@ from pydantic import BaseModel
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
-from app.services.authoritative_gamification import award_verified_event, record_activity, check_and_unlock_badges
+from app.services.authoritative_gamification import (
+    award_verified_event,
+    check_and_unlock_badges,
+    record_activity,
+)
 
 router = APIRouter()
 
@@ -100,7 +104,10 @@ async def add_to_collection(
 
 
 @router.get("/items/{item_id}")
-async def get_collection_item(item_id: str, current_user: dict = Depends(get_current_firebase_user)):
+async def get_collection_item(
+    item_id: str,
+    current_user: dict = Depends(get_current_firebase_user),
+):
     """Get a single collection item"""
     db = get_db_service()
     existing = db.get_collection_by_id(item_id)
@@ -147,7 +154,10 @@ async def update_collection_item(
 
 
 @router.delete("/items/{item_id}")
-async def remove_from_collection(item_id: str, current_user: dict = Depends(get_current_firebase_user)):
+async def remove_from_collection(
+    item_id: str,
+    current_user: dict = Depends(get_current_firebase_user),
+):
     """Remove item from collection"""
     db = get_db_service()
     existing = db.get_collection_by_id(item_id)
