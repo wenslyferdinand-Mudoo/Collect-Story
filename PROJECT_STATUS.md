@@ -126,7 +126,7 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 - **Acteur :** assistant ChatGPT via intégration GitHub.
 - **Branche de travail :** `docs/project-status-20261212`, créée depuis le commit `f796f74e3d87a605b76515ea78d1919e998a8b9f`.
 - **Fichier :** `PROJECT_STATUS.md`.
-- **Constats CONFIRMÉS :** `main` observée au SHA indiqué ; PR #21 ouverte et non fusionnée avec `mergeable=false) ; PR #24 ouverte et non fusionnée ; run #167 terminé en FAIL ; six jobs PASS et job Android FAIL.
+- **Constats CONFIRMÉS :** `main` observée au SHA indiqué ; PR #21 ouverte et non fusionnée avec `mergeable=false` ; PR #24 ouverte et non fusionnée ; run #167 terminé en FAIL ; six jobs PASS et job Android FAIL.
 - **Cause CI observée :** recherche d'un répertoire `android/app/build/intermediates` absent après génération réussie du manifeste fusionné.
 - **Validations :** lecture des métadonnées GitHub, état des PR, étapes des jobs et journal du job Android. Aucun test supplémentaire n'a été lancé pour cette opération documentaire.
 - **Décision :** documenter l'état observé et ouvrir une PR documentaire ; aucune fusion, aucun déploiement, aucune modification de code applicatif ou de règles Firebase.
