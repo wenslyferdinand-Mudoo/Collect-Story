@@ -154,40 +154,55 @@ class FirestoreService:
         self.db.collection("users").document(user_id).update(data)
         return data
 
-    # Collections
+    # Collections — canonical path: users/{uid}/collection/{itemId}
+    def _user_collection(self, user_id: str):
+        return self.db.collection("users").document(user_id).collection("collection")
+
     def get_user_collections(self, user_id: str, limit: int = 50) -> list:
-        """Get user's collections"""
-        docs = self.db.collection("collections").where("userId", "==", user_id).limit(limit).stream()
+        """Read the canonical per-user collection used by the Flutter app."""
+        docs = self._user_collection(user_id).order_by(
+            "addedAt", direction=firestore.Query.DESCENDING
+        ).limit(limit).stream()
         return [{"id": doc.id, **doc.to_dict()} for doc in docs]
 
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
-        """Create new collection"""
-        collection_data["userId"] = user_id
-        collection_data["createdAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document()
-        doc_ref.set(collection_data)
-        collection_data["id"] = doc_ref.id
-        return collection_data
+        """Create a canonical collection item with a stable idempotency key."""
+        data = dict(collection_data)
+        content_type = str(data.get("contentType", "")).strip()
+        content_id = str(data.get("contentId", "")).strip()
+        if not content_type or not content_id:
+            raise ValueError("contentType and contentId are required")
+        item_id = f"{content_type}_{content_id}"
+        doc_ref = self._user_collection(user_id).document(item_id)
+        snapshot = doc_ref.get()
+        if snapshot.exists:
+            return {"id": item_id, **snapshot.to_dict()}
+        data.update({
+            "id": item_id,
+            "userId": user_id,
+            "addedAt": firestore.SERVER_TIMESTAMP,
+        })
+        doc_ref.create(data)
+        return {"id": item_id, **data}
 
-    def get_collection_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
-        """Get a collection item by its document id."""
-        doc = self.db.collection("collections").document(item_id).get()
+    def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
+        """Read only an item beneath the authenticated user's collection."""
+        doc = self._user_collection(user_id).document(item_id).get()
         if not doc.exists:
             return None
-        data = doc.to_dict()
-        data["id"] = doc.id
-        return data
+        return {"id": doc.id, **doc.to_dict()}
 
-    def update_collection(self, item_id: str, collection_data: Dict[str, Any]):
-        """Update an existing collection item"""
-        collection_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document(item_id)
-        doc_ref.update(collection_data)
-        return {**collection_data, "id": item_id}
+    def update_collection(self, user_id: str, item_id: str, collection_data: Dict[str, Any]):
+        """Update an item only within the authenticated user's collection."""
+        data = dict(collection_data)
+        data["updatedAt"] = firestore.SERVER_TIMESTAMP
+        doc_ref = self._user_collection(user_id).document(item_id)
+        doc_ref.update(data)
+        return {**data, "id": item_id}
 
-    def delete_collection(self, item_id: str):
-        """Delete a collection item"""
-        self.db.collection("collections").document(item_id).delete()
+    def delete_collection(self, user_id: str, item_id: str):
+        """Delete an item only within the authenticated user's collection."""
+        self._user_collection(user_id).document(item_id).delete()
         return {"message": "Item removed", "item_id": item_id}
 
     # Viewing History
