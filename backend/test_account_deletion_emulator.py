@@ -106,3 +106,42 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
 
     # A repeat request is safe even though the Auth account is already gone.
     assert users.delete_my_account(current_user=claims) == {"deleted": True}
+
+
+def test_collection_api_writes_only_canonical_path_and_rewards_once():
+    import asyncio
+
+    from app.api.v1.endpoints.collections import CollectionItemCreate, add_to_collection
+    from app.core.firebase import FirestoreService, get_firestore_client, initialize_firebase
+
+    initialize_firebase()
+    uid = "collection-canonical-emulator-user"
+    client = get_firestore_client()
+    client.recursive_delete(client.collection("users").document(uid))
+    for doc in client.collection("collections").where("userId", "==", uid).stream():
+        doc.reference.delete()
+    client.collection("users").document(uid).set({"totalXp": 0, "currentLevel": 1})
+
+    payload = CollectionItemCreate(
+        content_id="42",
+        content_type="movie",
+        title="Canonical test",
+        poster_url="/poster.jpg",
+        rating="adoré",
+        memory_tags=["enfance"],
+        notes="Emulator review",
+    )
+    first = asyncio.run(add_to_collection(payload, current_user={"id": uid}))
+    first_profile = client.collection("users").document(uid).get().to_dict()
+    second = asyncio.run(add_to_collection(payload, current_user={"id": uid}))
+    second_profile = client.collection("users").document(uid).get().to_dict()
+
+    item_ref = client.collection("users").document(uid).collection("collection").document("movie_42")
+    assert item_ref.get().exists
+    assert item_ref.get().to_dict()["review"] == "Emulator review"
+    assert item_ref.get().to_dict()["memoryTag"] == "enfance"
+    assert client.collection("collections").where("userId", "==", uid).get() == []
+    assert first_profile["totalXp"] == second_profile["totalXp"]
+    assert first_profile["totalMovies"] == second_profile["totalMovies"] == 1
+    assert first["id"] == second["id"] == "movie_42"
+    assert FirestoreService().get_user_collections(uid)[0]["id"] == "movie_42"
