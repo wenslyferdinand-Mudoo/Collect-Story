@@ -66,7 +66,7 @@ class FirestoreUserService {
       'totalWatchTimeMinutes': 0,
       'favoriteGenres': <String>[],
       'isPremium': false,
-      'preferences': <String, dynamic>{},
+      'preferences': <String, dynamic>{'timezone': 'UTC'},
     });
     _logger.i('[Firestore] users/${firebaseUser.uid} created');
   }
