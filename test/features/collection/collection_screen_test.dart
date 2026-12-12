@@ -4,6 +4,7 @@ import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 
 void main() {
   test('CollectionState filters by type and search query', () {
@@ -65,6 +66,23 @@ void main() {
     final state = CollectionState(items: items, selectedMemoryTag: 'enfance');
     expect(state.filteredItems.length, 1);
     expect(state.filteredItems.first.id, 'c1');
+  });
+
+
+  test('CollectionNotifier loads every cursor page beyond 50 items', () async {
+    final api = PaginatedFakeBackendApiService();
+    final notifier = CollectionNotifier(
+      api,
+      gamification: FakeGamificationEngine(),
+    );
+
+    await notifier.loadCollection();
+
+    expect(api.calls, 2);
+    expect(notifier.currentState.items.length, 120);
+    expect(notifier.currentState.totalCount, 120);
+    expect(notifier.currentState.items.first.id, 'movie_000');
+    expect(notifier.currentState.items.last.id, 'movie_119');
   });
 
   test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
@@ -144,5 +162,39 @@ extension CollectionNotifierTestExt on CollectionNotifier {
   CollectionState get currentState => state;
   void setItemsForTesting(List<CollectionItemEntity> items) {
     state = state.copyWith(items: items, totalCount: items.length);
+  }
+}
+
+
+class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
+  int calls = 0;
+
+  @override
+  Future<Response<Map<String, dynamic>>> getUserCollections({
+    int limit = 100,
+    String? startAfter,
+  }) async {
+    calls++;
+    final start = startAfter == null ? 0 : int.parse(startAfter) + 1;
+    final end = (start + limit).clamp(0, 120);
+    final items = List.generate(end - start, (offset) {
+      final index = start + offset;
+      return <String, dynamic>{
+        'id': 'movie_${index.toString().padLeft(3, '0')}',
+        'userId': 'u1',
+        'contentId': '${index + 1}',
+        'contentType': 'movie',
+        'title': 'Item $index',
+      };
+    });
+    final hasMore = end < 120;
+    return Response<Map<String, dynamic>>(
+      requestOptions: RequestOptions(path: '/api/v1/collections/'),
+      data: {
+        'collections': items,
+        'has_more': hasMore,
+        'next_cursor': hasMore ? '${end - 1}' : null,
+      },
+    );
   }
 }
