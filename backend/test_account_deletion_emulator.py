@@ -149,9 +149,58 @@ def test_collection_api_writes_only_canonical_path_and_rewards_once():
     assert first_profile["totalMovies"] == second_profile["totalMovies"] == 1
     assert first["id"] == second["id"] == "movie_42"
     service = FirestoreService()
-    assert service.get_user_collections(uid)[0]["id"] == "movie_42"
+    assert service.get_all_user_collections(uid)[0]["id"] == "movie_42"
     assert service.get_collection_by_id("another-user", "movie_42") is None
     updated = service.update_collection(uid, "movie_42", {"isFavorite": True})
     assert updated["isFavorite"] is True
     service.delete_collection(uid, "movie_42")
     assert not item_ref.get().exists
+
+
+def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
+    import asyncio
+    from app.api.v1.endpoints import collections as collection_endpoint
+    from datetime import timedelta
+
+    initialize = __import__("app.core.firebase", fromlist=["initialize_firebase"]).initialize_firebase
+    initialize()
+    uid = "collection-pagination-emulator-user"
+    client = get_firestore_client()
+    collection_ref = client.collection("users").document(uid).collection("collection")
+    client.recursive_delete(client.collection("users").document(uid))
+    now = datetime.now(timezone.utc)
+    batch = client.batch()
+    for index in range(120):
+        item_id = f"movie_{index:03d}"
+        batch.set(collection_ref.document(item_id), {
+            "id": item_id,
+            "userId": uid,
+            "contentId": str(index + 1),
+            "contentType": "movie",
+            "title": f"Pagination item {index}",
+            "addedAt": now - timedelta(seconds=index),
+        })
+    batch.commit()
+
+    from app.core.firebase import FirestoreService
+    service = FirestoreService()
+    monkeypatch.setattr(collection_endpoint, "get_db_service", lambda: service)
+
+    collected = []
+    cursor = None
+    while True:
+        page = asyncio.run(collection_endpoint.get_my_collections(
+            limit=50,
+            start_after=cursor,
+            current_user={"id": uid},
+        ))
+        collected.extend(page["collections"])
+        if not page["has_more"]:
+            break
+        cursor = page["next_cursor"]
+
+    assert len(collected) == 120
+    assert len({item["id"] for item in collected}) == 120
+    assert collected[0]["id"] == "movie_000"
+    assert collected[-1]["id"] == "movie_119"
+    client.recursive_delete(client.collection("users").document(uid))
