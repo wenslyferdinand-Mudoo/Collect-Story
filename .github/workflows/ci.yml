@@ -98,8 +98,10 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
+      - name: Report pinned Flutter and Dart versions
+        run: flutter --version
 
       - name: pub get
         run: flutter pub get
@@ -228,19 +230,50 @@ jobs:
   android-release-build:
     name: Android release build + merged manifest audit
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
+      - name: Report pinned Flutter and Dart versions
+        run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Configure transient dependency-download retry
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/gradle-network-retry.sh" <<'SH'
+          run_with_network_retry() {
+            local attempt status logfile
+            for attempt in 1 2 3; do
+              logfile="$(mktemp)"
+              set +e
+              "$@" 2>&1 | tee "$logfile"
+              status=${PIPESTATUS[0]}
+              set -e
+              if [ "$status" -eq 0 ]; then
+                rm -f "$logfile"
+                return 0
+              fi
+              if grep -Eqi 'HTTP 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 3 ]; then
+                echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/3); retrying."
+                rm -f "$logfile"
+                sleep $((attempt * 10))
+                continue
+              fi
+              rm -f "$logfile"
+              return "$status"
+            done
+            return 1
+          }
+          SH
       - name: Verify Gradle wrapper and secret-file hygiene
         shell: bash
         run: |
@@ -252,28 +285,83 @@ jobs:
             echo "::error::A signing or Firebase secret file is tracked by Git."
             exit 1
           fi
-      - name: Generate release merged manifest and audit unused permissions
+      - name: Generate non-secret Firebase configuration for PR builds
         shell: bash
         run: |
+          mkdir -p android/app
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "collect-story-ci",
+              "storage_bucket": "collect-story-ci.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:123456789012:android:0123456789abcdef012345",
+                "android_client_info": { "package_name": "com.wensly.collectstory" }
+              },
+              "api_key": [{ "current_key": "AIzaSyDUMMY_COLLECT_STORY_CI_KEY_0123456789" }],
+              "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text(encoding="utf-8"))
+          client = config["client"][0]["client_info"]
+          assert config["project_info"]["project_id"] == "collect-story-ci"
+          assert client["android_client_info"]["package_name"] == "com.wensly.collectstory"
+          assert client["mobilesdk_app_id"].startswith("1:123456789012:android:")
+          assert config["client"][0]["api_key"][0]["current_key"]
+          print("Valid non-secret google-services.json generated for com.wensly.collectstory")
+          PY
+          printf '{}\n' > firebase.defines.json
+      - name: Generate release merged manifest and audit permissions
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
           cd android
-          ./gradlew :app:processReleaseMainManifest --no-daemon
+          run_with_network_retry ./gradlew :app:processReleaseMainManifest --no-daemon
           cd ..
           manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep -E '/merged_manifests?/release/' | head -n 1)"
           test -n "$manifest"
           echo "Merged release manifest: $manifest"
-          grep -E 'uses-permission|uses-sdk' "$manifest" || true
-          for permission in CAMERA NFC READ_MEDIA_AUDIO READ_MEDIA_VIDEO RECEIVE_BOOT_COMPLETED GET_ACCOUNTS READ_PHONE_STATE; do
-            if grep -q "android.permission.$permission" "$manifest"; then
-              echo "::error::Unexpected permission in merged release manifest: $permission"
-              exit 1
-            fi
-          done
-          if grep -q '<uses-sdk' "$manifest"; then
-            echo "::error::uses-sdk must be managed by Gradle."
-            exit 1
-          fi
+          python - "$manifest" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          root = ET.parse(path).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          permissions = sorted({
+              element.attrib.get(ns + "name", "")
+              for element in root.findall("uses-permission")
+          })
+          print("Merged release uses-permission list:")
+          for permission in permissions:
+              print(f" - {permission}")
+          assert root.find("application").attrib.get(ns + "allowBackup") == "false", "allowBackup must be false"
+          forbidden = {
+              "android.permission.CAMERA", "android.permission.NFC",
+              "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.GET_ACCOUNTS",
+              "android.permission.READ_PHONE_STATE", "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.USE_FINGERPRINT",
+              "android.permission.USE_BIOMETRIC"
+          }
+          unexpected = sorted(forbidden.intersection(permissions))
+          if unexpected:
+              raise SystemExit("Unexpected permissions in release manifest: " + ", ".join(unexpected))
+          PY
       - name: Verify release signing fails closed without credentials
         shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ""
+          ANDROID_KEY_ALIAS: ""
+          ANDROID_KEY_PASSWORD: ""
+          ANDROID_STORE_PASSWORD: ""
         run: |
           set +e
           output="$(cd android && ./gradlew :app:validateReleaseSigning --no-daemon 2>&1)"
@@ -285,7 +373,29 @@ jobs:
             exit 1
           fi
           printf '%s' "$output" | grep -q "Release signing is not configured"
-      - name: Check Android release secrets are available
+          echo "PASS: release signing rejected missing credentials."
+      - name: Generate ephemeral CI upload key
+        shell: bash
+        run: |
+          key="$RUNNER_TEMP/collect-story-ci-release.jks"
+          key_password="ci-only-not-for-distribution"
+          keytool -genkeypair -noprompt -v -keystore "$key" -storepass "$key_password" -keypass "$key_password" -alias collect-story-ci -dname "CN=Collect Story CI, OU=Build, O=Collect Story, L=Port-au-Prince, ST=Ouest, C=HT" -keyalg RSA -keysize 2048 -validity 2
+          {
+            echo "ANDROID_KEYSTORE_PATH=$key"
+            echo "ANDROID_KEY_ALIAS=collect-story-ci"
+            echo "ANDROID_KEY_PASSWORD=$key_password"
+            echo "ANDROID_STORE_PASSWORD=$key_password"
+          } >> "$GITHUB_ENV"
+      - name: Build release APK with R8 using ephemeral key (always required)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          run_with_network_retry flutter build apk --release --dart-define-from-file=firebase.defines.json
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$apk"
+          echo "Release APK size: $(stat -c '%s' "$apk") bytes"
+          du -h "$apk"
+      - name: Check real Android release secrets
         id: release_secrets
         shell: bash
         env:
@@ -294,51 +404,70 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           missing=0
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD FIREBASE_DEFINES_JSON; do
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD FIREBASE_DEFINES_JSON GOOGLE_SERVICES_JSON_BASE64; do
             if [ -z "${!name}" ]; then
-              echo "::notice::Android release build skipped: required secret $name is not configured."
+              echo "::notice::Real signed APK/AAB unavailable: secret $name is not configured."
               missing=1
             fi
           done
           if [ "$missing" -eq 0 ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi
-      - name: Prepare signing key and public Dart defines
+      - name: Prepare real Firebase configuration and upload key
         if: steps.release_secrets.outputs.available == 'true'
+        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          mkdir -p android/app
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/ci-upload-keystore.jks
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/collect-story-upload.jks"
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
           python - <<'PY'
           import json
           import os
           from pathlib import Path
-          config = json.loads(os.environ["FIREBASE_DEFINES_JSON"])
-          if not isinstance(config, dict) or not config:
-              raise SystemExit("FIREBASE_DEFINES_JSON must be a non-empty JSON object")
-          Path("firebase.defines.json").write_text(json.dumps(config), encoding="utf-8")
+          google = json.loads(Path("android/app/google-services.json").read_text(encoding="utf-8"))
+          package = google["client"][0]["client_info"]["android_client_info"]["package_name"]
+          if package != "com.wensly.collectstory":
+              raise SystemExit(f"GOOGLE_SERVICES_JSON_BASE64 package mismatch: {package}")
+          defines = json.loads(os.environ["FIREBASE_DEFINES_JSON"])
+          if not isinstance(defines, dict):
+              raise SystemExit("FIREBASE_DEFINES_JSON must be a JSON object")
+          Path("firebase.defines.json").write_text(json.dumps(defines), encoding="utf-8")
+          print("Real Firebase configuration validated for com.wensly.collectstory.")
           PY
-      - name: Build signed APK and AAB
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/collect-story-upload.jks"
+            echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}"
+            echo "ANDROID_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}"
+            echo "ANDROID_STORE_PASSWORD=${{ secrets.ANDROID_STORE_PASSWORD }}"
+          } >> "$GITHUB_ENV"
+      - name: Build signed APK and AAB with real secrets
         if: steps.release_secrets.outputs.available == 'true'
-        env:
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          ANDROID_KEYSTORE_PATH: app/ci-upload-keystore.jks
+        shell: bash
         run: |
-          flutter build apk --release --dart-define-from-file=firebase.defines.json
-          flutter build appbundle --release --dart-define-from-file=firebase.defines.json
-      - name: Upload signed Android artifacts
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          run_with_network_retry flutter build apk --release --dart-define-from-file=firebase.defines.json
+          run_with_network_retry flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+          echo "Signed release APK size: $(stat -c '%s' build/app/outputs/flutter-apk/app-release.apk) bytes"
+          echo "Signed release AAB size: $(stat -c '%s' build/app/outputs/bundle/release/app-release.aab) bytes"
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Upload signed Android App Bundle
         if: steps.release_secrets.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: collect-story-android-release
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+          name: collect-story-android-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
       - name: Remove temporary signing/configuration files
         if: always()
-        run: rm -f android/app/ci-upload-keystore.jks firebase.defines.json
+        run: |
+          rm -f android/app/google-services.json firebase.defines.json
+          rm -f "$RUNNER_TEMP/collect-story-ci-release.jks" "$RUNNER_TEMP/collect-story-upload.jks"
