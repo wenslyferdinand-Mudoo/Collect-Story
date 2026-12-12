@@ -188,7 +188,12 @@ class FirestoreService:
             "userId": user_id,
             "addedAt": firestore.SERVER_TIMESTAMP,
         })
-        doc_ref.create(data)
+        try:
+            doc_ref.create(data)
+        except Exception:
+            # Concurrent/retried requests converge on the deterministic item id.
+            if not doc_ref.get().exists:
+                raise
         saved = doc_ref.get().to_dict() or data
         return {"id": item_id, **saved}
 
