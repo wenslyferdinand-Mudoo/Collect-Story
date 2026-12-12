@@ -7,8 +7,6 @@ import '../../data/datasources/remote/backend_api_service.dart';
 import '../../data/models/collection_item_model.dart';
 import '../../data/services/gamification_engine.dart';
 import '../../domain/entities/collection_item_entity.dart';
-import '../../domain/entities/user_entity.dart';
-import '../../features/auth/presentation/providers/auth_provider.dart';
 
 // Collection state
 class CollectionState {
@@ -112,14 +110,14 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   CollectionNotifier(
     this._api, {
     GamificationEngine? gamification,
-    UserEntity? Function()? userResolver,
+    bool cacheEnabled = true,
   })  : _gamification = gamification ?? GamificationEngine(),
-        _userResolver = userResolver,
+        _cacheEnabled = cacheEnabled,
         super(const CollectionState());
 
   final BackendApiService _api;
   final GamificationEngine _gamification;
-  final UserEntity? Function()? _userResolver;
+  final bool _cacheEnabled;
   static const String _cacheBoxName = 'collection_cache';
   static const String _cacheKey = 'items_v1';
   Timer? _syncTimer;
@@ -138,6 +136,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> _hydrateFromCache() async {
+    if (!_cacheEnabled) return;
     try {
       final box = await Hive.openBox<dynamic>(_cacheBoxName);
       final raw = box.get(_cacheKey);
@@ -157,6 +156,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> _persistCache(List<CollectionItemEntity> items) async {
+    if (!_cacheEnabled) return;
     try {
       final box = await Hive.openBox<dynamic>(_cacheBoxName);
       final payload = items
@@ -208,11 +208,28 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       state = state.copyWith(isLoading: true);
     }
     try {
-      final response = await _api.getUserCollections();
-      final rawList = _extractCollectionList(response.data);
-      final items =
-          rawList.map(CollectionItemModel.fromJson).toList(growable: false);
-      final deduped = _dedupe(items);
+      const pageSize = 100;
+      String? cursor;
+      var hasMore = true;
+      final allItems = <CollectionItemEntity>[];
+      final seenCursors = <String>{};
+      while (hasMore) {
+        final response = await _api.getUserCollections(
+          limit: pageSize,
+          startAfter: cursor,
+        );
+        final data = response.data ?? const <String, dynamic>{};
+        final rawList = _extractCollectionList(data);
+        allItems.addAll(rawList.map(CollectionItemModel.fromJson));
+        hasMore = data['has_more'] == true;
+        final nextCursor = data['next_cursor'] as String?;
+        if (!hasMore || nextCursor == null || !seenCursors.add(nextCursor)) {
+          hasMore = false;
+        } else {
+          cursor = nextCursor;
+        }
+      }
+      final deduped = _dedupe(allItems);
       state = state.copyWith(
         isLoading: false,
         items: deduped,
@@ -229,35 +246,19 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> addToCollection(CollectionItemEntity item) async {
-    var backendSucceeded = false;
+    final body = CollectionItemModel.fromEntity(item).toJson();
     try {
-      final body = CollectionItemModel.fromEntity(item).toJson();
       final response = await _api.addToCollection(body);
       final created = CollectionItemModel.fromJson(response.data ?? body);
       final newItems = _dedupe([...state.items, created]);
       state = state.copyWith(items: newItems, totalCount: newItems.length);
       await _persistCache(newItems);
       await refreshStats();
-      backendSucceeded = true;
-    } catch (_) {
-      final newItems = _dedupe([...state.items, item]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
-      await _persistCache(newItems);
-      await refreshStats();
-    }
-    // Gamification: award XP, update counters, evaluate badges. The user
-    // entity stays in sync via Firestore live stream in AuthNotifier.
-    // The backend collection endpoint already awards base XP, so only award
-    // it locally when the backend call failed (offline mode).
-    final user = _userResolver?.call();
-    if (user != null) {
-      await _gamification.onContentAdded(
-        user: user,
-        contentType: item.contentType,
-        hasReview: item.hasReview,
-        hasMemoryTag: item.hasMemoryTag,
-        awardBaseXp: !backendSucceeded,
-      );
+    } catch (error) {
+      // Never report an offline optimistic item as persisted: the backend is
+      // the only writer and the only authority for XP, streaks and counters.
+      await loadCollection(silent: true);
+      rethrow;
     }
   }
 
@@ -348,11 +349,23 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(searchQuery: query.isEmpty ? null : query);
   }
 
+  Future<int> _loadAuthoritativeXp() async {
+    try {
+      final stats = await _gamification.getAuthoritativeStats();
+      final value = stats['total_xp'] ?? stats['totalXp'] ?? 0;
+      return value is num ? value.toInt() : 0;
+    } catch (_) {
+      final cached = state.stats['totalXp'];
+      return cached is num ? cached.toInt() : 0;
+    }
+  }
+
   Future<void> refreshStats() async {
     final items = state.items;
+    final totalXp = await _loadAuthoritativeXp();
     if (items.isEmpty) {
       state = state.copyWith(
-        stats: const {
+        stats: {
           'total': 0,
           'movies': 0,
           'series': 0,
@@ -360,7 +373,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           'withReview': 0,
           'withMemoryTag': 0,
           'favorites': 0,
-          'totalXp': 0,
+          'totalXp': totalXp,
         },
       );
       return;
@@ -374,7 +387,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     var withReview = 0;
     var withMemoryTag = 0;
     var favorites = 0;
-    var totalXp = 0;
 
     for (final i in items) {
       if (i.contentType == 'movie') {
@@ -387,7 +399,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       if (i.hasReview) withReview++;
       if (i.hasMemoryTag) withMemoryTag++;
       if (i.isFavorite) favorites++;
-      totalXp += i.xpEarned;
     }
 
     state = state.copyWith(
@@ -416,12 +427,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 // Provider
 final collectionProvider =
     StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
-  return CollectionNotifier(
-    BackendApiService(),
-    // Resolve the current user lazily so the notifier can read XP / counts
-    // at write time without watching authProvider (which would rebuild it).
-    userResolver: () => ref.read(authProvider).user,
-  );
+  return CollectionNotifier(BackendApiService());
 });
 
 // Derived providers

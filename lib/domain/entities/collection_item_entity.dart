@@ -124,31 +124,4 @@ class CollectionItemEntity extends Equatable {
   bool get hasReview => review != null && review!.isNotEmpty;
   bool get isRecommended => recommendations.isNotEmpty;
 
-  // Calculate XP for this item
-  int get calculatedXp {
-    var base = 0;
-    switch (contentType) {
-      case 'movie':
-        base = 10;
-        break;
-      case 'anime':
-      case 'manga':
-        base = 12;
-        break;
-      case 'series':
-        base = 10;
-        break;
-      case 'comic':
-        base = 8;
-        break;
-      default:
-        base = 10;
-    }
-
-    if (hasReview) base += 8;
-    if (hasMemoryTag) base += 7;
-    if (quizCompleted && (quizScore ?? 0) > 50) base += 5;
-
-    return base;
-  }
 }

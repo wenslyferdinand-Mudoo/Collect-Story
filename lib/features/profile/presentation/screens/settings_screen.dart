@@ -410,15 +410,50 @@ Future<void> _confirmDeleteAccount(
   );
 
   if (confirmed != true || !context.mounted) return;
-  final ok = await ref.read(authProvider.notifier).deleteAccount();
+
+  var ok = await ref.read(authProvider.notifier).deleteAccount();
   if (!context.mounted) return;
+
+  // Ask for a password only after the backend explicitly rejects the
+  // current session as too old. Google accounts launch provider reauth
+  // directly from the repository and never display a password prompt.
+  if (!ok && ref.read(authProvider).error == 'Mot de passe requis.') {
+    final passwordController = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Confirmer votre identité'),
+        content: TextField(
+          controller: passwordController,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Mot de passe actuel'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, passwordController.text),
+            child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    );
+    passwordController.dispose();
+    if (password == null || password.isEmpty || !context.mounted) return;
+    ok = await ref.read(authProvider.notifier).deleteAccount(password: password);
+    if (!context.mounted) return;
+  }
+
   if (ok) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Compte supprimé.')),
     );
     context.go(AppConstants.routeLogin);
+  } else {
+    final message = ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
-  // Failure messages surface via the global AuthState listener / SnackBars.
 }
 
 class _VersionTile extends StatelessWidget {

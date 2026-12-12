@@ -4,6 +4,7 @@ import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 
 void main() {
   test('CollectionState filters by type and search query', () {
@@ -67,6 +68,24 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
+
+  test('CollectionNotifier loads every cursor page beyond 50 items', () async {
+    final api = PaginatedFakeBackendApiService();
+    final notifier = CollectionNotifier(
+      api,
+      gamification: FakeGamificationEngine(),
+      cacheEnabled: false,
+    );
+
+    await notifier.loadCollection();
+
+    expect(api.calls, 2);
+    expect(notifier.currentState.items.length, 120);
+    expect(notifier.currentState.totalCount, 120);
+    expect(notifier.currentState.items.first.id, 'movie_000');
+    expect(notifier.currentState.items.last.id, 'movie_119');
+  });
+
   test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
@@ -83,7 +102,7 @@ void main() {
       'withReview': 0,
       'withMemoryTag': 0,
       'favorites': 0,
-      'totalXp': 0,
+      'totalXp': 42,
     });
 
     final testItems = [
@@ -126,18 +145,60 @@ void main() {
       'withReview': 2,
       'withMemoryTag': 1,
       'favorites': 2,
-      'totalXp': 70,
+      'totalXp': 42,
     });
   });
 }
 
 class FakeBackendApiService extends Fake implements BackendApiService {}
 
-class FakeGamificationEngine extends Fake implements GamificationEngine {}
+class FakeGamificationEngine extends Fake implements GamificationEngine {
+  @override
+  Future<Map<String, dynamic>> getAuthoritativeStats() async {
+    return {'total_xp': 42};
+  }
+}
 
 extension CollectionNotifierTestExt on CollectionNotifier {
   CollectionState get currentState => state;
   void setItemsForTesting(List<CollectionItemEntity> items) {
     state = state.copyWith(items: items, totalCount: items.length);
+  }
+}
+
+
+class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
+  int calls = 0;
+
+  @override
+  Future<Response<Map<String, dynamic>>> getUserCollections({
+    int limit = 100,
+    String? startAfter,
+  }) async {
+    calls++;
+    final start = startAfter == null ? 0 : int.parse(startAfter) + 1;
+    final end = (start + limit).clamp(0, 120).toInt();
+    final items = List.generate(end - start, (offset) {
+      final index = start + offset;
+      return <String, dynamic>{
+        'id': 'movie_${index.toString().padLeft(3, '0')}',
+        'userId': 'u1',
+        'contentId': '${index + 1}',
+        'contentType': 'movie',
+        'title': 'Item $index',
+        'addedAt': DateTime.utc(2026, 1, 1)
+            .add(Duration(seconds: 120 - index))
+            .toIso8601String(),
+      };
+    });
+    final hasMore = end < 120;
+    return Response<Map<String, dynamic>>(
+      requestOptions: RequestOptions(path: '/api/v1/collections/'),
+      data: {
+        'collections': items,
+        'has_more': hasMore,
+        'next_cursor': hasMore ? '${end - 1}' : null,
+      },
+    );
   }
 }

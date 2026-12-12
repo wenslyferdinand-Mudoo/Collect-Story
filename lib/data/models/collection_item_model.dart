@@ -159,13 +159,9 @@ class CollectionItemModel extends CollectionItemEntity {
       'watchlist': watchlist,
       'isRewatched': isRewatched,
       'rewatchCount': rewatchCount,
-      'xpEarned': xpEarned,
       'addedAt': addedAt?.toIso8601String(),
       'updatedAt':
           updatedAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
-      'quizCompleted': quizCompleted,
-      'quizScore': quizScore,
-      'source': source,
     };
   }
 
@@ -188,12 +184,8 @@ class CollectionItemModel extends CollectionItemEntity {
       'watchlist': watchlist,
       'isRewatched': isRewatched,
       'rewatchCount': rewatchCount,
-      'xpEarned': xpEarned,
       'addedAt': addedAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
-      'quizCompleted': quizCompleted,
-      'quizScore': quizScore,
-      'source': source,
     };
   }
 

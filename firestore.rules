@@ -58,35 +58,17 @@ service cloud.firestore {
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;
 
-      match /collection/{itemId} {
-        function validCollectionItem() {
-          return request.resource.data.keys().hasOnly([
-              'id', 'userId', 'contentId', 'contentType', 'title',
-              'posterPath', 'content', 'watchedDate', 'memoryTag', 'rating',
-              'recommendations', 'review', 'isFavorite', 'watchlist',
-              'isRewatched', 'rewatchCount', 'xpEarned', 'addedAt',
-              'updatedAt', 'quizCompleted', 'quizScore', 'source'
-            ])
-            && request.resource.data.userId == uid
-            && request.resource.data.contentId is string
-            && request.resource.data.contentType is string
-            && request.resource.data.isFavorite is bool
-            && request.resource.data.watchlist is bool
-            && request.resource.data.recommendations is list;
-        }
-
-        function collectionEditOnly() {
-          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'watchedDate', 'memoryTag', 'rating', 'recommendations', 'review',
-            'isFavorite', 'watchlist', 'isRewatched', 'rewatchCount', 'updatedAt'
-          ])
-          && request.resource.data.userId == uid;
-        }
-
+      // XP history is private to its owner and can only be written by Admin SDK.
+      match /xpHistory/{eventId} {
         allow read: if isOwner(uid);
-        allow create: if isOwner(uid) && validCollectionItem();
-        allow update: if isOwner(uid) && collectionEditOnly();
-        allow delete: if isOwner(uid);
+        allow write: if false;
+      }
+
+      match /collection/{itemId} {
+        // Collection item mutations are exclusively performed by the trusted
+        // backend through the Firebase Admin SDK. Clients may read their own.
+        allow read: if isOwner(uid);
+        allow create, update, delete: if false;
       }
     }
 
@@ -116,13 +98,19 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    // Quiz answer keys are server-only; clients must use the sanitized API.
     match /quizzes/{id} {
-      allow read: if signedIn();
+      allow read: if false;
       allow write: if false;
     }
-    match /userQuizResults/{uid}/{resultId} {
+    match /userQuizResults/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
+
+      match /results/{resultId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
     }
 
     // Unmatched paths are denied by default.

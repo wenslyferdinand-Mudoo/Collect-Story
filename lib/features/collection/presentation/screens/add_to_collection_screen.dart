@@ -4,13 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../data/datasources/remote/backend_api_service.dart';
+import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../presentation/providers/collection_provider.dart';
-import '../../../../presentation/providers/gamification_provider.dart';
 
-final _backendProvider =
-    Provider<BackendApiService>((ref) => BackendApiService());
 
 class AddToCollectionScreen extends ConsumerStatefulWidget {
   const AddToCollectionScreen({
@@ -57,38 +54,23 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
     setState(() => _isSaving = true);
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-      final api = ref.read(_backendProvider);
-      await api.addToCollection({
-        'userId': uid,
-        'contentId': widget.content.id,
-        'contentType': widget.content.type,
-        'rating': _selectedRating,
-        'memoryTag': _selectedMemoryTag,
-        'review': _reviewController.text.trim().isEmpty
+      if (uid.isEmpty) throw StateError('Utilisateur non authentifié');
+      final item = CollectionItemEntity(
+        id: '',
+        userId: uid,
+        contentId: widget.content.id,
+        contentType: widget.content.type,
+        title: widget.content.title,
+        posterPath: widget.content.posterPath,
+        rating: _selectedRating,
+        memoryTag: _selectedMemoryTag,
+        review: _reviewController.text.trim().isEmpty
             ? null
             : _reviewController.text.trim(),
-        'title': widget.content.title,
-        'posterPath': widget.content.posterPath,
-      });
-      // Refresh collection and update gamification in parallel
+        addedAt: DateTime.now(),
+      );
+      await ref.read(collectionProvider.notifier).addToCollection(item);
       if (mounted) {
-        final collectionNotifier = ref.read(collectionProvider.notifier);
-        final gamNotifier = ref.read(gamificationProvider.notifier);
-        unawaited(collectionNotifier.loadCollection());
-        final newTotal = ref.read(collectionProvider).items.length + 1;
-        final movieCount = ref
-            .read(collectionProvider)
-            .items
-            .where((i) => i.contentType == 'movie')
-            .length;
-        unawaited(
-          gamNotifier.onCollectionItemAdded(
-            newTotal: newTotal,
-            movieCount: movieCount,
-            hasReview: _reviewController.text.trim().isNotEmpty,
-            hasMemoryTag: _selectedMemoryTag != null,
-          ),
-        );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

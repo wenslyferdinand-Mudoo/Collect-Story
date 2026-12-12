@@ -4,7 +4,6 @@ import '../../data/datasources/remote/backend_api_service.dart';
 import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
 
-// Gamification state
 class GamificationState {
   const GamificationState({
     this.user,
@@ -23,6 +22,7 @@ class GamificationState {
     this.showLevelUpAnimation = false,
     this.newlyUnlockedBadge,
   });
+
   final UserEntity? user;
   final int totalXp;
   final int currentLevel;
@@ -75,18 +75,13 @@ class GamificationState {
     );
   }
 
-  // Calculate XP for next level: XP(n) = 100 × n^1.5
-  int get xpForCurrentLevel {
-    return (100 * currentLevel * 1.5).round();
-  }
+  // XP(n) = 100 × n × 1.5 is the linear cumulative level threshold.
+  int get xpForCurrentLevel => currentLevel <= 1 ? 0 : (100 * currentLevel * 1.5).round();
 
-  int get xpForNextLevelCalc {
-    final nextLevel = currentLevel + 1;
-    return (100 * nextLevel * 1.5).round();
-  }
+  int get xpForNextLevelCalc =>
+      (100 * (currentLevel + 1) * 1.5).round();
 }
 
-// Gamification notifier
 class GamificationNotifier extends StateNotifier<GamificationState> {
   GamificationNotifier(this._api) : super(const GamificationState()) {
     state = state.copyWith(allBadges: BadgeEntity.predefinedBadges);
@@ -103,228 +98,112 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
     return fallback;
   }
 
-  Set<String> _extractBadgeIds(dynamic raw) {
-    final ids = <String>{};
-
-    Iterable<dynamic> source;
-    if (raw is List) {
-      source = raw;
-    } else if (raw is Map<String, dynamic>) {
-      final nested = raw['badges'];
-      source = nested is List ? nested : const [];
-    } else {
-      source = const [];
-    }
-
-    for (final item in source) {
+  List<BadgeEntity> _mapUnlockedBadges(dynamic raw) {
+    if (raw is! List) return const [];
+    final badges = <BadgeEntity>[];
+    for (final item in raw) {
       if (item is! Map) continue;
-      final badge = Map<String, dynamic>.from(item);
-      final id = (badge['badge_id'] ?? badge['id'])?.toString();
-      if (id != null && id.isNotEmpty) {
-        ids.add(id);
-      }
+      final id = (item['id'] ?? item['badge_id'])?.toString();
+      if (id == null) continue;
+      final badge = BadgeEntity.getById(id);
+      if (badge == null) continue;
+      final unlockedAt = DateTime.tryParse(item['unlockedAt']?.toString() ?? '');
+      badges.add(badge.copyWith(isUnlocked: true, unlockedAt: unlockedAt));
     }
-
-    return ids;
+    return badges;
   }
 
   Future<void> loadUserData() async {
     state = state.copyWith(isLoading: true);
     try {
-      Map<String, dynamic>? statsRaw;
-      dynamic badgesRaw;
-      Map<String, dynamic>? streakRaw;
-      try {
-        statsRaw = (await _api.getGamificationStats()).data;
-      } catch (_) {}
-      try {
-        badgesRaw = (await _api.getUserBadges()).data;
-      } catch (_) {}
-      try {
-        streakRaw = (await _api.getStreakInfo()).data;
-      } catch (_) {}
+      final stats = (await _api.getGamificationStats()).data ?? <String, dynamic>{};
+      final badgesResponse = (await _api.getUserBadges()).data;
+      final historyResponse = (await _api.getXpHistory()).data;
 
-      final totalXp = _readInt(
-        statsRaw,
-        const ['total_xp', 'totalXp', 'xp'],
-        state.totalXp,
+      final totalXp = _readInt(stats, const ['total_xp', 'totalXp'], 0);
+      final level = _readInt(stats, const ['current_level', 'currentLevel'], 1);
+      final nextLevelXp = _readInt(
+        stats,
+        const ['next_level_xp'],
+        (100 * (level + 1) * 1.5).round(),
       );
-      final newLevel = _calculateLevel(totalXp);
+      final progress = (stats['level_progress'] as num?)?.toDouble() ?? 0.0;
       final currentStreak = _readInt(
-        streakRaw,
+        stats,
         const ['current_streak', 'currentStreak'],
-        state.currentStreak,
+        0,
       );
       final longestStreak = _readInt(
-        streakRaw,
+        stats,
         const ['longest_streak', 'longestStreak'],
-        state.longestStreak,
+        0,
       );
-
-      final unlockedIds = _extractBadgeIds(badgesRaw);
-      final unlocked = BadgeEntity.predefinedBadges
-          .where((b) => unlockedIds.contains(b.id))
-          .map(
-            (b) => b.copyWith(
-              isUnlocked: true,
-              unlockedAt: DateTime.now(),
-            ),
-          )
-          .toList();
+      final unlocked = _mapUnlockedBadges(badgesResponse?['badges']);
+      final rawEvents = historyResponse?['events'];
+      final history = rawEvents is List
+          ? rawEvents.whereType<Map<dynamic, dynamic>>().map((event) {
+              final item = Map<String, dynamic>.from(event);
+              return {
+                'amount': item['awardedXp'] ?? 0,
+                'source': item['source'] ?? '',
+                'timestamp': item['createdAt'],
+              };
+            }).toList(growable: false)
+          : <Map<String, dynamic>>[];
 
       state = state.copyWith(
         isLoading: false,
         totalXp: totalXp,
-        currentLevel: newLevel,
-        levelTitle: _getLevelTitle(newLevel),
-        levelProgress: _calculateProgress(totalXp, newLevel),
-        xpToNextLevel: _calculateXpToNextLevel(totalXp, newLevel),
+        currentLevel: level,
+        levelTitle: stats['level_title']?.toString() ??
+            stats['levelTitle']?.toString() ??
+            'Beginner Watcher',
+        levelProgress: progress.clamp(0.0, 1.0).toDouble(),
+        xpToNextLevel: nextLevelXp - totalXp,
         currentStreak: currentStreak,
         longestStreak: longestStreak,
         unlockedBadges: unlocked,
+        recentXpGains: history.take(10).toList(growable: false),
       );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+    } catch (error) {
+      state = state.copyWith(isLoading: false, error: error.toString());
     }
   }
 
-  Future<void> addXp(int amount, String source) async {
-    final newTotal = state.totalXp + amount;
-    final newLevel = _calculateLevel(newTotal);
-    final didLevelUp = newLevel > state.currentLevel;
-
-    final newXpGain = {
-      'amount': amount,
-      'source': source,
-      'timestamp': DateTime.now(),
-    };
-
-    state = state.copyWith(
-      totalXp: newTotal,
-      currentLevel: newLevel,
-      levelTitle: _getLevelTitle(newLevel),
-      levelProgress: _calculateProgress(newTotal, newLevel),
-      xpToNextLevel: _calculateXpToNextLevel(newTotal, newLevel),
-      recentXpGains: [newXpGain, ...state.recentXpGains.take(9)],
-      showLevelUpAnimation: didLevelUp,
-    );
-
-    // Check for badge unlocks
-    await _checkBadgeUnlocks();
-  }
-
-  int _calculateLevel(int totalXp) {
-    var level = 1;
-    while (_xpForLevel(level + 1) <= totalXp) {
-      level++;
-    }
-    return level;
-  }
-
-  int _xpForLevel(int level) {
-    return (100 * level * 1.5).round();
-  }
-
-  double _calculateProgress(int totalXp, int level) {
-    final xpForCurrent = _xpForLevel(level);
-    final xpForNext = _xpForLevel(level + 1);
-    final xpInLevel = totalXp - xpForCurrent;
-    final needed = xpForNext - xpForCurrent;
-    return (xpInLevel / needed).clamp(0.0, 1.0);
-  }
-
-  int _calculateXpToNextLevel(int totalXp, int level) {
-    return _xpForLevel(level + 1) - totalXp;
-  }
-
-  String _getLevelTitle(int level) {
-    if (level >= 50) return 'Immortel du Cinéma';
-    if (level >= 30) return 'Ultimate Collector';
-    if (level >= 25) return 'Cinema Legend';
-    if (level >= 20) return 'Master Collector';
-    if (level >= 15) return 'Series Master';
-    if (level >= 10) return 'Movie Archivist';
-    if (level >= 5) return 'Cinema Explorer';
-    return 'Beginner Watcher';
-  }
-
-  Future<void> _checkBadgeUnlocks() async {
-    final alreadyUnlocked = state.unlockedBadges.map((b) => b.id).toSet();
-    final newlyUnlocked = <BadgeEntity>[];
-
-    void tryUnlock(String id) {
-      if (alreadyUnlocked.contains(id)) return;
-      final badge = BadgeEntity.getById(id);
-      if (badge == null) return;
-      newlyUnlocked.add(
-        badge.copyWith(isUnlocked: true, unlockedAt: DateTime.now()),
-      );
-      alreadyUnlocked.add(id);
-    }
-
-    if (state.totalXp > 0) tryUnlock('first_watch');
-    if (state.currentLevel >= 20) tryUnlock('level_20');
-    if (state.currentLevel >= 50) tryUnlock('level_50');
-    if (state.currentStreak >= 7) tryUnlock('streak_7');
-    if (state.currentStreak >= 30) tryUnlock('consistency_master');
-    if (state.currentStreak >= 365) tryUnlock('streak_365');
-
-    if (newlyUnlocked.isNotEmpty) {
-      final allUnlocked = [...state.unlockedBadges, ...newlyUnlocked];
-      state = state.copyWith(
-        unlockedBadges: allUnlocked,
-        newlyUnlockedBadge: newlyUnlocked.last,
-      );
-    }
-  }
-
+  /// Requests server-side daily activity recording; never mutates local XP.
   Future<void> updateStreak() async {
     try {
-      final response = await _api.getStreakInfo();
-      final data = response.data;
-      if (data == null) return;
-      final current = (data['current_streak'] as num?)?.toInt() ?? 0;
-      final longest = (data['longest_streak'] as num?)?.toInt() ?? 0;
-      state = state.copyWith(
-        currentStreak: current,
-        longestStreak: longest,
-      );
-      await _checkBadgeUnlocks();
-    } catch (_) {
-      // Non-blocking
+      await _api.recordActivity();
+      await loadUserData();
+    } catch (error) {
+      state = state.copyWith(error: error.toString());
     }
   }
 
-  /// Called when user adds content — also unlocks count-based badges.
+  /// Refresh after the collection API has committed its verified event.
   Future<void> onCollectionItemAdded({
     required int newTotal,
     required int movieCount,
     required bool hasReview,
     required bool hasMemoryTag,
+  }) =>
+      loadUserData();
+
+  Future<Map<String, dynamic>?> submitQuiz({
+    required String quizId,
+    required List<int> answers,
   }) async {
-    final alreadyUnlocked = state.unlockedBadges.map((b) => b.id).toSet();
-
-    void tryUnlock(String id) {
-      if (alreadyUnlocked.contains(id)) return;
-      final badge = BadgeEntity.getById(id);
-      if (badge == null) return;
-      state = state.copyWith(
-        unlockedBadges: [
-          ...state.unlockedBadges,
-          badge.copyWith(isUnlocked: true, unlockedAt: DateTime.now()),
-        ],
-        newlyUnlockedBadge: badge.copyWith(isUnlocked: true),
+    try {
+      final response = await _api.completeQuiz(
+        quizId: quizId,
+        answers: answers,
       );
-      alreadyUnlocked.add(id);
+      await loadUserData();
+      return response.data;
+    } catch (error) {
+      state = state.copyWith(error: error.toString());
+      return null;
     }
-
-    if (newTotal >= 1) tryUnlock('first_watch');
-    if (movieCount >= 5) tryUnlock('cinema_explorer');
-    if (newTotal >= 100) tryUnlock('100_collection_club');
-    if (newTotal >= 500) tryUnlock('500_collection_club');
-    if (newTotal >= 1000) tryUnlock('legendary_collector');
-    if (hasReview) await _checkBadgeUnlocks();
-    if (hasMemoryTag) await _checkBadgeUnlocks();
   }
 
   void clearLevelUpAnimation() {
@@ -338,13 +217,11 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
   Future<void> refresh() => loadUserData();
 }
 
-// Provider
 final gamificationProvider =
     StateNotifierProvider<GamificationNotifier, GamificationState>((ref) {
   return GamificationNotifier(BackendApiService());
 });
 
-// Derived providers
 final currentLevelProvider = Provider<int>((ref) {
   return ref.watch(gamificationProvider).currentLevel;
 });

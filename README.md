@@ -72,9 +72,35 @@ lib/
 - [ ] Fonctionnalités sociales (futur)
 
 ### Gamification
-- **XP Formula**: XP(n) = 100 × n^1.5
+- **XP Formula**: seuil cumulé du niveau n = 100 × n × 1.5 (progression linéaire)
 - **Level Titles**: Beginner Watcher → Cinema Explorer → Movie Archivist → Series Master → Master Collector → Cinema Legend → Ultimate Collector → Immortel du Cinéma
 - **Badges**: Différentes catégories avec niveaux de rareté
+
+
+### Sécurité compte et gamification (Lot B)
+
+- La suppression de compte passe par `DELETE /api/v1/users/me`, authentifié par un Firebase ID token récent. Le backend purge les documents et sous-collections possédés avant de supprimer le compte Firebase Auth. En cas d'échec partiel, la requête peut être relancée ; aucun effacement Firestore client n'est autorisé.
+- Les récompenses XP sont calculées côté serveur à partir d'événements vérifiés. Il n'existe plus d'API publique acceptant un montant XP, un score de quiz ou un identifiant de badge fourni comme autorité par le client.
+- L'historique est stocké sous `users/{uid}/xpHistory/{eventId}`. `eventId` est déterministe à partir de `(source, sourceId)`, garantissant qu'une répétition du même événement ne double pas la récompense. Le propriétaire peut lire l'historique ; seul le backend (Admin SDK) peut l'écrire.
+- Le plafond d'attribution est de 500 XP par jour et par compte. Les limites sont appliquées dans la transaction backend.
+- Les streaks utilisent le fuseau IANA enregistré dans `users/{uid}.preferences.timezone`. Si la préférence est absente ou invalide, le backend utilise UTC.
+- Les quiz doivent exister dans la collection serveur `quizzes`. Le client soumet uniquement les index de réponses ; le backend recalcule le score à partir des bonnes réponses conservées sur le serveur.
+- Le seuil linéaire est `XP(n) = round(100 × n × 1.5)`. Il représente le total XP nécessaire pour atteindre le niveau n ; il ne s'agit pas d'une formule de récompense par événement.
+
+
+#### Compatibilité des anciennes versions
+
+Cette évolution change les contrats de sécurité : les routes gamification, quiz et collections exigent désormais un Firebase ID token. Les anciennes versions qui envoient uniquement le JWT backend recevront une réponse 401. L'ancien endpoint `POST /api/v1/gamification/award-xp` est supprimé (404) ; les anciennes soumissions de quiz qui envoient un score calculé par le client ne sont plus acceptées. Les écritures directes client des champs XP, niveau, badges, streak et compteurs sont refusées par Firestore Rules. Une mise à jour Flutter est nécessaire avant d'activer cette version backend.
+
+#### Migration historique
+
+Depuis le dossier `backend`, exécuter d'abord :
+
+```bash
+python -m scripts.migrate_gamification --dry-run
+```
+
+Le mode simulation est le mode par défaut. Le script compare `users/{uid}`, `userStats/{uid}` et `streaks/{uid}`, choisit le plus grand total XP au lieu de sommer des historiques potentiellement dupliqués, et signale les divergences à examiner. Il ne supprime aucun document historique. Ne lancer `--apply` qu'après sauvegarde vérifiée et validation manuelle de chaque conflit.
 
 ## 🚀 Getting Started
 
@@ -255,3 +281,26 @@ Pour toute question ou suggestion, contactez-nous à : support@collectstory.app
 ---
 
 **Collect Story** - *Le cerveau de ta vie cinématographique*
+
+## Collection storage migration (Lot B)
+
+The application collection API now reads and writes the canonical path
+`users/{uid}/collection/{itemId}` through the backend Firebase Admin SDK.
+Flutter may read its own canonical documents, but client create/update/delete
+operations are denied by `firestore.rules`. XP, streaks, counters and badge
+qualification are computed by the backend and protected by idempotency keys.
+
+Existing documents in the legacy root `collections` collection are not
+silently discarded. Review the migration before changing the deployed backend:
+
+```bash
+cd backend
+python scripts/migrate_legacy_collections.py                 # dry-run
+python scripts/migrate_legacy_collections.py --apply --delete-legacy
+```
+
+The second command copies eligible documents to the canonical per-user path,
+verifies each destination, then deletes its legacy source. It is an operator
+action and was not executed as part of CI or this pull request. Account deletion
+continues to purge both canonical nested data and any remaining legacy root
+documents so retries remain complete.

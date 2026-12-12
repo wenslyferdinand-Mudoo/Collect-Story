@@ -3,9 +3,7 @@ Collect Story - Firebase Admin SDK Integration
 Server-side Firebase operations with Admin SDK
 """
 
-import json
 import os
-from functools import lru_cache
 from typing import Optional, Dict, Any
 
 import firebase_admin
@@ -156,40 +154,88 @@ class FirestoreService:
         self.db.collection("users").document(user_id).update(data)
         return data
 
-    # Collections
-    def get_user_collections(self, user_id: str, limit: int = 50) -> list:
-        """Get user's collections"""
-        docs = self.db.collection("collections").where("userId", "==", user_id).limit(limit).stream()
+    # Collections — canonical path: users/{uid}/collection/{itemId}
+    def _user_collection(self, user_id: str):
+        return self.db.collection("users").document(user_id).collection("collection")
+
+    def get_user_collections(
+        self, user_id: str, limit: int = 50, start_after: Optional[str] = None
+    ) -> dict:
+        """Read one cursor page from the canonical per-user collection.
+
+        Ordering by addedAt and document ID makes pagination deterministic when
+        multiple items share the same timestamp.
+        """
+        query = self._user_collection(user_id).order_by(
+            "addedAt", direction=firestore.Query.DESCENDING
+        ).order_by("__name__", direction=firestore.Query.DESCENDING)
+        if start_after:
+            cursor = self._user_collection(user_id).document(start_after).get()
+            if not cursor.exists:
+                raise ValueError("Invalid collection cursor")
+            query = query.start_after(cursor)
+        docs = list(query.limit(limit + 1).stream())
+        has_more = len(docs) > limit
+        page_docs = docs[:limit]
+        items = [{"id": doc.id, **doc.to_dict()} for doc in page_docs]
+        return {
+            "collections": items,
+            "next_cursor": page_docs[-1].id if has_more and page_docs else None,
+            "has_more": has_more,
+        }
+
+    def get_all_user_collections(self, user_id: str) -> list:
+        """Read all canonical collection items for trusted aggregate calculations."""
+        docs = self._user_collection(user_id).order_by(
+            "addedAt", direction=firestore.Query.DESCENDING
+        ).order_by("__name__", direction=firestore.Query.DESCENDING).stream()
         return [{"id": doc.id, **doc.to_dict()} for doc in docs]
 
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
-        """Create new collection"""
-        collection_data["userId"] = user_id
-        collection_data["createdAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document()
-        doc_ref.set(collection_data)
-        collection_data["id"] = doc_ref.id
-        return collection_data
+        """Create a canonical collection item with a stable idempotency key."""
+        data = dict(collection_data)
+        content_type = str(data.get("contentType", "")).strip()
+        content_id = str(data.get("contentId", "")).strip()
+        if not content_type or not content_id:
+            raise ValueError("contentType and contentId are required")
+        item_id = f"{content_type}_{content_id}"
+        doc_ref = self._user_collection(user_id).document(item_id)
+        snapshot = doc_ref.get()
+        if snapshot.exists:
+            return {"id": item_id, **snapshot.to_dict()}
+        data.update({
+            "id": item_id,
+            "userId": user_id,
+            "addedAt": firestore.SERVER_TIMESTAMP,
+        })
+        try:
+            doc_ref.create(data)
+        except Exception:
+            # Concurrent/retried requests converge on the deterministic item id.
+            if not doc_ref.get().exists:
+                raise
+        saved = doc_ref.get().to_dict() or data
+        return {"id": item_id, **saved}
 
-    def get_collection_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
-        """Get a collection item by its document id."""
-        doc = self.db.collection("collections").document(item_id).get()
+    def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
+        """Read only an item beneath the authenticated user's collection."""
+        doc = self._user_collection(user_id).document(item_id).get()
         if not doc.exists:
             return None
-        data = doc.to_dict()
-        data["id"] = doc.id
-        return data
+        return {"id": doc.id, **doc.to_dict()}
 
-    def update_collection(self, item_id: str, collection_data: Dict[str, Any]):
-        """Update an existing collection item"""
-        collection_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("collections").document(item_id)
-        doc_ref.update(collection_data)
-        return {**collection_data, "id": item_id}
+    def update_collection(self, user_id: str, item_id: str, collection_data: Dict[str, Any]):
+        """Update an item only within the authenticated user's collection."""
+        data = dict(collection_data)
+        data["updatedAt"] = firestore.SERVER_TIMESTAMP
+        doc_ref = self._user_collection(user_id).document(item_id)
+        doc_ref.update(data)
+        saved = doc_ref.get().to_dict() or data
+        return {"id": item_id, **saved}
 
-    def delete_collection(self, item_id: str):
-        """Delete a collection item"""
-        self.db.collection("collections").document(item_id).delete()
+    def delete_collection(self, user_id: str, item_id: str):
+        """Delete an item only within the authenticated user's collection."""
+        self._user_collection(user_id).document(item_id).delete()
         return {"message": "Item removed", "item_id": item_id}
 
     # Viewing History
@@ -235,53 +281,6 @@ class FirestoreService:
         self.db.collection("viewingHistory").document(entry_id).delete()
         return {"message": "Entry removed", "entry_id": entry_id}
 
-    # Gamification - User Stats
-    def get_user_stats(self, user_id: str) -> Optional[Dict[str, Any]]:
-        """Get user's gamification stats"""
-        doc = self.db.collection("userStats").document(user_id).get()
-        return doc.to_dict() if doc.exists else None
-
-    def update_user_stats(self, user_id: str, stats: Dict[str, Any]):
-        """Update user stats (XP, level, etc.)"""
-        stats["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("userStats").document(user_id).set(stats, merge=True)
-        return stats
-
-    def add_xp(self, user_id: str, xp_amount: int, reason: str):
-        """Add XP to user"""
-        stats_ref = self.db.collection("userStats").document(user_id)
-
-        @firestore.transactional
-        def update_in_transaction(transaction, stats_ref, xp_amount):
-            snapshot = stats_ref.get(transaction=transaction)
-            current_stats = snapshot.to_dict() or {"totalXp": 0, "currentLevel": 1}
-
-            new_xp = current_stats.get("totalXp", 0) + xp_amount
-            new_level = calculate_level(new_xp)
-
-            transaction.update(stats_ref, {
-                "totalXp": new_xp,
-                "currentLevel": new_level,
-                "updatedAt": firestore.SERVER_TIMESTAMP
-            })
-
-            return new_xp, new_level
-
-        transaction = self.db.transaction()
-        return update_in_transaction(transaction, stats_ref, xp_amount)
-
-    # Streaks
-    def get_user_streak(self, user_id: str) -> Optional[Dict[str, Any]]:
-        """Get user's streak data"""
-        doc = self.db.collection("streaks").document(user_id).get()
-        return doc.to_dict() if doc.exists else None
-
-    def update_streak(self, user_id: str, streak_data: Dict[str, Any]):
-        """Update user's streak"""
-        streak_data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("streaks").document(user_id).set(streak_data, merge=True)
-        return streak_data
-
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
         """Get cached content from Firestore"""
@@ -289,11 +288,15 @@ class FirestoreService:
         doc = self.db.collection("contentCache").document(cache_key).get()
         if doc.exists:
             data = doc.to_dict()
-            # Check if cache is still valid
+            # Check cache freshness using a real UTC clock, never the
+            # SERVER_TIMESTAMP sentinel (which is only valid in writes).
+            from datetime import datetime, timezone
             cached_at = data.get("cachedAt")
-            ttl = data.get("ttl", 3600)
-            if cached_at and (firestore.SERVER_TIMESTAMP - cached_at).seconds < ttl:
-                return data.get("content")
+            ttl = int(data.get("ttl", 3600))
+            if cached_at and hasattr(cached_at, "timestamp"):
+                age = (datetime.now(timezone.utc) - cached_at).total_seconds()
+                if 0 <= age < ttl:
+                    return data.get("content")
         return None
 
     def cache_content(self, content_id: str, content_type: str, content: Dict[str, Any], ttl: int = 3600):
@@ -306,31 +309,6 @@ class FirestoreService:
             "cachedAt": firestore.SERVER_TIMESTAMP,
             "ttl": ttl
         })
-
-
-# ====================
-# Gamification Helpers
-# ====================
-
-def calculate_level(total_xp: int) -> int:
-    """Calculate level based on total XP"""
-    # Level formula: XP needed = level^2 * 100
-    import math
-    return max(1, int(math.sqrt(total_xp / 100)))
-
-
-def xp_for_next_level(current_level: int) -> int:
-    """Calculate XP needed for next level"""
-    return (current_level + 1) ** 2 * 100
-
-
-def xp_progress_in_level(total_xp: int, current_level: int) -> float:
-    """Calculate XP progress percentage in current level"""
-    xp_for_current = (current_level ** 2) * 100
-    xp_for_next = ((current_level + 1) ** 2) * 100
-    current_level_xp = total_xp - xp_for_current
-    next_level_xp = xp_for_next - xp_for_current
-    return min(1.0, current_level_xp / next_level_xp) if next_level_xp > 0 else 1.0
 
 
 # ====================

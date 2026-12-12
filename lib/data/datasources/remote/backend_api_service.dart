@@ -63,6 +63,10 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/users/me');
   }
 
+  Future<Response<Map<String, dynamic>>> deleteMyAccount() async {
+    return _dio.delete<Map<String, dynamic>>('/api/v1/users/me');
+  }
+
   Future<Response<Map<String, dynamic>>> updateMyProfile({
     String? displayName,
     Map<String, dynamic>? preferences,
@@ -361,8 +365,17 @@ class BackendApiService {
   // Collections
   // ====================
 
-  Future<Response<List<dynamic>>> getUserCollections() async {
-    return _dio.get<List<dynamic>>('/api/v1/collections');
+  Future<Response<Map<String, dynamic>>> getUserCollections({
+    int limit = 100,
+    String? startAfter,
+  }) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/collections/',
+      queryParameters: {
+        'limit': limit,
+        if (startAfter != null) 'start_after': startAfter,
+      },
+    );
   }
 
   Future<Response<Map<String, dynamic>>> addToCollection(
@@ -373,12 +386,17 @@ class BackendApiService {
       'content_id': body['contentId'] ?? body['content_id'] ?? '',
       'content_type': body['contentType'] ?? body['content_type'] ?? 'movie',
       'title': content?['title'] ?? body['title'] ?? '',
-      'poster_url': content?['posterPath'] ?? body['poster_url'],
-      'rating': int.tryParse(body['rating']?.toString() ?? ''),
+      'poster_url': content?['posterPath'] ?? body['posterPath'] ?? body['poster_url'],
+      'rating': body['rating']?.toString(),
       'memory_tags': (body['memoryTag'] as String?) != null
           ? [body['memoryTag']]
           : const <String>[],
       'notes': body['review'] ?? body['notes'],
+      'isFavorite': body['isFavorite'] ?? false,
+      'watchlist': body['watchlist'] ?? false,
+      'isRewatched': body['isRewatched'] ?? false,
+      'rewatchCount': body['rewatchCount'] ?? 0,
+      'watchedDate': body['watchedDate'],
     };
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/collections/items',
@@ -463,16 +481,10 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak');
   }
 
-  Future<Response<Map<String, dynamic>>> awardXp({
-    required int amount,
-    String? source,
-  }) async {
-    return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/award-xp',
-      data: {
-        'amount': amount,
-        if (source != null) 'source': source,
-      },
+  Future<Response<Map<String, dynamic>>> getXpHistory({int limit = 50}) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/gamification/xp-history',
+      queryParameters: {'limit': limit},
     );
   }
 
@@ -491,18 +503,12 @@ class BackendApiService {
 
   Future<Response<Map<String, dynamic>>> completeQuiz({
     required String quizId,
-    required int score,
-    required int correctAnswers,
-    required int totalQuestions,
+    required List<int> answers,
   }) async {
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/gamification/quiz/complete',
-      queryParameters: {
-        'quiz_id': quizId,
-        'score': score,
-        'correct_answers': correctAnswers,
-        'total_questions': totalQuestions,
-      },
+      queryParameters: {'quiz_id': quizId},
+      data: {'answers': answers},
     );
   }
 

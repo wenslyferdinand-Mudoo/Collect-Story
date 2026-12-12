@@ -40,6 +40,51 @@ jobs:
       - name: Run Firestore rules tests in the Emulator
         run: npx firebase emulators:exec --project collect-story-rules-test --only firestore "npm run test:rules"
 
+  account-deletion-emulator:
+    name: Account deletion Auth + Firestore emulator integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Generate ephemeral service-account key for emulator tests
+        run: |
+          openssl genrsa -out "$RUNNER_TEMP/firebase-emulator-key.pem" 2048
+          {
+            echo 'FIREBASE_PRIVATE_KEY<<FIREBASE_EMULATOR_KEY'
+            cat "$RUNNER_TEMP/firebase-emulator-key.pem"
+            echo 'FIREBASE_EMULATOR_KEY'
+          } >> "$GITHUB_ENV"
+
+      - name: Run account deletion integration against Firebase emulators
+        env:
+          ENV: testing
+          RUN_FIREBASE_EMULATOR_INTEGRATION: "1"
+          FIREBASE_PROJECT_ID: collect-story-rules-test
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+          JWT_SECRET: ci-secret-must-be-at-least-thirty-two-characters-long
+          INTERNAL_API_KEY: ci-internal-api-key
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
+          TMDB_API_KEY: ci-tmdb-key
+          YOUTUBE_API_KEY: ci-youtube-key
+        run: npx --yes firebase-tools@13.29.2 emulators:exec --project collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py"
+
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests
   # ────────────────────────────────────────────────────────────────────────

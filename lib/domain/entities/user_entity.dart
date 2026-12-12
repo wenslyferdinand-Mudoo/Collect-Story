@@ -66,13 +66,14 @@ class UserEntity extends Equatable {
         currentLevel,
       ];
 
-  // XP Formula: XP(n) = 100 × n^1.5
+  // Linear cumulative level threshold: XP(n) = round(100 × n × 1.5)
   int get xpForNextLevel {
     final nextLevel = currentLevel + 1;
     return (100 * nextLevel * 1.5).round();
   }
 
   int get xpForCurrentLevel {
+    if (currentLevel <= 1) return 0;
     return (100 * currentLevel * 1.5).round();
   }
 
