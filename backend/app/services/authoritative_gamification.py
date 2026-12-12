@@ -22,6 +22,7 @@ LEVEL_TITLES = (
     (50, "Immortel du Cinéma"),
 )
 DAILY_XP_CAP = 500
+DAILY_COLLECTION_ITEM_CAP = 20
 REVIEW_XP = 8
 MEMORY_TAG_XP = 7
 QUIZ_XP_MAX = max(1, int(settings.XP_QUIZ_CORRECT_BONUS))
@@ -84,11 +85,20 @@ def award_verified_event(
         previous_xp = int(user_data.get("totalXp", 0))
         new_xp = previous_xp + awarded
         new_level = level_for_xp(new_xp)
+        counted_for_collection = True
+        collection_count = int(user_data.get("dailyCollectionItemCount", 0))
+        if source == "collection_item":
+            if user_data.get("dailyCollectionItemDate") != today:
+                collection_count = 0
+            counted_for_collection = collection_count < DAILY_COLLECTION_ITEM_CAP
+            if counted_for_collection:
+                collection_count += 1
         event_data = {
             "eventId": event_id,
             "source": source,
             "sourceId": source_id,
             "awardedXp": awarded,
+            "countedForCollection": counted_for_collection if source == "collection_item" else None,
             "createdAt": firestore.SERVER_TIMESTAMP,
         }
         transaction.set(event_ref, event_data)
@@ -104,7 +114,10 @@ def award_verified_event(
             "anime": "totalAnime", "manga": "totalManga", "comic": "totalComics",
             "comics": "totalComics",
         }.get(content_type) if source == "collection_item" else None
-        if counter_field:
+        if source == "collection_item":
+            profile_update["dailyCollectionItemDate"] = today
+            profile_update["dailyCollectionItemCount"] = collection_count
+        if counter_field and counted_for_collection:
             profile_update[counter_field] = int(user_data.get(counter_field, 0)) + 1
         if increment_field:
             profile_update[increment_field] = int(user_data.get(increment_field, 0)) + 1
