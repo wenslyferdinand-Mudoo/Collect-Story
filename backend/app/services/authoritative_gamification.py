@@ -177,8 +177,17 @@ def check_and_unlock_badges(uid: str):
     """Evaluate server-derived profile counters and unlock eligible badges."""
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
-    total_items = lambda d: sum(int(d.get(k, 0)) for k in
-        ("totalMovies", "totalSeries", "totalAnime", "totalManga", "totalComics"))
+    def total_items(data: dict) -> int:
+        return sum(
+            int(data.get(key, 0))
+            for key in (
+                "totalMovies",
+                "totalSeries",
+                "totalAnime",
+                "totalManga",
+                "totalComics",
+            )
+        )
     badge_rules = (
         ("first_watch", lambda d: total_items(d) >= 1),
         ("cinema_explorer", lambda d: int(d.get("totalMovies", 0)) >= 5),
