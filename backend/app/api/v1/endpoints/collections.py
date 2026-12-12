@@ -4,7 +4,7 @@ User collection management
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Optional
+from typing import Any, List, Optional
 from pydantic import BaseModel, Field
 
 from app.core.security import get_current_firebase_user
@@ -136,7 +136,7 @@ async def add_to_collection(
         "contentId": item.content_id,
         "contentType": item.content_type,
         "title": item.title,
-        "posterPath": item.poster_url or item.posterPath,
+        "posterPath": item.poster_url,
         "rating": item.rating,
         "memoryTag": (item.memory_tags or [None])[0],
         "review": item.notes,
@@ -255,14 +255,14 @@ async def get_collection_stats(current_user: dict = Depends(get_current_firebase
     # Calculate stats
     collections = db.get_user_collections(current_user["id"])
 
-    stats = {
+    stats: dict[str, Any] = {
         "total_items": len(collections),
         "by_type": {},
         "average_rating": 0,
         "favorite_genres": []
     }
 
-    total_rating = 0
+    total_rating: float = 0.0
     rating_count = 0
 
     for item in collections:
