@@ -262,7 +262,7 @@ jobs:
                 rm -f "$logfile"
                 return 0
               fi
-              if grep -Eqi 'HTTP 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 3 ]; then
+              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 3 ]; then
                 echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/3); retrying."
                 rm -f "$logfile"
                 sleep $((attempt * 10))
@@ -363,8 +363,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ""
           ANDROID_STORE_PASSWORD: ""
         run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
           set +e
-          output="$(cd android && ./gradlew :app:validateReleaseSigning --no-daemon 2>&1)"
+          output="$(cd android && run_with_network_retry ./gradlew :app:validateReleaseSigning --no-daemon 2>&1)"
           status=$?
           set -e
           printf '%s\n' "$output"
