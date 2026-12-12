@@ -112,10 +112,12 @@ test('profile updates are limited to safe profile fields and auth email', async 
   }));
   await assertFails(updateDoc(doc(alice, 'users/alice'), { email: 'attacker@example.test' }));
   for (const [field, value] of Object.entries({
-    totalXp: 999999, xp: 999999, currentLevel: 99, levelTitle: 'Admin', currentStreak: 999,
+    totalXp: 999999, xp: 999999, level: 99, currentLevel: 99,
+    levelTitle: 'Admin', currentStreak: 999, streak: 999,
     longestStreak: 999, totalMovies: 1000, totalSeries: 1000, totalAnime: 1000,
     totalManga: 1000, totalComics: 1000, totalWatchTimeMinutes: 100000,
-    isPremium: true, badges: [{ id: 'admin' }], role: 'admin',
+    isPremium: true, premium: true, badges: [{ id: 'admin' }],
+    dailyXpAwarded: 500, perfectQuizCount: 100, role: 'admin',
   })) {
     await assertFails(updateDoc(doc(alice, 'users/alice'), { [field]: value }), `field ${field}`);
   }
