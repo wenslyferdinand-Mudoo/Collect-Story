@@ -8,7 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.core.security import get_current_user_optional
+from app.core.security import get_current_firebase_user
 from app.services.youtube_service import youtube_service
 from fastapi import Depends
 
@@ -20,7 +20,7 @@ async def get_trailer(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
     language: str = Query(default="fr", enum=["fr", "en", "ja"], description="Preferred language for results"),
     max_results: int = Query(default=5, ge=1, le=10),
-    current_user: Optional[dict] = Depends(get_current_user_optional),
+    current_user: Optional[dict] = Depends(get_current_firebase_user),
 ):
     """
     Search YouTube for trailers by title.
