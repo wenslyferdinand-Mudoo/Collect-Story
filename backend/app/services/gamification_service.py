@@ -17,6 +17,14 @@ class GamificationService:
             "description": "Ajoute ton premier anime", "icon": "🍜", "rarity": "common",
         },
         {
+            "id": "memory_builder", "name": "Architecte de Mémoires",
+            "description": "Ajoute 10 tags mémoire", "icon": "🧠", "rarity": "uncommon",
+        },
+        {
+            "id": "critic", "name": "Critique",
+            "description": "Rédige 10 critiques", "icon": "✍️", "rarity": "uncommon",
+        },
+        {
             "id": "100_collection_club", "name": "Club des 100",
             "description": "Atteins 100 contenus", "icon": "📚", "rarity": "rare",
         },
