@@ -23,7 +23,7 @@ async def search_all(
     year: Optional[int] = None,
     min_rating: Optional[float] = Query(None, ge=0, le=10),
     page: int = Query(1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_firebase_user)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """
     Search across all content sources.
@@ -65,7 +65,7 @@ async def search_all(
 async def get_search_suggestions(
     q: str = Query(..., min_length=1, max_length=50),
     limit: int = Query(10, ge=1, le=20),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get search suggestions (autocomplete) from TMDb and AniList."""
     suggestions = []
