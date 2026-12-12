@@ -52,10 +52,17 @@ async def get_my_streak(current_user: dict = Depends(get_current_firebase_user))
     snapshot = get_firestore_client().collection("users").document(current_user["id"]).get()
     data = snapshot.to_dict() if snapshot.exists else {}
     data = data or {}
+    current = int(data.get("currentStreak", 0))
+    longest = int(data.get("longestStreak", 0))
+    last_activity = data.get("lastActivityDate")
     return {
-        "current_streak": int(data.get("currentStreak", 0)),
-        "longest_streak": int(data.get("longestStreak", 0)),
-        "last_activity_date": data.get("lastActivityDate"),
+        "userId": current_user["id"],
+        "current_streak": current,
+        "longest_streak": longest,
+        "last_activity_date": last_activity,
+        "currentStreak": current,
+        "longestStreak": longest,
+        "lastActivity": last_activity,
     }
 
 
@@ -63,7 +70,14 @@ async def get_my_streak(current_user: dict = Depends(get_current_firebase_user))
 async def record_activity(current_user: dict = Depends(get_current_firebase_user)):
     streak = record_user_activity(current_user["id"])
     badges = check_and_unlock_badges(current_user["id"])
-    return {**streak, "new_badges": badges}
+    return {
+        **streak,
+        "previous_streak": streak["previousStreak"],
+        "new_streak": streak["currentStreak"],
+        "longest_streak": streak["longestStreak"],
+        "counted_today": streak["countedToday"],
+        "new_badges": badges,
+    }
 
 
 @router.get("/xp-history")
