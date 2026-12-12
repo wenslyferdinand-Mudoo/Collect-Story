@@ -394,7 +394,7 @@ def test_streak_resets_after_a_missed_local_day(monkeypatch):
     monkeypatch.setattr(gamification, "datetime", FrozenDateTime)
     monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", now)
     client.collection("users").document("alice").set({
-        "preferences": {"timezone": "UTC"},
+        "preferences": {},
         "currentStreak": 5,
         "longestStreak": 8,
         "lastActivityDate": FrozenDateTime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
@@ -402,3 +402,4 @@ def test_streak_resets_after_a_missed_local_day(monkeypatch):
     result = gamification.record_activity("alice")
     assert result["currentStreak"] == 1
     assert result["longestStreak"] == 8
+    assert client.collection("users").document("alice").data["preferences"]["timezone"] == "UTC"
