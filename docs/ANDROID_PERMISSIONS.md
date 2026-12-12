@@ -6,7 +6,7 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 
 - INTERNET et ACCESS_NETWORK_STATE : réseau, Dio, Firebase et connectivity_plus.
 - ACCESS_WIFI_STATE et CHANGE_NETWORK_STATE : dépendances et suivi de connectivité.
-- READ_EXTERNAL_STORAGE (maxSdk 32), WRITE_EXTERNAL_STORAGE (maxSdk 32) et READ_MEDIA_IMAGES (API 33+) : flux d'accès aux images via PermissionService.requestStoragePermission.
+- Aucun accès général au stockage externe : le projet utilise le stockage cloisonné Android et ne possède actuellement aucun appel actif demandant l'accès à la bibliothèque de photos. READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE ont donc été retirées ; toute future fonction d'import devra utiliser le sélecteur système (Photo Picker / Storage Access Framework) plutôt qu'un accès global.
 - POST_NOTIFICATIONS et VIBRATE : demande de notifications et retour haptique. WAKE_LOCK est conservée uniquement si elle apparaît dans le manifeste fusionné d'une dépendance active ; la CI en fournit la preuve.
 - FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC sont retirées : aucun service applicatif de premier plan ni type dataSync n'est déclaré dans le code Android ou les dépendances Flutter déclarées.
 - USE_BIOMETRIC et USE_FINGERPRINT sont retirées : aucune intégration BiometricPrompt/local_auth n'est présente. flutter_secure_storage utilise le stockage chiffré Android/Keystore ; cela ne justifie pas à lui seul ces permissions.
@@ -16,6 +16,7 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 ## Permissions retirées
 
 NFC : aucune API NFC ni dépendance de lecture NFC.
+READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE : aucun appel actif ne demande l'accès général au stockage ; le stockage cloisonné et les sélecteurs système doivent être privilégiés.
 READ_MEDIA_AUDIO et READ_MEDIA_VIDEO : aucun flux applicatif ne demande l'accès à ces médias ; seule la sélection d'images est implémentée.
 RECEIVE_BOOT_COMPLETED : aucun package WorkManager ni tâche applicative de redémarrage n'est configuré.
 GET_ACCOUNTS : aucun accès direct à AccountManager ou aux comptes système ; Google Sign-In gère son propre parcours.
