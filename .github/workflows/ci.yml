@@ -83,7 +83,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: npx --yes firebase-tools emulators:exec --project collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py"
+        run: npx --yes firebase-tools@13.29.2 emulators:exec --project collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py"
 
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests
