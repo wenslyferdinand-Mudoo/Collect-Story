@@ -58,14 +58,19 @@ service cloud.firestore {
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;
 
+      // XP history is private to its owner and can only be written by Admin SDK.
+      match /xpHistory/{eventId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
       match /collection/{itemId} {
         function validCollectionItem() {
           return request.resource.data.keys().hasOnly([
               'id', 'userId', 'contentId', 'contentType', 'title',
               'posterPath', 'content', 'watchedDate', 'memoryTag', 'rating',
               'recommendations', 'review', 'isFavorite', 'watchlist',
-              'isRewatched', 'rewatchCount', 'xpEarned', 'addedAt',
-              'updatedAt', 'quizCompleted', 'quizScore', 'source'
+              'isRewatched', 'rewatchCount', 'addedAt', 'updatedAt'
             ])
             && request.resource.data.userId == uid
             && request.resource.data.contentId is string
@@ -120,9 +125,14 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    match /userQuizResults/{uid}/{resultId} {
+    match /userQuizResults/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
+
+      match /results/{resultId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
     }
 
     // Unmatched paths are denied by default.
