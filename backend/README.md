@@ -31,7 +31,7 @@ SaaS backend for Collect Story gamified collection tracking app.
 | Firebase Admin Key | `backend/.env` | FastAPI only |
 | JWT Secret | `backend/.env` | FastAPI only |
 | Database Password | `backend/.env` | FastAPI only |
-| Internal API Key | Both `.env` files | Flutter ↔ FastAPI |
+| Internal API Key | `backend/.env` only | Backend-internal operations |
 | Firebase Client Config | `flutter/.env` | Public, safe |
 
 ### 🔐 Security Layers
@@ -39,7 +39,7 @@ SaaS backend for Collect Story gamified collection tracking app.
 1. **CORS** - Restricted to known origins
 2. **Rate Limiting** - 100 requests/minute per user/IP
 3. **JWT Authentication** - Firebase tokens + custom JWT
-4. **API Key Validation** - Internal key for Flutter communication
+4. **Firebase ID Token** - Required on TMDb, AniList, YouTube and search proxy routes
 5. **Firestore Rules** - User-isolation at database level
 6. **Input Sanitization** - All inputs validated and sanitized
 7. **Security Headers** - XSS, CSRF protection
@@ -93,7 +93,7 @@ openssl rand -hex 32
 - `POST /api/v1/auth/logout` - Revoke tokens
 - `GET /api/v1/auth/me` - Get current user
 
-### Content (No auth required, rate limited)
+### Content (Firebase ID token required)
 - `GET /api/v1/content/trending` - Trending movies/TV
 - `GET /api/v1/content/search` - Search across sources
 - `GET /api/v1/content/movie/{id}` - Movie details
@@ -101,7 +101,7 @@ openssl rand -hex 32
 - `GET /api/v1/content/anime/{id}` - Anime details
 - `GET /api/v1/content/discover` - Filtered discovery
 
-### User Collections (Auth required)
+### User Collections (Firebase/backend authentication required)
 - `GET /api/v1/collections/` - Get user's collections
 - `POST /api/v1/collections/items` - Add item
 - `DELETE /api/v1/collections/items/{id}` - Remove item
