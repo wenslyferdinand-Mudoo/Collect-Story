@@ -144,4 +144,10 @@ def test_collection_api_writes_only_canonical_path_and_rewards_once():
     assert first_profile["totalXp"] == second_profile["totalXp"]
     assert first_profile["totalMovies"] == second_profile["totalMovies"] == 1
     assert first["id"] == second["id"] == "movie_42"
-    assert FirestoreService().get_user_collections(uid)[0]["id"] == "movie_42"
+    service = FirestoreService()
+    assert service.get_user_collections(uid)[0]["id"] == "movie_42"
+    assert service.get_collection_by_id("another-user", "movie_42") is None
+    updated = service.update_collection(uid, "movie_42", {"isFavorite": True})
+    assert updated["isFavorite"] is True
+    service.delete_collection(uid, "movie_42")
+    assert not item_ref.get().exists
