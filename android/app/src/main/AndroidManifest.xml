@@ -10,11 +10,6 @@
     <!-- Required by connectivity_plus to monitor and respond to network changes -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
-    <!-- Storage (Android 10+ Scoped Storage compatible) -->
-    <!-- For Android 10+ (API 29+): Uses scoped storage, no storage permission needed for app-specific files -->
-    <!-- For media access (images/cache): Uses MediaStore API -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" android:minSdkVersion="33" />
 
     <!-- Notifications (Android 13+ requires explicit permission) -->
