@@ -41,6 +41,19 @@ class GamificationRepositoryImpl implements GamificationRepository {
     return 'Beginner Watcher';
   }
 
+  List<BadgeEntity> _mapBadgeCatalogue(dynamic raw) {
+    if (raw is! List) return const [];
+    final badges = <BadgeEntity>[];
+    for (final value in raw) {
+      if (value is! Map<dynamic, dynamic>) continue;
+      final id = value['id']?.toString();
+      if (id == null) continue;
+      final badge = BadgeEntity.getById(id);
+      if (badge != null) badges.add(badge);
+    }
+    return badges;
+  }
+
   List<BadgeEntity> _mapBadges(dynamic raw) {
     if (raw is! List) return const [];
     final result = <BadgeEntity>[];
@@ -61,9 +74,7 @@ class GamificationRepositoryImpl implements GamificationRepository {
   Future<Either<Failure, List<BadgeEntity>>> getAllBadges() async {
     try {
       final response = await _api.getAvailableBadges();
-      return Right(_mapBadges(response.data?['badges'])
-          .map((badge) => badge.copyWith(isUnlocked: false, unlockedAt: null))
-          .toList());
+      return Right(_mapBadgeCatalogue(response.data?['badges']));
     } catch (error) {
       _logger.e('Failed to load badge catalogue: $error');
       return const Left(ServerFailure(message: 'Failed to get badges'));
@@ -131,8 +142,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
       final events = response.data?['events'];
       if (events is! List) return const Right([]);
       return Right(events
-          .whereType<Map>()
-          .map((event) => Map<String, dynamic>.from(event))
+          .whereType<Map<dynamic, dynamic>>()
+          .map(Map<String, dynamic>.from)
           .toList(growable: false));
     } catch (error) {
       _logger.e('Failed to load XP history: $error');
