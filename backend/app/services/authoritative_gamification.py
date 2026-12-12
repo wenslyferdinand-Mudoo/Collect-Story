@@ -128,11 +128,17 @@ def record_activity(uid: str):
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
         preferences = data.get("preferences") or {}
+        if not isinstance(preferences, dict):
+            preferences = {}
         timezone_name = preferences.get("timezone", "UTC")
         try:
             user_tz = ZoneInfo(timezone_name)
         except (ZoneInfoNotFoundError, TypeError):
-            user_tz = ZoneInfo("UTC")
+            timezone_name = "UTC"
+            user_tz = ZoneInfo(timezone_name)
+        timezone_changed = preferences.get("timezone") != timezone_name
+        if timezone_changed:
+            preferences = {**preferences, "timezone": timezone_name}
         now = datetime.now(timezone.utc)
         today = now.astimezone(user_tz).date()
         last = data.get("lastActivityDate")
@@ -146,6 +152,8 @@ def record_activity(uid: str):
             last_day = last.astimezone(user_tz).date()
             difference = (today - last_day).days
             if difference == 0:
+                if timezone_changed:
+                    transaction.set(user_ref, {"preferences": preferences}, merge=True)
                 return {
                     "previousStreak": previous_streak,
                     "currentStreak": previous_streak,
@@ -157,11 +165,14 @@ def record_activity(uid: str):
         else:
             current = 1
         longest = max(longest, current)
-        transaction.set(user_ref, {
+        update = {
             "currentStreak": current,
             "longestStreak": longest,
             "lastActivityDate": firestore.SERVER_TIMESTAMP,
-        }, merge=True)
+        }
+        if timezone_changed:
+            update["preferences"] = preferences
+        transaction.set(user_ref, update, merge=True)
         return {
             "previousStreak": previous_streak,
             "currentStreak": current,
