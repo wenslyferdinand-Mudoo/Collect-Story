@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 from firebase_admin import auth as firebase_auth
-from google.cloud import firestore
 
 from app.api.v1.endpoints import users
 
@@ -56,8 +55,9 @@ def _exists(client, path):
 
 
 def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkeypatch):
-    from app.core.firebase import get_firestore_client
+    from app.core.firebase import get_firestore_client, initialize_firebase
 
+    initialize_firebase()
     uid = "delete-flow-emulator-user"
     try:
         firebase_auth.delete_user(uid)
