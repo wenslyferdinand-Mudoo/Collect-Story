@@ -449,6 +449,50 @@ class AuthRepositoryImpl implements AuthRepository {
     return _mapFirebaseUserToEntity(u);
   }
 
+  /// Reauthenticate with the provider that owns the current Firebase session.
+  Future<Either<Failure, void>> reauthenticateForAccountDeletion({
+    String? password,
+  }) async {
+    final user = _firebaseAuth.currentUser;
+    if (user == null) {
+      return const Left(AuthenticationFailure(message: 'Aucun compte connecté'));
+    }
+    try {
+      final providers = user.providerData.map((p) => p.providerId).toSet();
+      if (providers.contains('password')) {
+        if (password == null || password.isEmpty || user.email == null) {
+          return const Left(AuthenticationFailure(message: 'Mot de passe requis.'));
+        }
+        final credential = EmailAuthProvider.credential(
+          email: user.email!,
+          password: password,
+        );
+        await user.reauthenticateWithCredential(credential);
+      } else if (providers.contains('google.com')) {
+        final googleUser = await _googleSignIn.signIn();
+        if (googleUser == null) {
+          return const Left(AuthenticationFailure(message: 'Réauthentification Google annulée.'));
+        }
+        final googleAuth = await googleUser.authentication;
+        final credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+        await user.reauthenticateWithCredential(credential);
+      } else {
+        return const Left(AuthenticationFailure(
+          message: 'Fournisseur de connexion non pris en charge pour la réauthentification.',
+        ));
+      }
+      await user.getIdToken(true);
+      return const Right(null);
+    } on FirebaseAuthException catch (e) {
+      return Left(_mapFirebaseAuthError(e));
+    } catch (e) {
+      return Left(AuthenticationFailure(message: 'Réauthentification impossible: $e'));
+    }
+  }
+
   /// Delete the account through the trusted backend cascade.
   /// Firestore documents are never deleted directly by the client.
   Future<Either<Failure, void>> deleteAccount() async {
