@@ -61,42 +61,32 @@ await _tokenManager.saveTokens(
 
 ### 4. Requêtes API Sécurisées
 
-```dart
-// Dio client adds JWT automatically via interceptor
-_dio.interceptors.add(
-  InterceptorsWrapper(
-    onRequest: (options, handler) async {
-      final token = await _tokenManager.getAccessToken();
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-  ),
-);
-```
+Les routes de contenu TMDb/AniList, YouTube et recherche exigent le Firebase ID token directement. Le client l'obtient depuis la session Firebase et l'envoie dans `Authorization: Bearer`. Les autres routes historiques continuent d'utiliser le JWT backend stocké par `TokenManager`.
+
+Aucune requête Flutter ne doit contenir `X-API-Key`, `FASTAPI_API_KEY` ou une clé fournisseur.
 
 ## Endpoints Backend
 
 | Endpoint | Méthode | Auth | Description |
 |----------|---------|------|-------------|
-| `/api/v1/auth/firebase` | POST | X-API-Key | Exchange Firebase token for JWT |
+| `/api/v1/auth/firebase` | POST | Firebase ID token dans le corps | Exchange Firebase token for JWT |
 | `/api/v1/auth/refresh` | POST | - | Refresh access token |
 | `/api/v1/auth/logout` | POST | JWT | Logout and revoke tokens |
 | `/api/v1/auth/me` | GET | JWT | Get current user info |
 
 ## Headers Requis
 
-### Public Endpoints (Health, Login)
+### Routes de contenu (TMDb, AniList, YouTube, recherche)
 ```
-X-API-Key: <your_internal_api_key>
+Authorization: Bearer <firebase_id_token>
 ```
 
-### Protected Endpoints
+### Routes historiques protégées
 ```
 Authorization: Bearer <jwt_access_token>
-X-API-Key: <your_internal_api_key>
 ```
+
+Aucune clé API interne n'est distribuée dans Flutter.
 
 ## Refresh Token Automatique
 
@@ -117,7 +107,7 @@ onError: (error, handler) async {
 
 - ✅ **Firebase Auth**: Authentification initiale sécurisée
 - ✅ **JWT Tokens**: Tokens signés avec JWT_SECRET
-- ✅ **API Key**: Double sécurité avec X-API-Key
+- ✅ **Proxy fournisseur**: clés TMDb/YouTube/AniList conservées côté backend
 - ✅ **Token Expiry**: 30 minutes pour access token
 - ✅ **Refresh Token**: Rotation automatique
 - ✅ **Secure Storage**: Stockage chiffré (à remplacer par flutter_secure_storage en prod)

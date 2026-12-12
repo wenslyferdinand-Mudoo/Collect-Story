@@ -51,7 +51,7 @@ git diff --cached --name-only
 
 | File | Purpose |
 |------|---------|
-| `.env.example` | Template for environment variables (no real values) |
+| `firebase.defines.example.json` | Exemple de configuration Firebase publique au build |
 | `SECURITY.md` | Security documentation |
 | `.gitignore` | Git ignore rules |
 | `pubspec.yaml` | Flutter dependencies |
@@ -114,27 +114,19 @@ Flutter → TMDb directly with API key
 const String apiKey = 'sk_live_1234567890abcdef';
 
 // ✅ CORRECT - Use environment variables
-String apiKey = EnvConfig.fastApiApiKey;
+final firebaseIdToken = await FirebaseAuth.instance.currentUser!.getIdToken();
 ```
 
-### Rule 3: Internal API Key for Flutter-Backend Communication
+### Rule 3: Firebase ID Token for provider proxies
 
-```dart
-// All Flutter-to-Backend calls must include X-API-Key header
-Map<String, dynamic> headers = {
-  'Content-Type': 'application/json',
-  'X-API-Key': EnvConfig.fastApiApiKey,  // From .env
-};
-```
-
----
+Les proxys TMDb, AniList, YouTube et recherche exigent `Authorization: Bearer <firebase_id_token>`. Les clés internes et les clés fournisseurs restent exclusivement côté backend.
 
 ## 📋 Daily Security Checklist
 
 ### For Developers
 
-- [ ] `.env` file exists locally (not committed)
-- [ ] `.env.example` is up to date with all required variables
+- [ ] `backend/.env` exists locally (not committed)
+- [ ] `firebase.defines.example.json` contains public Firebase config only
 - [ ] No secrets in console.log / print statements
 - [ ] No secrets in error messages
 - [ ] API keys only used in backend

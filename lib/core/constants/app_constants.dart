@@ -16,22 +16,11 @@ class AppConstants {
   static const String privacyPolicyUrl = 'https://collectstory.app/privacy';
   static const String termsUrl = 'https://collectstory.app/terms';
 
-  // API Keys - Use EnvConfig for secure access
-  /// Get TMDb API key from environment variables
-  /// See: EnvConfig.tmdbApiKey
-  static String get tmdbApiKey => EnvConfig.tmdbApiKey;
-
-  /// Get AniList Client ID from environment variables
-  /// See: EnvConfig.anilistClientId
-  static String get anilistClientId => EnvConfig.anilistClientId;
-
-  /// FastAPI Backend Base URL
+  // Backend URL is public configuration, injected at build time.
   static String get fastApiBaseUrl => EnvConfig.fastApiBaseUrl;
 
-  // API Endpoints
-  static const String tmdbBaseUrl = 'https://api.themoviedb.org/3';
+  // Public TMDb image CDN (no API credential is sent by the client).
   static const String tmdbImageBaseUrl = 'https://image.tmdb.org/t/p';
-  static const String anilistBaseUrl = 'https://graphql.anilist.co';
 
   // Image Sizes
   static const String posterSizeW342 = 'w342';

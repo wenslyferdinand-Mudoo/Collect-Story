@@ -56,12 +56,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Recreate placeholder .env so flutter_dotenv loads in CI
-        run: |
-          if [ ! -f .env ]; then
-            cp .env.example .env || echo "" > .env
-          fi
-
       - name: pub get
         run: flutter pub get
 
@@ -125,7 +119,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: pytest -q || true
+        run: pytest -q
 
   # ────────────────────────────────────────────────────────────────────────
   # Security — secret scan

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../constants/env_config.dart';
@@ -17,7 +18,6 @@ class DioClient {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-API-Key': EnvConfig.fastApiApiKey,
         },
       ),
     );
@@ -34,15 +34,29 @@ class DioClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          // Add JWT token if available
-          final token = await _tokenManager.getAccessToken();
-          if (token != null) {
-            options.headers['Authorization'] = 'Bearer $token';
+          // Content providers are proxied only with a Firebase ID token.
+          // Other legacy API routes keep their existing backend JWT contract.
+          if (_requiresFirebaseAuthentication(options.path)) {
+            try {
+              final firebaseUser = FirebaseAuth.instance.currentUser;
+              final firebaseToken = await firebaseUser?.getIdToken();
+              if (firebaseToken != null && firebaseToken.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $firebaseToken';
+              } else {
+                options.headers.remove('Authorization');
+              }
+            } catch (_) {
+              options.headers.remove('Authorization');
+            }
+          } else {
+            final token = await _tokenManager.getAccessToken();
+            if (token != null) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
           }
 
           if (kDebugMode) {
             print('➡️  REQUEST: ${options.method} ${options.path}');
-            print('   Headers: ${options.headers}');
           }
 
           return handler.next(options);
@@ -64,7 +78,8 @@ class DioClient {
           }
 
           // Handle 401 - Token expired, try to refresh
-          if (error.response?.statusCode == 401) {
+          if (error.response?.statusCode == 401 &&
+              !_requiresFirebaseAuthentication(error.requestOptions.path)) {
             final refreshed = await _handleTokenRefresh();
             if (refreshed) {
               // Retry request with new token
@@ -89,6 +104,12 @@ class DioClient {
         },
       ),
     );
+  }
+
+  bool _requiresFirebaseAuthentication(String path) {
+    return path.startsWith('/api/v1/content/') ||
+        path.startsWith('/api/v1/youtube/') ||
+        path.startsWith('/api/v1/search/');
   }
 
   Future<bool> _handleTokenRefresh() async {

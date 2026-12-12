@@ -4,13 +4,10 @@ Proxy for YouTube Data API v3.
 API key is kept server-side — never returned to the client.
 """
 
-from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from fastapi import APIRouter, HTTPException, Query, status
-
-from app.core.security import get_current_user_optional
+from app.core.security import get_current_firebase_user
 from app.services.youtube_service import youtube_service
-from fastapi import Depends
 
 router = APIRouter()
 
@@ -20,7 +17,7 @@ async def get_trailer(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
     language: str = Query(default="fr", enum=["fr", "en", "ja"], description="Preferred language for results"),
     max_results: int = Query(default=5, ge=1, le=10),
-    current_user: Optional[dict] = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Search YouTube for trailers by title.
@@ -51,7 +48,7 @@ async def get_trailer(
 @router.get("/video/{video_id}")
 async def get_video_details(
     video_id: str,
-    current_user: Optional[dict] = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Get full details for a single YouTube video.
@@ -84,7 +81,7 @@ async def get_content_videos(
     ),
     language: str = Query(default="fr", enum=["fr", "en", "ja"]),
     max_results: int = Query(default=5, ge=1, le=10),
-    current_user: Optional[dict] = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Search YouTube videos by content title and category.
@@ -115,7 +112,7 @@ async def get_content_videos(
 async def search_youtube(
     q: str = Query(..., min_length=2, max_length=200, description="Search query"),
     max_results: int = Query(default=10, ge=1, le=20),
-    current_user: Optional[dict] = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Generic YouTube search (trailers, interviews, behind-the-scenes, etc).

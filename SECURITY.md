@@ -8,8 +8,8 @@
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           CLIENT (Flutter)                                  │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐              │
-│  │   AUCUN SECRET  │  │  Firebase Auth  │  │   Internal API  │              │
-│  │   TMDb/AniList  │  │     Token       │  │     Key         │              │
+│  │   AUCUN SECRET  │  │  Firebase Auth  │  │ Public Backend  │              │
+│  │   Fournisseurs  │  │   ID Token      │  │      URL        │              │
 │  └─────────────────┘  └─────────────────┘  └─────────────────┘              │
 └─────────────────────────────────────────────────────────────────────────────┘
          │                       │                       │
@@ -46,8 +46,8 @@
 
 | ✔️ Bonnes pratiques | Implémentation |
 |--------------------|----------------|
-| Flutter → FastAPI uniquement | Proxy pour TMDb/AniList |
-| Authentification Firebase | JWT tokens avec refresh |
+| Flutter → FastAPI uniquement | Proxy authentifié pour TMDb/AniList/YouTube |
+| Authentification Firebase | Firebase ID token vérifié côté backend |
 | Firestore Rules strictes | User-isolation |
 | Rate Limiting | 100 req/min par IP/user |
 | HTTPS uniquement | Certificats valides |
@@ -71,19 +71,17 @@ FIREBASE_CLIENT_EMAIL=firebase-adminsdk@....iam.gserviceaccount.com
 JWT_SECRET=openssl_rand_hex_32_chars_minimum
 ```
 
-### Frontend (`flutter/.env`)
+### Frontend (configuration publique au build)
+
+Flutter reçoit uniquement l'URL publique FastAPI et les identifiants client Firebase publics via `--dart-define` ou `--dart-define-from-file`. Aucun secret fournisseur, Firebase Admin ou clé interne n'est distribué dans l'application.
 
 ```bash
-# Uniquement l'URL de l'API
-API_BASE_URL=https://api.collectstory.app/api/v1
-
-# Clé interne (non secrète, usage: rate limiting)
-INTERNAL_API_KEY=flutter_collectstory_dev_key
-
-# Firebase Client (public par conception)
-FIREBASE_WEB_API_KEY=AIzaSy... (ceci est PUBLIC)
+cp firebase.defines.example.json firebase.defines.json
+flutter run --dart-define-from-file=firebase.defines.json
 ```
 
+Le fichier local `firebase.defines.json` est ignoré par Git. Les clés TMDb, YouTube, les secrets AniList OAuth et les clés internes restent dans l'environnement backend.
+ 
 ## 🛡️ Layers de Sécurité
 
 ### 1. Transport (HTTPS/TLS)
@@ -93,12 +91,11 @@ Flutter App ──TLS──► FastAPI ──TLS──► Firebase/TMDb
 
 ### 2. Authentification (JWT + Firebase)
 ```
-1. User sign in with Firebase Auth (client-side)
-2. Flutter sends Firebase ID Token to FastAPI
-3. FastAPI verifies token with Firebase Admin SDK
-4. FastAPI issues custom JWT (short-lived: 30min)
-5. Flutter uses JWT for subsequent API calls
-6. FastAPI validates JWT on each request
+1. User signs in with Firebase Auth (client-side)
+2. Flutter sends Firebase ID Token to content-provider proxy routes
+3. FastAPI verifies that token with Firebase Admin SDK
+4. FastAPI calls TMDb/AniList/YouTube using server-side credentials
+5. Legacy application routes may continue using the existing backend JWT contract
 ```
 
 ### 3. Autorisation (Firestore Rules)

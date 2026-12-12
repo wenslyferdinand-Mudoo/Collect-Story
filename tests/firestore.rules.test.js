@@ -101,6 +101,7 @@ test('profile bootstrap rejects mismatched identity and unsafe initial privilege
   await assertFails(setDoc(doc(alice, 'users/bob'), userDoc('bob')));
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { isPremium: true })));
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { totalXp: 5000 })));
+  await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { xp: 5000 })));
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { role: 'admin' })));
 });
 
@@ -115,7 +116,7 @@ test('profile updates are limited to safe profile fields and auth email', async 
   }));
   await assertFails(updateDoc(doc(alice, 'users/alice'), { email: 'attacker@example.test' }));
   for (const [field, value] of Object.entries({
-    totalXp: 999999, currentLevel: 99, levelTitle: 'Admin', currentStreak: 999,
+    totalXp: 999999, xp: 999999, currentLevel: 99, levelTitle: 'Admin', currentStreak: 999,
     longestStreak: 999, totalMovies: 1000, totalSeries: 1000, totalAnime: 1000,
     totalManga: 1000, totalComics: 1000, totalWatchTimeMinutes: 100000,
     isPremium: true, badges: [{ id: 'admin' }], role: 'admin',

@@ -45,6 +45,7 @@ firebase_app_id_file.json
 # =========================
 
 secrets.json
+firebase.defines.json
 credentials.json
 private_config.json
 config/local.json

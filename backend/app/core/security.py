@@ -195,6 +195,33 @@ async def get_current_user_optional(
         return None
 
 
+async def get_current_firebase_user(
+    credentials: HTTPAuthorizationCredentials = Security(security_bearer),
+) -> Dict[str, Any]:
+    """Require a valid Firebase ID token; custom backend JWTs are not accepted."""
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Firebase authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    firebase_user = await verify_firebase_id_token(credentials.credentials)
+    if not firebase_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Firebase ID token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {
+        "id": firebase_user["uid"],
+        "email": firebase_user.get("email"),
+        "firebase_user": firebase_user,
+        "auth_provider": "firebase",
+    }
+
+
 async def require_internal_api_key(
     api_key: str = Security(api_key_header)
 ) -> str:
