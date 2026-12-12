@@ -1,16 +1,21 @@
-"""Static badge catalogue. All unlock decisions are made by authoritative_gamification."""
+"""Static badge catalogue. Unlock decisions are made by authoritative_gamification."""
 from typing import Any, Dict, List
 
 
 class GamificationService:
     BADGES: List[Dict[str, Any]] = [
-        {"id": "first_collection", "name": "First Steps", "description": "Add your first item to collection", "icon": "🏁", "rarity": "common"},
-        {"id": "movie_buff", "name": "Movie Buff", "description": "Add 50 movies to your collection", "icon": "🎬", "rarity": "rare"},
-        {"id": "series_binger", "name": "Series Binger", "description": "Add 20 TV series to your collection", "icon": "📺", "rarity": "rare"},
-        {"id": "anime_fan", "name": "Anime Fan", "description": "Add 30 anime to your collection", "icon": "🍜", "rarity": "rare"},
-        {"id": "manga_collector", "name": "Manga Collector", "description": "Add 25 manga to your collection", "icon": "📚", "rarity": "epic"},
-        {"id": "quiz_master", "name": "Quiz Master", "description": "Complete 10 perfect quizzes", "icon": "🏆", "rarity": "legendary"},
-        {"id": "streak_keeper", "name": "Streak Keeper", "description": "Maintain a 7-day streak", "icon": "🔥", "rarity": "rare"},
+        {"id": "first_watch", "name": "Premier Pas", "description": "Ajoute ton premier contenu", "icon": "🏁", "rarity": "common"},
+        {"id": "cinema_explorer", "name": "Explorateur", "description": "Ajoute 5 films", "icon": "🎬", "rarity": "common"},
+        {"id": "anime_starter", "name": "Otaku Débutant", "description": "Ajoute ton premier anime", "icon": "🍜", "rarity": "common"},
+        {"id": "100_collection_club", "name": "Club des 100", "description": "Atteins 100 contenus", "icon": "📚", "rarity": "rare"},
+        {"id": "500_collection_club", "name": "Club des 500", "description": "Atteins 500 contenus", "icon": "🏅", "rarity": "epic"},
+        {"id": "legendary_collector", "name": "Collectionneur Légendaire", "description": "Atteins 1000 contenus", "icon": "🏆", "rarity": "legendary"},
+        {"id": "streak_7", "name": "Semaine Parfaite", "description": "Maintiens une série de 7 jours", "icon": "🔥", "rarity": "uncommon"},
+        {"id": "consistency_master", "name": "Maître de la Consistance", "description": "Maintiens une série de 30 jours", "icon": "🔥", "rarity": "rare"},
+        {"id": "streak_365", "name": "Année Parfaite", "description": "Maintiens une série de 365 jours", "icon": "🌟", "rarity": "legendary"},
+        {"id": "level_20", "name": "Maître Collectionneur", "description": "Atteins le niveau 20", "icon": "🎖️", "rarity": "epic"},
+        {"id": "level_50", "name": "Immortel du Cinéma", "description": "Atteins le niveau 50", "icon": "👑", "rarity": "legendary"},
+        {"id": "quiz_wizard", "name": "Sorcier du Quiz", "description": "Complète 10 quiz parfaits", "icon": "🧠", "rarity": "rare"},
     ]
 
     def get_all_badges(self) -> List[Dict[str, Any]]:
