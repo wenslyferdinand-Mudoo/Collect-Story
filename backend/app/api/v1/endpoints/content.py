@@ -7,7 +7,7 @@ from typing import Optional, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.core.security import get_current_user, get_current_user_optional, require_internal_api_key
+from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
 from app.services.tmdb_service import TmdbService
 from app.services.anilist_service import AniListService
@@ -24,7 +24,7 @@ async def get_trending(
     media_type: str = Query(default="all", enum=["all", "movie", "tv"]),
     time_window: str = Query(default="week", enum=["day", "week"]),
     page: int = Query(default=1, ge=1),
-    current_user: Optional[dict] = Depends(get_current_user_optional)
+    current_user: Optional[dict] = Depends(get_current_firebase_user)
 ):
     """
     Get trending content from TMDb.
@@ -448,10 +448,11 @@ async def discover_content(
 # Internal Endpoints (for Flutter with API key)
 # ====================
 
-@router.get("/internal/tmdb-proxy", dependencies=[Depends(require_internal_api_key)])
+@router.get("/internal/tmdb-proxy")
 async def tmdb_proxy_endpoint(
     endpoint: str,
-    params: Optional[str] = None
+    params: Optional[str] = None,
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Internal endpoint for Flutter to proxy TMDb requests.
@@ -473,10 +474,11 @@ async def tmdb_proxy_endpoint(
         )
 
 
-@router.post("/internal/anilist-proxy", dependencies=[Depends(require_internal_api_key)])
+@router.post("/internal/anilist-proxy")
 async def anilist_proxy_endpoint(
     query: str,
-    variables: Optional[dict] = None
+    variables: Optional[dict] = None,
+    current_user: dict = Depends(get_current_firebase_user),
 ):
     """
     Internal endpoint for Flutter to proxy AniList GraphQL requests.
