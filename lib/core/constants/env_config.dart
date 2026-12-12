@@ -76,7 +76,7 @@ class EnvConfig {
           defaultValue: 'collect-story.appspot.com');
   static const String firebaseMacosBundleId =
       String.fromEnvironment('FIREBASE_MACOS_BUNDLE_ID',
-          defaultValue: 'com.collectstory.app');
+          defaultValue: 'com.collectstory.collectStory');
 
   static String get fastApiBaseUrl {
     final base = _fastApiBaseUrl.trim();
