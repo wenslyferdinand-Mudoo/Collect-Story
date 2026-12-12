@@ -80,7 +80,6 @@ jobs:
           JWT_SECRET: ci-secret-must-be-at-least-thirty-two-characters-long
           INTERNAL_API_KEY: ci-internal-api-key
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          FIREBASE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nMIIEvAIBADAN\\n-----END PRIVATE KEY-----\\n"
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
