@@ -31,7 +31,7 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_fir
     total_xp = int((stats or {}).get("totalXp", 0))
     current_level = int((stats or {}).get("currentLevel", level_for_xp(total_xp)))
     next_level_xp = xp_for_level(current_level + 1)
-    current_level_xp = xp_for_level(current_level)
+    current_level_xp = 0 if current_level <= 1 else xp_for_level(current_level)
     return {
         "total_xp": total_xp,
         "current_level": current_level,
