@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.scripts.migrate_legacy_collections import canonical_item
+from scripts.migrate_legacy_collections import canonical_item
 
 
 def test_legacy_collection_is_normalized_to_canonical_flutter_schema():
