@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/remote/backend_api_service.dart';
-import '../../data/datasources/remote/tmdb_direct_service.dart';
 import '../../data/repositories/content_repository_impl.dart';
 import '../../domain/entities/content_entity.dart';
 import '../../domain/repositories/content_repository.dart';
@@ -77,11 +75,9 @@ class DiscoveryState {
 const _sentinel = Object();
 
 class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
-  DiscoveryNotifier(this._repository, this._tmdb)
-      : super(const DiscoveryState());
+  DiscoveryNotifier(this._repository) : super(const DiscoveryState());
 
   final ContentRepository _repository;
-  final TmdbDirectService _tmdb;
 
   // ---------------------------------------------------------------------------
   // Parsing
@@ -130,61 +126,22 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
   }
 
   // ---------------------------------------------------------------------------
-  // Backend → TMDB direct fallback
+  // Backend content requests
   // ---------------------------------------------------------------------------
 
   Future<List<ContentEntity>> _fetchTrending() async {
     final result = await _repository.getTrending();
-    return result.fold(
-      (l) async {
-        if (_tmdb.isAvailable) {
-          try {
-            final raw = await _tmdb.getTrending(window: 'week');
-            return _parseList(raw);
-          } catch (_) {
-            return <ContentEntity>[];
-          }
-        }
-        return <ContentEntity>[];
-      },
-      (r) => r,
-    );
+    return result.fold((_) => <ContentEntity>[], (items) => items);
   }
 
   Future<List<ContentEntity>> _fetchPopular() async {
     final result = await _repository.getPopular();
-    return result.fold(
-      (l) async {
-        if (_tmdb.isAvailable) {
-          try {
-            final raw = await _tmdb.getPopularMovies();
-            return _parseList(raw);
-          } catch (_) {
-            return <ContentEntity>[];
-          }
-        }
-        return <ContentEntity>[];
-      },
-      (r) => r,
-    );
+    return result.fold((_) => <ContentEntity>[], (items) => items);
   }
 
   Future<List<ContentEntity>> _fetchTopRated() async {
     final result = await _repository.getTopRated();
-    return result.fold(
-      (l) async {
-        if (_tmdb.isAvailable) {
-          try {
-            final raw = await _tmdb.getTopRatedMovies();
-            return _parseList(raw);
-          } catch (_) {
-            return <ContentEntity>[];
-          }
-        }
-        return <ContentEntity>[];
-      },
-      (r) => r,
-    );
+    return result.fold((_) => <ContentEntity>[], (items) => items);
   }
 
   // ---------------------------------------------------------------------------
@@ -233,19 +190,9 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
     state = state.copyWith(isLoading: true, searchQuery: query, error: null);
     try {
       final result = await _repository.searchContent(query: query, type: type);
-      final list = await result.fold(
-        (l) async {
-          if (_tmdb.isAvailable) {
-            try {
-              final raw = await _tmdb.search(query);
-              return _parseList(raw);
-            } catch (_) {
-              return <ContentEntity>[];
-            }
-          }
-          return <ContentEntity>[];
-        },
-        (r) async => r,
+      final list = result.fold(
+        (_) => <ContentEntity>[],
+        (items) => items,
       );
 
       state = state.copyWith(
@@ -279,9 +226,6 @@ class DiscoveryNotifier extends StateNotifier<DiscoveryState> {
 final backendApiServiceProvider =
     Provider<BackendApiService>((ref) => BackendApiService());
 
-final _tmdbDirectServiceProvider =
-    Provider<TmdbDirectService>((ref) => TmdbDirectService());
-
 final contentRepositoryProvider = Provider<ContentRepository>((ref) {
   final api = ref.read(backendApiServiceProvider);
   return ContentRepositoryImpl(api);
@@ -296,10 +240,7 @@ final userRegionProvider = Provider<String>((ref) {
 final discoveryProvider =
     StateNotifierProvider<DiscoveryNotifier, DiscoveryState>((ref) {
   final repository = ref.read(contentRepositoryProvider);
-  return DiscoveryNotifier(
-    repository,
-    ref.read(_tmdbDirectServiceProvider),
-  );
+  return DiscoveryNotifier(repository);
 });
 
 final trendingProvider = Provider<List<ContentEntity>>(
