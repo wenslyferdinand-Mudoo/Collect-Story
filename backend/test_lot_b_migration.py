@@ -44,7 +44,7 @@ def test_migration_preserves_existing_canonical_values():
     )
     assert conflict is True
     assert proposed["totalXp"] == 600
-    assert proposed["badges"] == [{"id": "canonical"}]
+    assert "badges" not in proposed  # Existing canonical badges are preserved, not overwritten.
     assert proposed["currentStreak"] == 9
     assert proposed["longestStreak"] == 12
     assert "lastActivityDate" not in proposed
