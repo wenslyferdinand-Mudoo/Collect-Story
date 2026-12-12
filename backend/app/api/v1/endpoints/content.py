@@ -234,6 +234,40 @@ async def get_popular_anime(
         )
 
 
+@router.get("/movie/genres")
+async def get_movie_genres(
+    current_user: dict = Depends(get_current_firebase_user),
+):
+    """Get TMDb movie genres."""
+    return await tmdb_service.get_genres("movie")
+
+
+@router.get("/tv/genres")
+async def get_tv_genres(
+    current_user: dict = Depends(get_current_firebase_user),
+):
+    """Get TMDb TV genres."""
+    return await tmdb_service.get_genres("tv")
+
+
+@router.get("/movie/{movie_id}/watch-providers")
+async def get_movie_watch_providers(
+    movie_id: int,
+    current_user: dict = Depends(get_current_firebase_user),
+):
+    """Get streaming providers for a movie."""
+    return await tmdb_service.get_watch_providers(movie_id, "movie")
+
+
+@router.get("/tv/{series_id}/watch-providers")
+async def get_tv_watch_providers(
+    series_id: int,
+    current_user: dict = Depends(get_current_firebase_user),
+):
+    """Get streaming providers for a TV series."""
+    return await tmdb_service.get_watch_providers(series_id, "tv")
+
+
 @router.get("/movie/{movie_id}/videos")
 async def get_movie_videos(
     movie_id: int,
