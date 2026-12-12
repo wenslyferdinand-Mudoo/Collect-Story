@@ -7,9 +7,10 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 - INTERNET et ACCESS_NETWORK_STATE : réseau, Dio, Firebase et connectivity_plus.
 - ACCESS_WIFI_STATE et CHANGE_NETWORK_STATE : dépendances et suivi de connectivité.
 - READ_EXTERNAL_STORAGE (maxSdk 32), WRITE_EXTERNAL_STORAGE (maxSdk 32) et READ_MEDIA_IMAGES (API 33+) : flux d'accès aux images via PermissionService.requestStoragePermission.
-- POST_NOTIFICATIONS, VIBRATE et WAKE_LOCK : demande de notifications et services Android associés.
-- FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC : permissions requises par les composants Android qui déclarent des services de premier plan.
-- USE_BIOMETRIC et USE_FINGERPRINT : stockage sécurisé et intégration biométrique Android.
+- POST_NOTIFICATIONS et VIBRATE : demande de notifications et retour haptique. WAKE_LOCK est conservée uniquement si elle apparaît dans le manifeste fusionné d'une dépendance active ; la CI en fournit la preuve.
+- FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC sont retirées : aucun service applicatif de premier plan ni type dataSync n'est déclaré dans le code Android ou les dépendances Flutter déclarées.
+- USE_BIOMETRIC et USE_FINGERPRINT sont retirées : aucune intégration BiometricPrompt/local_auth n'est présente. flutter_secure_storage utilise le stockage chiffré Android/Keystore ; cela ne justifie pas à lui seul ces permissions.
+- android:allowBackup="false" : désactive les sauvegardes cloud et transferts de l'application afin d'éviter l'exfiltration de préférences ou de jetons par une sauvegarde Android.
 - CAMERA n'est pas requise actuellement : aucune fonctionnalité caméra active n'est livrée. La méthode morte de demande CAMERA a été retirée avec la permission.
 
 ## Permissions retirées
