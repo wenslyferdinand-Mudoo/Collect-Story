@@ -184,6 +184,13 @@ class FirestoreService:
             "has_more": has_more,
         }
 
+    def get_all_user_collections(self, user_id: str) -> list:
+        """Read all canonical collection items for trusted aggregate calculations."""
+        docs = self._user_collection(user_id).order_by(
+            "addedAt", direction=firestore.Query.DESCENDING
+        ).order_by("__name__", direction=firestore.Query.DESCENDING).stream()
+        return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
         """Create a canonical collection item with a stable idempotency key."""
         data = dict(collection_data)
