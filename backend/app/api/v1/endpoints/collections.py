@@ -5,6 +5,7 @@ User collection management
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
+import httpx
 from pydantic import BaseModel, Field
 
 from app.core.security import get_current_firebase_user
@@ -132,6 +133,12 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
         return content
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Content not found in the verified catalog") from exc
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=422, detail="Content not found in the verified catalog") from exc
+        raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
     except Exception as exc:
         # Provider outages must not turn an unverified submission into a write.
         raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
@@ -149,7 +156,17 @@ async def add_to_collection(
     item_id = f"{item.content_type}_{item.content_id}"
     existing = db.get_collection_by_id(current_user["id"], item_id)
     if existing:
-        return existing
+        # A previous request may have persisted the item but failed before its
+        # gamification transaction. Replaying the stable event key repairs that
+        # partial success without duplicating XP/counters.
+        from app.core.config import settings
+        event = award_verified_event(
+            current_user["id"], "collection_item", item_id,
+            max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
+        )
+        record_activity(current_user["id"])
+        badges = check_and_unlock_badges(current_user["id"])
+        return {**existing, "gamification": event, "new_badges": badges}
 
     collection_data = {
         "contentId": item.content_id,
