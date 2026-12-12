@@ -9,45 +9,135 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function optionalString(data, field) {
+      return !(field in data)
+        || data.get(field, null) == null
+        || data.get(field, null) is string;
+    }
+
+    function optionalStringMax(data, field, maxLength) {
+      return optionalString(data, field)
+        && (data.get(field, null) == null
+          || data.get(field, null).size() <= maxLength);
+    }
+
+    function optionalInt(data, field) {
+      return !(field in data)
+        || data.get(field, null) == null
+        || (data.get(field, null) is int && data.get(field, null) >= 0);
+    }
+
+    function optionalNumber(data, field) {
+      return !(field in data)
+        || data.get(field, null) == null
+        || data.get(field, null) is number;
+    }
+
+    function optionalList(data, field) {
+      return !(field in data)
+        || data.get(field, null) == null
+        || data.get(field, null) is list;
+    }
+
+    function optionalBool(data, field) {
+      return !(field in data)
+        || data.get(field, null) == null
+        || data.get(field, null) is bool;
+    }
+
+    // Validate the serialized ContentModel shape without trusting arbitrary
+    // nested keys or values supplied by a modified client.
+    function validContent(content, contentId) {
+      return content == null || (
+        content is map
+        && content.keys().hasOnly([
+          'id', 'title', 'originalTitle', 'overview', 'posterPath',
+          'backdropPath', 'type', 'genres', 'rating', 'releaseYear',
+          'releaseDate', 'runtime', 'status', 'originalLanguage',
+          'productionCountries', 'studio', 'episodeCount', 'seasonCount',
+          'platforms', 'isAdult', 'popularity', 'voteCount'
+        ])
+        && content.get('id', null) is string
+        && content.get('id', null) == contentId
+        && content.get('title', null) is string
+        && content.get('type', null) is string
+        && content.get('type', null) in [
+          'movie', 'series', 'anime', 'manga', 'comic'
+        ]
+        && content.get('genres', null) is list
+        && content.get('isAdult', null) is bool
+        && content.get('popularity', null) is number
+        && optionalString(content, 'originalTitle')
+        && optionalString(content, 'overview')
+        && optionalString(content, 'posterPath')
+        && optionalString(content, 'backdropPath')
+        && optionalNumber(content, 'rating')
+        && optionalInt(content, 'releaseYear')
+        && optionalString(content, 'releaseDate')
+        && optionalInt(content, 'runtime')
+        && optionalString(content, 'status')
+        && optionalString(content, 'originalLanguage')
+        && optionalList(content, 'productionCountries')
+        && optionalString(content, 'studio')
+        && optionalInt(content, 'episodeCount')
+        && optionalInt(content, 'seasonCount')
+        && optionalList(content, 'platforms')
+        && optionalInt(content, 'voteCount')
+      );
+    }
+
     // Client-created profile documents may contain only the bootstrap schema.
     // Privileged values are pinned to safe defaults; subsequent changes are
     // limited to auth/profile presentation fields. Admin SDK writes bypass
     // these rules and remain the only path for gamification/premium state.
     function validUserBootstrap(uid) {
-      return request.resource.data.keys().hasOnly([
+      let data = request.resource.data;
+      return data.keys().hasOnly([
           'id', 'email', 'displayName', 'photoUrl', 'createdAt', 'lastLoginAt',
           'totalXp', 'currentLevel', 'levelTitle', 'currentStreak',
           'longestStreak', 'totalMovies', 'totalSeries', 'totalAnime',
           'totalManga', 'totalComics', 'totalWatchTimeMinutes',
           'favoriteGenres', 'isPremium', 'preferences'
         ])
-        && request.resource.data.id == uid
-        && request.resource.data.email is string
-        && (!('email' in request.auth.token) || request.resource.data.email == request.auth.token.email)
-        && request.resource.data.totalXp == 0
-        && request.resource.data.currentLevel == 1
-        && request.resource.data.levelTitle == 'Beginner Watcher'
-        && request.resource.data.currentStreak == 0
-        && request.resource.data.longestStreak == 0
-        && request.resource.data.totalMovies == 0
-        && request.resource.data.totalSeries == 0
-        && request.resource.data.totalAnime == 0
-        && request.resource.data.totalManga == 0
-        && request.resource.data.totalComics == 0
-        && request.resource.data.totalWatchTimeMinutes == 0
-        && request.resource.data.isPremium == false
-        && request.resource.data.favoriteGenres is list
-        && request.resource.data.preferences is map;
+        && data.id == uid
+        && data.email is string
+        && (!('email' in request.auth.token) || data.email == request.auth.token.email)
+        && optionalString(data, 'displayName')
+        && optionalString(data, 'photoUrl')
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp
+        && data.totalXp is int && data.totalXp == 0
+        && data.currentLevel is int && data.currentLevel == 1
+        && data.levelTitle is string && data.levelTitle == 'Beginner Watcher'
+        && data.currentStreak is int && data.currentStreak == 0
+        && data.longestStreak is int && data.longestStreak == 0
+        && data.totalMovies is int && data.totalMovies == 0
+        && data.totalSeries is int && data.totalSeries == 0
+        && data.totalAnime is int && data.totalAnime == 0
+        && data.totalManga is int && data.totalManga == 0
+        && data.totalComics is int && data.totalComics == 0
+        && data.totalWatchTimeMinutes is int && data.totalWatchTimeMinutes == 0
+        && data.isPremium is bool && data.isPremium == false
+        && data.favoriteGenres is list
+        && data.preferences is map;
     }
 
     function profileOnlyUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'email', 'displayName', 'photoUrl', 'lastLoginAt',
-        'favoriteGenres', 'preferences'
-      ])
-      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
-          || !('email' in request.auth.token)
-          || request.resource.data.email == request.auth.token.email);
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
+          'email', 'displayName', 'photoUrl', 'lastLoginAt',
+          'favoriteGenres', 'preferences'
+        ])
+        && (!changed.hasAny(['email'])
+          || (data.email is string
+            && (!('email' in request.auth.token)
+              || data.email == request.auth.token.email)))
+        && (!changed.hasAny(['displayName']) || optionalString(data, 'displayName'))
+        && (!changed.hasAny(['photoUrl']) || optionalString(data, 'photoUrl'))
+        && (!changed.hasAny(['lastLoginAt']) || data.lastLoginAt is timestamp)
+        && (!changed.hasAny(['favoriteGenres']) || data.favoriteGenres is list)
+        && (!changed.hasAny(['preferences']) || data.preferences is map);
     }
 
     match /users/{uid} {
@@ -60,27 +150,69 @@ service cloud.firestore {
 
       match /collection/{itemId} {
         function validCollectionItem() {
-          return request.resource.data.keys().hasOnly([
+          let data = request.resource.data;
+          return data.keys().hasOnly([
               'id', 'userId', 'contentId', 'contentType', 'title',
               'posterPath', 'content', 'watchedDate', 'memoryTag', 'rating',
               'recommendations', 'review', 'isFavorite', 'watchlist',
               'isRewatched', 'rewatchCount', 'xpEarned', 'addedAt',
               'updatedAt', 'quizCompleted', 'quizScore', 'source'
             ])
-            && request.resource.data.userId == uid
-            && request.resource.data.contentId is string
-            && request.resource.data.contentType is string
-            && request.resource.data.isFavorite is bool
-            && request.resource.data.watchlist is bool
-            && request.resource.data.recommendations is list;
+            && data.id is string
+            && data.id == itemId
+            && data.userId == uid
+            && data.contentId is string
+            && data.contentId.size() > 0
+            && data.contentId.size() <= 100
+            && data.contentType is string
+            && data.contentType in ['movie', 'series', 'anime', 'manga', 'comic', 'tv']
+            && data.title is string
+            && optionalString(data, 'posterPath')
+            && (!('content' in data) || validContent(data.get('content', null), data.contentId))
+            && optionalString(data, 'watchedDate')
+            && optionalString(data, 'memoryTag')
+            && (data.get('rating', null) == null
+              || (data.rating is string
+                && data.rating in ['adoré', 'aimé', 'bof', 'détesté']))
+            && data.recommendations is list
+            && optionalStringMax(data, 'review', 500)
+            && data.isFavorite is bool
+            && data.watchlist is bool
+            && optionalBool(data, 'isRewatched')
+            && optionalInt(data, 'rewatchCount')
+            // Flutter currently serializes these fields. They may be present
+            // only as neutral defaults; only trusted server code can award them.
+            && (!('xpEarned' in data) || (data.xpEarned is int && data.xpEarned == 0))
+            && (!('quizCompleted' in data)
+              || (data.quizCompleted is bool && data.quizCompleted == false))
+            && (!('quizScore' in data) || data.quizScore == null)
+            && optionalString(data, 'addedAt')
+            && optionalString(data, 'updatedAt')
+            && optionalString(data, 'source');
         }
 
         function collectionEditOnly() {
-          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'watchedDate', 'memoryTag', 'rating', 'recommendations', 'review',
-            'isFavorite', 'watchlist', 'isRewatched', 'rewatchCount', 'updatedAt'
-          ])
-          && request.resource.data.userId == uid;
+          let data = request.resource.data;
+          let changed = data.diff(resource.data).affectedKeys();
+          return changed.hasOnly([
+              'watchedDate', 'memoryTag', 'rating', 'recommendations', 'review',
+              'isFavorite', 'watchlist', 'isRewatched', 'rewatchCount', 'updatedAt'
+            ])
+            && data.id == itemId
+            && data.userId == uid
+            && (!changed.hasAny(['watchedDate']) || optionalString(data, 'watchedDate'))
+            && (!changed.hasAny(['memoryTag']) || optionalString(data, 'memoryTag'))
+            && (!changed.hasAny(['rating'])
+              || (data.get('rating', null) == null
+                || (data.rating is string
+                  && data.rating in ['adoré', 'aimé', 'bof', 'détesté'])))
+            && (!changed.hasAny(['recommendations']) || data.recommendations is list)
+            && (!changed.hasAny(['review']) || optionalStringMax(data, 'review', 500))
+            && (!changed.hasAny(['isFavorite']) || data.isFavorite is bool)
+            && (!changed.hasAny(['watchlist']) || data.watchlist is bool)
+            && (!changed.hasAny(['isRewatched']) || data.isRewatched is bool)
+            && (!changed.hasAny(['rewatchCount']) || optionalInt(data, 'rewatchCount'))
+            && (!changed.hasAny(['updatedAt']) || optionalString(data, 'updatedAt'));
         }
 
         allow read: if isOwner(uid);
