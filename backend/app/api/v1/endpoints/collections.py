@@ -113,7 +113,10 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
         raise HTTPException(status_code=422, detail="Invalid contentId")
     cached = db.get_cached_content(content_id, content_type)
     if cached:
-        return cached
+        cached_id = cached.get("id")
+        if cached_id is not None and str(cached_id) == content_id:
+            return cached
+        raise HTTPException(status_code=422, detail="Cached catalog identity does not match contentId")
     try:
         if content_type == "movie":
             content = await tmdb_service.get_movie_details(int(content_id))
@@ -127,7 +130,7 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
             # Comics have no verified external provider integration yet.
             # Only accept an existing trusted catalog cache entry.
             raise HTTPException(status_code=422, detail="Comic is not present in the verified catalog cache")
-        if not content or not content.get("id"):
+        if not content or str(content.get("id")) != content_id:
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog")
         db.cache_content(content_id, content_type, content)
         return content
