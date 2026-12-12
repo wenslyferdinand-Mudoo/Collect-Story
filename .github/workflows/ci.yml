@@ -326,8 +326,17 @@ jobs:
           cd android
           run_with_network_retry ./gradlew :app:processReleaseMainManifest --no-daemon
           cd ..
-          manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep -E '/merged_manifests?/release/' | head -n 1)"
-          test -n "$manifest"
+          if [ ! -d build/app/intermediates ]; then
+            echo "::error::Expected Gradle output directory build/app/intermediates does not exist."
+            find build/app -maxdepth 5 -type d -print || true
+            exit 1
+          fi
+          manifest="$(find build/app/intermediates -type f -name AndroidManifest.xml -path '*/merged_manifest*/release/*' -print -quit)"
+          if [ -z "$manifest" ]; then
+            echo "::error::Release merged AndroidManifest.xml was not found under build/app/intermediates."
+            find build/app/intermediates -type f -name AndroidManifest.xml -print
+            exit 1
+          fi
           echo "Merged release manifest: $manifest"
           python - "$manifest" <<'PY'
           import sys
@@ -347,7 +356,8 @@ jobs:
               "android.permission.CAMERA", "android.permission.NFC",
               "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_MEDIA_VIDEO",
               "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.GET_ACCOUNTS",
-              "android.permission.READ_PHONE_STATE", "android.permission.FOREGROUND_SERVICE",
+              "android.permission.READ_PHONE_STATE", "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.USE_FINGERPRINT",
               "android.permission.USE_BIOMETRIC"
           }
@@ -380,7 +390,7 @@ jobs:
         run: |
           key="$RUNNER_TEMP/collect-story-ci-release.jks"
           key_password="ci-only-not-for-distribution"
-          keytool -genkeypair -noprompt -v -keystore "$key" -storepass "$key_password" -keypass "$key_password" -alias collect-story-ci -dname "CN=Collect Story CI, OU=Build, O=Collect Story, L=Port-au-Prince, ST=Ouest, C=HT" -keyalg RSA -keysize 2048 -validity 2
+          keytool -genkeypair -noprompt -v -keystore "$key" -storepass "$key_password" -keypass "$key_password" -alias collect-story-ci -dname "CN=Collect Story CI" -keyalg RSA -keysize 2048 -validity 2
           {
             echo "ANDROID_KEYSTORE_PATH=$key"
             echo "ANDROID_KEY_ALIAS=collect-story-ci"
