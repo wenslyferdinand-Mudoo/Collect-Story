@@ -24,6 +24,12 @@ def initialize_firebase():
         firebase_admin.get_app()
     except ValueError:
         # Not initialized, proceed with initialization
+        # Emulator mode deliberately avoids parsing production service-account
+        # credentials; both Admin SDK clients target local emulator hosts.
+        if os.getenv("FIREBASE_AUTH_EMULATOR_HOST") and os.getenv("FIRESTORE_EMULATOR_HOST"):
+            firebase_admin.initialize_app(options={"projectId": settings.FIREBASE_PROJECT_ID})
+            return
+
         cred = None
 
         # Try credentials path first
