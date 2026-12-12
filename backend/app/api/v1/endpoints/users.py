@@ -74,7 +74,7 @@ async def get_user_profile(user_id: str, current_user: dict = Depends(get_curren
 
 
 @router.delete("/me")
-async def delete_my_account(current_user: dict = Depends(get_current_firebase_user)):
+def delete_my_account(current_user: dict = Depends(get_current_firebase_user)):
     """Delete all user-owned Firestore data, then the Firebase Auth account.
 
     Firestore cleanup is retryable. Auth deletion is deliberately last so a
