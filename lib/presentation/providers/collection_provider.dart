@@ -229,32 +229,19 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> addToCollection(CollectionItemEntity item) async {
-    var backendSucceeded = false;
+    final body = CollectionItemModel.fromEntity(item).toJson();
     try {
-      final body = CollectionItemModel.fromEntity(item).toJson();
       final response = await _api.addToCollection(body);
       final created = CollectionItemModel.fromJson(response.data ?? body);
       final newItems = _dedupe([...state.items, created]);
       state = state.copyWith(items: newItems, totalCount: newItems.length);
       await _persistCache(newItems);
       await refreshStats();
-      backendSucceeded = true;
-    } catch (_) {
-      final newItems = _dedupe([...state.items, item]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
-      await _persistCache(newItems);
-      await refreshStats();
-    }
-    // The backend collection endpoint owns XP, counters and badge checks.
-    // Offline optimistic cache entries never grant local rewards.
-    final user = _userResolver?.call();
-    if (backendSucceeded && user != null) {
-      await _gamification.onContentAdded(
-        user: user,
-        contentType: item.contentType,
-        hasReview: item.hasReview,
-        hasMemoryTag: item.hasMemoryTag,
-      );
+    } catch (error) {
+      // Never report an offline optimistic item as persisted: the backend is
+      // the only writer and the only authority for XP, streaks and counters.
+      await loadCollection(silent: true);
+      rethrow;
     }
   }
 
