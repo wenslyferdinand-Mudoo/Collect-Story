@@ -66,7 +66,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
         '$_baseUrl/api/v1/content/search',
         queryParameters: {
           'query': query,
-          'type': 'anime',
+          'media_type': 'anime',
           'page': page,
         },
         options: await _firebaseOptions(),
@@ -91,7 +91,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
         '$_baseUrl/api/v1/content/search',
         queryParameters: {
           'query': query,
-          'type': 'manga',
+          'media_type': 'manga',
           'page': page,
         },
         options: Options(headers: _headers),
