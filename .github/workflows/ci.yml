@@ -359,7 +359,8 @@ jobs:
               "android.permission.READ_PHONE_STATE", "android.permission.READ_EXTERNAL_STORAGE",
               "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.USE_FINGERPRINT",
-              "android.permission.USE_BIOMETRIC"
+              "android.permission.USE_BIOMETRIC", "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.WAKE_LOCK", "android.permission.VIBRATE"
           }
           unexpected = sorted(forbidden.intersection(permissions))
           if unexpected:
