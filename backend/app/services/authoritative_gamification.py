@@ -22,7 +22,6 @@ LEVEL_TITLES = (
     (50, "Immortel du Cinéma"),
 )
 DAILY_XP_CAP = 500
-COLLECTION_XP = max(1, int(settings.XP_BASE_MULTIPLIER))
 QUIZ_XP_MAX = max(1, int(settings.XP_QUIZ_CORRECT_BONUS))
 
 
@@ -50,7 +49,14 @@ def event_document_id(source: str, source_id: str) -> str:
     return sha256(f"{source}:{source_id}".encode("utf-8")).hexdigest()
 
 
-def award_verified_event(uid: str, source: str, source_id: str, amount: int, content_type: str | None = None, increment_field: str | None = None):
+def award_verified_event(
+    uid: str,
+    source: str,
+    source_id: str,
+    amount: int,
+    content_type: str | None = None,
+    increment_field: str | None = None,
+):
     """Award a server-calculated event once, applying a per-user daily cap."""
     if not source or not source_id or amount < 0:
         raise ValueError("Invalid verified event")
@@ -67,7 +73,11 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int, con
             return event.to_dict()
         user_snapshot = user_ref.get(transaction=transaction)
         user_data = user_snapshot.to_dict() or {}
-        already_awarded = int(user_data.get("dailyXpAwarded", 0)) if user_data.get("dailyXpDate") == today else 0
+        already_awarded = (
+            int(user_data.get("dailyXpAwarded", 0))
+            if user_data.get("dailyXpDate") == today
+            else 0
+        )
         awarded = min(amount, max(0, DAILY_XP_CAP - already_awarded))
         previous_xp = int(user_data.get("totalXp", 0))
         new_xp = previous_xp + awarded
@@ -183,7 +193,10 @@ def check_and_unlock_badges(uid: str):
         unlocked = []
         for badge_id, qualifies in badge_rules:
             if badge_id not in existing_ids and qualifies(data):
-                unlocked.append({"id": badge_id, "unlockedAt": datetime.now(timezone.utc).isoformat()})
+                unlocked.append({
+                    "id": badge_id,
+                    "unlockedAt": datetime.now(timezone.utc).isoformat(),
+                })
         if unlocked:
             transaction.set(user_ref, {"badges": existing + unlocked}, merge=True)
         return unlocked
@@ -208,7 +221,12 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     if not quiz_snapshot.exists:
         return None
     quiz = quiz_snapshot.to_dict() or {}
-    result_ref = client.collection("userQuizResults").document(uid).collection("results").document(quiz_id)
+    result_ref = (
+        client.collection("userQuizResults")
+        .document(uid)
+        .collection("results")
+        .document(quiz_id)
+    )
     existing_result = result_ref.get()
     if existing_result.exists:
         return {"quiz_id": quiz_id, **(existing_result.to_dict() or {})}
@@ -220,14 +238,21 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         if not isinstance(answer, int) or isinstance(answer, bool):
             raise ValueError("Answers must be integer option indexes")
         expected = question.get("correct_answer") if isinstance(question, dict) else None
-        if not isinstance(expected, int) or answer < 0 or answer >= len(question.get("options", [])):
+        options = question.get("options", [])
+        if not isinstance(expected, int) or answer < 0 or answer >= len(options):
             raise ValueError("Stored quiz is malformed or answer index is invalid")
         if answer == expected:
             correct += 1
     total = len(questions)
     score = round(correct * 100 / total)
     amount = round(QUIZ_XP_MAX * correct / total)
-    event = award_verified_event(uid, "quiz_completion", quiz_id, amount, increment_field="perfectQuizCount" if correct == total else None)
+    event = award_verified_event(
+        uid,
+        "quiz_completion",
+        quiz_id,
+        amount,
+        increment_field="perfectQuizCount" if correct == total else None,
+    )
     result_ref.set({
         "quizId": quiz_id,
         "score": score,
