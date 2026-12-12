@@ -88,7 +88,7 @@ lib/
 
 1. **Cloner le projet**
    ```bash
-   git clone https://github.com/yourusername/collect-story.git
+   git clone https://github.com/wenslyferdinand-Mudoo/Collect-Story.git
    cd collect-story
    ```
 
@@ -102,22 +102,23 @@ lib/
    flutter pub run build_runner build --delete-conflicting-outputs
    ```
 
-4. **Configurer Firebase**
-   - Créer un projet Firebase
-   - Ajouter les fichiers de configuration:
-     - `android/app/google-services.json`
-     - `ios/Runner/GoogleService-Info.plist`
-     - `lib/firebase_options.dart` (déjà créé avec placeholders)
+4. **Configurer Firebase (configuration publique)**
+   - Créer ou sélectionner le projet Firebase `collect-story`.
+   - Copier `firebase.defines.example.json` vers `firebase.defines.json`.
+   - Renseigner les identifiants Firebase publics correspondant à chaque plateforme.
+   - Le fichier local `firebase.defines.json` est ignoré par Git.
 
-5. **Configurer les API Keys**
-   - Remplacer les placeholders dans `lib/core/constants/app_constants.dart`:
-     - TMDb API Key
-     - AniList (pas besoin de clé)
-
-6. **Lancer l'application**
+5. **Lancer l'application**
    ```bash
-   flutter run
+   flutter run --dart-define-from-file=firebase.defines.json
    ```
+
+   Pour une build Android :
+   ```bash
+   flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+   ```
+
+**Sécurité des API externes :** aucune clé TMDb, AniList, YouTube ou clé interne FastAPI ne doit être fournie à Flutter. Les appels de données culturelles passent par FastAPI et utilisent un Firebase ID token dans `Authorization: Bearer`. Les secrets fournisseurs restent dans l'environnement backend. Le fichier `.env` n'est pas un asset Flutter et n'est pas chargé par l'application.
 
 ## 📝 Project Structure Details
 
@@ -137,8 +138,8 @@ lib/
 ### Data Layer
 - **ContentModel** : Modèle avec parsers TMDb et AniList
 - **CollectionItemModel** : Modèle pour Firestore
-- **TmdbApiService** : Service Retrofit pour TMDb
-- **AnilistGraphQL** : Queries GraphQL pour AniList
+- **BackendApiService** : client Dio des endpoints FastAPI
+- **AniListRemoteSource** : accès AniList via FastAPI
 
 ### Presentation Layer
 - **AuthProvider** : État d'authentification
