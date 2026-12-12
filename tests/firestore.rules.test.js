@@ -62,12 +62,8 @@ const collectionItem = (uid = 'alice', overrides = {}) => ({
   watchlist: false,
   isRewatched: false,
   rewatchCount: 0,
-  xpEarned: 0,
   addedAt: null,
   updatedAt: null,
-  quizCompleted: false,
-  quizScore: null,
-  source: null,
   ...overrides,
 });
 
@@ -136,7 +132,10 @@ test('collection items allow owner CRUD while preserving ownership and protected
   await assertSucceeds(updateDoc(aliceItem, { review: 'Great', isFavorite: true, updatedAt: 'now' }));
   await assertFails(setDoc(doc(alice, 'users/alice/collection/forged'), collectionItem('bob')));
   await assertFails(updateDoc(aliceItem, { userId: 'bob' }));
-  await assertFails(updateDoc(aliceItem, { xpEarned: 999999, quizCompleted: true }));
+  await assertFails(updateDoc(aliceItem, { xpEarned: 999999, quizCompleted: true, quizScore: 100 }));
+  await assertFails(setDoc(doc(alice, 'users/alice/collection/forged-xp'), {
+    ...collectionItem(), xpEarned: 999999,
+  }));
   await assertFails(getDoc(doc(bob, 'users/alice/collection/movie_42')));
   await assertFails(deleteDoc(doc(bob, 'users/alice/collection/movie_42')));
   await assertSucceeds(deleteDoc(aliceItem));
@@ -144,7 +143,26 @@ test('collection items allow owner CRUD while preserving ownership and protected
 
 test('server-managed collections reject all client writes', async () => {
   const alice = env.authenticatedContext('alice').firestore();
-  for (const path of ['userStats/alice', 'streaks/alice', 'badges/test', 'contentCache/test', 'leaderboards/test', 'quizzes/test', 'userQuizResults/alice/results/result']) {
+  for (const path of ['userStats/alice', 'streaks/alice', 'badges/test', 'contentCache/test', 'leaderboards/test', 'quizzes/test', 'userQuizResults/alice', 'userQuizResults/alice/results/result', 'users/alice/xpHistory/event-1']) {
     await assertFails(setDoc(doc(alice, path), { userId: 'alice', totalXp: 1 }));
   }
+});
+
+
+test('XP history is readable only by its owner and cannot be client-written', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice/xpHistory/server-event'), {
+      eventId: 'server-event', source: 'collection_item', awardedXp: 25,
+    });
+  });
+  await assertSucceeds(getDoc(doc(alice, 'users/alice/xpHistory/server-event')));
+  await assertFails(getDoc(doc(bob, 'users/alice/xpHistory/server-event')));
+  await assertFails(setDoc(doc(alice, 'users/alice/xpHistory/forged'), {
+    eventId: 'forged', source: 'client', awardedXp: 100000,
+  }));
+  await assertFails(updateDoc(doc(alice, 'users/alice/xpHistory/server-event'), {
+    awardedXp: 100000,
+  }));
 });
