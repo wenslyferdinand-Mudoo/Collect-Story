@@ -117,7 +117,9 @@ test('profile updates are limited to safe profile fields and auth email', async 
     longestStreak: 999, totalMovies: 1000, totalSeries: 1000, totalAnime: 1000,
     totalManga: 1000, totalComics: 1000, totalWatchTimeMinutes: 100000,
     isPremium: true, premium: true, badges: [{ id: 'admin' }],
-    dailyXpAwarded: 500, perfectQuizCount: 100, role: 'admin',
+    dailyXpDate: '2026-12-12', dailyXpAwarded: 500,
+    perfectQuizCount: 100, totalReviews: 100, totalMemoryTags: 100,
+    role: 'admin',
   })) {
     await assertFails(updateDoc(doc(alice, 'users/alice'), { [field]: value }), `field ${field}`);
   }
