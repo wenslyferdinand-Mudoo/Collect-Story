@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:collect_story/core/constants/env_config.dart';
 import 'package:collect_story/core/di/injection.dart';
 import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
@@ -22,21 +21,6 @@ final logger = Logger();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Load environment variables FIRST (before Firebase)
-  try {
-    await EnvConfig.initialize();
-    logger.i('Environment variables loaded successfully');
-
-    // Log configuration status in debug mode
-    if (kDebugMode) {
-      final config = EnvConfig.validateConfiguration();
-      logger.d('Configuration status: $config');
-    }
-  } catch (e) {
-    logger.e('Failed to load environment variables: $e');
-    // Continue anyway - Firebase can use default values
-  }
 
   // Set preferred orientations
   await SystemChrome.setPreferredOrientations([
