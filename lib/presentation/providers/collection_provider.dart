@@ -361,7 +361,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     final totalXp = await _loadAuthoritativeXp();
     if (items.isEmpty) {
       state = state.copyWith(
-        stats: const {
+        stats: {
           'total': 0,
           'movies': 0,
           'series': 0,
