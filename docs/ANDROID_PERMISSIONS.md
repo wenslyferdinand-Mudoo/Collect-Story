@@ -5,9 +5,9 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 ## Permissions conservées
 
 - INTERNET et ACCESS_NETWORK_STATE : réseau, Dio, Firebase et connectivity_plus.
-- ACCESS_WIFI_STATE et CHANGE_NETWORK_STATE : dépendances et suivi de connectivité.
-- Aucun accès général au stockage externe : le projet utilise le stockage cloisonné Android et ne possède actuellement aucun appel actif demandant l'accès à la bibliothèque de photos. READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE ont donc été retirées ; toute future fonction d'import devra utiliser le sélecteur système (Photo Picker / Storage Access Framework) plutôt qu'un accès global.
-- POST_NOTIFICATIONS et VIBRATE : demande de notifications et retour haptique. WAKE_LOCK est conservée uniquement si elle apparaît dans le manifeste fusionné d'une dépendance active ; la CI en fournit la preuve.
+- ACCESS_WIFI_STATE : conservée pour les dépendances réseau Android. CHANGE_NETWORK_STATE : requise par connectivity_plus, effectivement utilisé par ConnectivityService (checkConnectivity et onConnectivityChanged).
+- Aucun accès à la bibliothèque d'images n'est actuellement démontré : image_picker et file_picker sont absents de pubspec.lock et aucun appel applicatif de sélection d'image n'a été identifié. READ_MEDIA_IMAGES est retirée ; toute future fonction d'import devra utiliser le sélecteur système (Photo Picker / Storage Access Framework) plutôt qu'un accès global.
+- POST_NOTIFICATIONS : demande explicite de permission de notification. Aucun appel de vibration ni fonctionnalité de maintien en éveil n'est actuellement identifié ; VIBRATE et WAKE_LOCK sont donc retirées du manifeste source et interdites par la CI.
 - FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC sont retirées : aucun service applicatif de premier plan ni type dataSync n'est déclaré dans le code Android ou les dépendances Flutter déclarées.
 - USE_BIOMETRIC et USE_FINGERPRINT sont retirées : aucune intégration BiometricPrompt/local_auth n'est présente. flutter_secure_storage utilise le stockage chiffré Android/Keystore ; cela ne justifie pas à lui seul ces permissions.
 - android:allowBackup="false" : désactive les sauvegardes cloud et transferts de l'application afin d'éviter l'exfiltration de préférences ou de jetons par une sauvegarde Android.
@@ -17,7 +17,9 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 
 NFC : aucune API NFC ni dépendance de lecture NFC.
 READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE : aucun appel actif ne demande l'accès général au stockage ; le stockage cloisonné et les sélecteurs système doivent être privilégiés.
-READ_MEDIA_AUDIO et READ_MEDIA_VIDEO : aucun flux applicatif ne demande l'accès à ces médias ; seule la sélection d'images est implémentée.
+READ_MEDIA_IMAGES : aucun flux applicatif ni plugin de sélection d'images n'est actuellement identifié.
+READ_MEDIA_AUDIO et READ_MEDIA_VIDEO : aucun flux applicatif ne demande l'accès à ces médias.
+WAKE_LOCK et VIBRATE : aucun appel ou plugin applicatif ne justifie actuellement ces permissions.
 RECEIVE_BOOT_COMPLETED : aucun package WorkManager ni tâche applicative de redémarrage n'est configuré.
 GET_ACCOUNTS : aucun accès direct à AccountManager ou aux comptes système ; Google Sign-In gère son propre parcours.
 READ_PHONE_STATE : aucune lecture de l'état téléphonique ou d'identifiant SIM.
