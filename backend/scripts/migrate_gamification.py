@@ -44,8 +44,14 @@ def build_migration(user_data, legacy_stats, legacy_streak):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="Read and print proposed changes (default).")
-    mode.add_argument("--apply", action="store_true", help="Write proposed canonical fields; never deletes legacy docs.")
+    mode.add_argument(
+        "--dry-run", action="store_true",
+        help="Read and print proposed changes (default).",
+    )
+    mode.add_argument(
+        "--apply", action="store_true",
+        help="Write proposed canonical fields; never deletes legacy docs.",
+    )
     args = parser.parse_args()
 
     db = get_firestore_client()
@@ -58,8 +64,15 @@ def main():
         streak_snapshot = db.collection("streaks").document(uid).get()
         legacy_stats = stats_snapshot.to_dict() if stats_snapshot.exists else {}
         legacy_streak = streak_snapshot.to_dict() if streak_snapshot.exists else {}
-        proposed, conflict, candidates = build_migration(user_data, legacy_stats or {}, legacy_streak or {})
-        report.append({"uid": uid, "conflict": conflict, "xp_candidates": candidates, "proposed": proposed})
+        proposed, conflict, candidates = build_migration(
+            user_data, legacy_stats or {}, legacy_streak or {}
+        )
+        report.append({
+            "uid": uid,
+            "conflict": conflict,
+            "xp_candidates": candidates,
+            "proposed": proposed,
+        })
         if args.apply:
             db.collection("users").document(uid).set(proposed, merge=True)
 
