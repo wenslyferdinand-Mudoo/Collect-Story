@@ -169,6 +169,53 @@ async def get_tv_details(
         )
 
 
+@router.get("/anime/trending")
+async def get_trending_anime(
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=50),
+    current_user: dict = Depends(get_current_firebase_user)
+):
+    """
+    Get trending anime from AniList.
+    """
+    try:
+        data = await anilist_service.get_trending_anime(page, per_page)
+        return {
+            "results": data,
+            "page": page,
+            "per_page": per_page,
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch trending anime: {str(e)}"
+        )
+
+
+@router.get("/anime/popular")
+async def get_popular_anime(
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=50),
+    current_user: dict = Depends(get_current_firebase_user)
+):
+    """
+    Get popular anime from AniList.
+    """
+    try:
+        data = await anilist_service.get_popular_anime(page, per_page)
+        return {
+            "results": data,
+            "page": page,
+            "per_page": per_page,
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch popular anime: {str(e)}"
+        )
+
+
+
 @router.get("/anime/{anime_id}")
 async def get_anime_details(
     anime_id: int,
@@ -218,52 +265,6 @@ async def get_manga_details(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Manga not found: {str(e)}"
-        )
-
-
-@router.get("/anime/trending")
-async def get_trending_anime(
-    page: int = Query(default=1, ge=1),
-    per_page: int = Query(default=20, ge=1, le=50),
-    current_user: dict = Depends(get_current_firebase_user)
-):
-    """
-    Get trending anime from AniList.
-    """
-    try:
-        data = await anilist_service.get_trending_anime(page, per_page)
-        return {
-            "results": data,
-            "page": page,
-            "per_page": per_page,
-        }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch trending anime: {str(e)}"
-        )
-
-
-@router.get("/anime/popular")
-async def get_popular_anime(
-    page: int = Query(default=1, ge=1),
-    per_page: int = Query(default=20, ge=1, le=50),
-    current_user: dict = Depends(get_current_firebase_user)
-):
-    """
-    Get popular anime from AniList.
-    """
-    try:
-        data = await anilist_service.get_popular_anime(page, per_page)
-        return {
-            "results": data,
-            "page": page,
-            "per_page": per_page,
-        }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch popular anime: {str(e)}"
         )
 
 
