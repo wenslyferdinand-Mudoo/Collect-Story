@@ -6,7 +6,10 @@ os.environ.setdefault("JWT_SECRET", "test_jwt_secret_at_least_32_characters_long
 os.environ.setdefault("INTERNAL_API_KEY", "test_internal_api_key_for_backend_only")
 os.environ.setdefault("DATABASE_URL", "sqlite:///unused-test.db")
 os.environ.setdefault("FIREBASE_PROJECT_ID", "collect-story-test")
-os.environ.setdefault("FIREBASE_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----")
+os.environ.setdefault(
+    "FIREBASE_PRIVATE_KEY",
+    "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----",
+)
 os.environ.setdefault("FIREBASE_CLIENT_EMAIL", "firebase-test@example.invalid")
 os.environ.setdefault("TMDB_API_KEY", "test-tmdb-key")
 os.environ.setdefault("YOUTUBE_API_KEY", "test-youtube-key")
