@@ -269,8 +269,9 @@ async def get_collection_stats(current_user: dict = Depends(get_current_firebase
         content_type = item.get("contentType", "unknown")
         stats["by_type"][content_type] = stats["by_type"].get(content_type, 0) + 1
 
-        if item.get("rating"):
-            total_rating += item["rating"]
+        rating = item.get("rating")
+        if isinstance(rating, (int, float)):
+            total_rating += rating
             rating_count += 1
 
     if rating_count > 0:
