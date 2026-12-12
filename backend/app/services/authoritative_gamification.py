@@ -146,8 +146,13 @@ def record_activity(uid: str):
             last_day = last.astimezone(user_tz).date()
             difference = (today - last_day).days
             if difference == 0:
-                return {"currentStreak": previous_streak,
-                        "longestStreak": longest, "countedToday": True}
+                return {
+                    "previousStreak": previous_streak,
+                    "currentStreak": previous_streak,
+                    "newStreak": previous_streak,
+                    "longestStreak": longest,
+                    "countedToday": True,
+                }
             current = previous_streak + 1 if difference == 1 else 1
         else:
             current = 1
@@ -157,8 +162,13 @@ def record_activity(uid: str):
             "longestStreak": longest,
             "lastActivityDate": firestore.SERVER_TIMESTAMP,
         }, merge=True)
-        return {"currentStreak": current, "longestStreak": longest,
-                "countedToday": False}
+        return {
+            "previousStreak": previous_streak,
+            "currentStreak": current,
+            "newStreak": current,
+            "longestStreak": longest,
+            "countedToday": False,
+        }
 
     return apply(client.transaction())
 
