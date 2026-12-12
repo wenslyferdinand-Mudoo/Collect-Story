@@ -383,6 +383,11 @@ class BackendApiService {
           ? [body['memoryTag']]
           : const <String>[],
       'notes': body['review'] ?? body['notes'],
+      'isFavorite': body['isFavorite'] ?? false,
+      'watchlist': body['watchlist'] ?? false,
+      'isRewatched': body['isRewatched'] ?? false,
+      'rewatchCount': body['rewatchCount'] ?? 0,
+      'watchedDate': body['watchedDate'],
     };
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/collections/items',
