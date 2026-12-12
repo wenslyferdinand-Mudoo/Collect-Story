@@ -355,6 +355,7 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         amount,
         increment_field="perfectQuizCount" if correct == total else None,
     )
+    record_activity(uid)
     result_ref.set({
         "quizId": quiz_id,
         "score": score,
