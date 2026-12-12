@@ -50,7 +50,7 @@ def event_document_id(source: str, source_id: str) -> str:
     return sha256(f"{source}:{source_id}".encode("utf-8")).hexdigest()
 
 
-def award_verified_event(uid: str, source: str, source_id: str, amount: int, content_type: str | None = None):
+def award_verified_event(uid: str, source: str, source_id: str, amount: int, content_type: str | None = None, increment_field: str | None = None):
     """Award a server-calculated event once, applying a per-user daily cap."""
     if not source or not source_id or amount < 0:
         raise ValueError("Invalid verified event")
@@ -94,6 +94,8 @@ def award_verified_event(uid: str, source: str, source_id: str, amount: int, con
         }.get(content_type) if source == "collection_item" else None
         if counter_field:
             profile_update[counter_field] = int(user_data.get(counter_field, 0)) + 1
+        if increment_field:
+            profile_update[increment_field] = int(user_data.get(increment_field, 0)) + 1
         transaction.set(user_ref, profile_update, merge=True)
         return {
             **event_data,
@@ -155,14 +157,21 @@ def check_and_unlock_badges(uid: str):
     """Evaluate server-derived profile counters and unlock eligible badges."""
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
+    total_items = lambda d: sum(int(d.get(k, 0)) for k in
+        ("totalMovies", "totalSeries", "totalAnime", "totalManga", "totalComics"))
     badge_rules = (
-        ("first_collection", lambda d: sum(int(d.get(k, 0)) for k in
-            ("totalMovies", "totalSeries", "totalAnime", "totalManga", "totalComics")) >= 1),
-        ("movie_buff", lambda d: int(d.get("totalMovies", 0)) >= 50),
-        ("series_binger", lambda d: int(d.get("totalSeries", 0)) >= 20),
-        ("anime_fan", lambda d: int(d.get("totalAnime", 0)) >= 30),
-        ("manga_collector", lambda d: int(d.get("totalManga", 0)) >= 25),
-        ("streak_keeper", lambda d: int(d.get("currentStreak", 0)) >= 7),
+        ("first_watch", lambda d: total_items(d) >= 1),
+        ("cinema_explorer", lambda d: int(d.get("totalMovies", 0)) >= 5),
+        ("anime_starter", lambda d: int(d.get("totalAnime", 0)) >= 1),
+        ("100_collection_club", lambda d: total_items(d) >= 100),
+        ("500_collection_club", lambda d: total_items(d) >= 500),
+        ("legendary_collector", lambda d: total_items(d) >= 1000),
+        ("streak_7", lambda d: int(d.get("currentStreak", 0)) >= 7),
+        ("consistency_master", lambda d: int(d.get("currentStreak", 0)) >= 30),
+        ("streak_365", lambda d: int(d.get("currentStreak", 0)) >= 365),
+        ("level_20", lambda d: int(d.get("currentLevel", 1)) >= 20),
+        ("level_50", lambda d: int(d.get("currentLevel", 1)) >= 50),
+        ("quiz_wizard", lambda d: int(d.get("perfectQuizCount", 0)) >= 10),
     )
 
     @firestore.transactional
@@ -218,7 +227,7 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     total = len(questions)
     score = round(correct * 100 / total)
     amount = round(QUIZ_XP_MAX * correct / total)
-    event = award_verified_event(uid, "quiz_completion", quiz_id, amount)
+    event = award_verified_event(uid, "quiz_completion", quiz_id, amount, increment_field="perfectQuizCount" if correct == total else None)
     result_ref.set({
         "quizId": quiz_id,
         "score": score,
