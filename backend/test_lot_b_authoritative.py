@@ -289,7 +289,7 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
         "currentStreak": 4,
         "longestStreak": 6,
         # UTC date is Dec 12, but this is still Dec 11 in Port-au-Prince.
-        "lastActivityDate": datetime(2026, 12, 12, 1, 0, tzinfo=timezone.utc),
+        "lastActivityDate": FrozenDateTime(2026, 12, 12, 1, 0, tzinfo=timezone.utc),
     })
     same_local_day = gamification.record_activity("alice")
     assert same_local_day["countedToday"] is True
