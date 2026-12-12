@@ -21,6 +21,7 @@ def test_migration_uses_maximum_xp_candidate_without_double_counting():
     )
     assert conflict is True
     assert candidates["users.xp"] == 400
+    assert candidates["users.currentLevel"] == 1
     assert proposed["totalXp"] == 400
     assert proposed["currentLevel"] == 2
     assert proposed["badges"] == [{"id": "legacy"}]
