@@ -94,7 +94,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
           'media_type': 'manga',
           'page': page,
         },
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       final results = response.data['results'] as List<dynamic>;
@@ -114,7 +114,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
     try {
       final response = await _dio.get(
         '$_baseUrl/api/v1/content/anime/$animeId',
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       return AnimeModel.fromJson(response.data as Map<String, dynamic>);
@@ -128,7 +128,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
     try {
       final response = await _dio.get(
         '$_baseUrl/api/v1/content/manga/$mangaId',
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       return MangaModel.fromJson(response.data as Map<String, dynamic>);
@@ -149,7 +149,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
           'page': page,
           'per_page': perPage,
         },
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       final results = response.data['results'] as List<dynamic>;
@@ -173,7 +173,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
           'page': page,
           'per_page': perPage,
         },
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       final results = response.data['results'] as List<dynamic>;
@@ -197,7 +197,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
           'query': query,
           'page': page,
         },
-        options: Options(headers: _headers),
+        options: await _firebaseOptions(),
       );
 
       final results = response.data['results'] as List<dynamic>;
