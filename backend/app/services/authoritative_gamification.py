@@ -229,7 +229,12 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     )
     existing_result = result_ref.get()
     if existing_result.exists:
-        return {"quiz_id": quiz_id, **(existing_result.to_dict() or {})}
+        badges = check_and_unlock_badges(uid)
+        return {
+            "quiz_id": quiz_id,
+            **(existing_result.to_dict() or {}),
+            "new_badges": badges,
+        }
     questions = quiz.get("questions")
     if not isinstance(questions, list) or not questions or len(answers) != len(questions):
         raise ValueError("Answer count does not match the stored quiz")
