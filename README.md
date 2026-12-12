@@ -113,10 +113,41 @@ lib/
    flutter run --dart-define-from-file=firebase.defines.json
    ```
 
-   Pour une build Android :
+   Commandes de lancement et de build (le fichier contient uniquement des identifiants Firebase client publics et l'URL publique FastAPI) :
+
    ```bash
+   # Développement
+   flutter run --dart-define-from-file=firebase.defines.json
+
+   # Android
+   flutter build apk --release --dart-define-from-file=firebase.defines.json
    flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+
+   # iOS (signature Xcode configurée séparément)
+   flutter build ios --release --dart-define-from-file=firebase.defines.json
+   flutter build ipa --release --dart-define-from-file=firebase.defines.json
+
+   # macOS
+   flutter build macos --release --dart-define-from-file=firebase.defines.json
+
+   # Web
+   flutter build web --release --dart-define-from-file=firebase.defines.json
    ```
+
+   **CI de release GitHub Actions :** le dépôt ne contient actuellement aucun workflow de release dédié. Lorsqu'il sera ajouté, il devra reconstruire le fichier ignoré `firebase.defines.json` à partir de variables/secrets GitHub (sans committer le fichier), puis transmettre exactement `--dart-define-from-file=firebase.defines.json` à chaque commande `flutter build`. Exemple de préparation :
+
+   ```yaml
+   - name: Create public Firebase build configuration
+     env:
+       FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+     run: |
+       test -n "$FIREBASE_DEFINES_JSON"
+       printf '%s' "$FIREBASE_DEFINES_JSON" > firebase.defines.json
+   - name: Build Android release
+     run: flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+   ```
+
+   `FIREBASE_DEFINES_JSON` doit contenir uniquement la configuration Firebase publique et `FASTAPI_BASE_URL`, jamais de clé fournisseur, secret Admin, clé interne, keystore ou mot de passe de signature. Les secrets de signature iOS/Android doivent rester gérés séparément par les mécanismes sécurisés du pipeline.
 
 **Sécurité des API externes :** aucune clé TMDb, AniList, YouTube ou clé interne FastAPI ne doit être fournie à Flutter. Les appels de données culturelles passent par FastAPI et utilisent un Firebase ID token dans `Authorization: Bearer`. Les secrets fournisseurs restent dans l'environnement backend. Le fichier `.env` n'est pas un asset Flutter et n'est pas chargé par l'application.
 
