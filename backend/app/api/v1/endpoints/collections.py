@@ -294,7 +294,7 @@ async def get_collection_stats(current_user: dict = Depends(get_current_firebase
     db = get_db_service()
 
     # Calculate stats
-    collections = db.get_user_collections(current_user["id"])
+    collections = db.get_all_user_collections(current_user["id"])
 
     stats: dict[str, Any] = {
         "total_items": len(collections),
