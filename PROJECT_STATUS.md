@@ -136,3 +136,14 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 ---
 
 **Règle fondamentale :** AUDITER → STABILISER → SÉCURISER → TESTER → VALIDER → AMÉLIORER.
+
+
+### 2026-12-12 09:37 UTC−05:00 — Publication de la PR documentaire #25
+- **Type :** suivi de publication documentaire.
+- **PR :** https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/25
+- **Branche :** `docs/project-status-20261212`.
+- **Commit courant au moment de l'ouverture :** `244c63b205575329ef7232c08e4e52e95b578303`.
+- **Diff :** un fichier ajouté, `PROJECT_STATUS.md` (138 lignes ajoutées au moment de l'ouverture).
+- **État PR :** ouverte, non fusionnée, non draft ; GitHub indiquait `mergeable=true` au contrôle initial. Aucune review ni conversation de revue n'était enregistrée au premier contrôle.
+- **CI :** run #168 (ID `48986463165`) déclenché sur la PR, EN COURS au moment du relevé ; résultat final NON VÉRIFIÉ.
+- **Décision :** laisser la PR en attente de revue ; aucune fusion ni aucun déploiement.
