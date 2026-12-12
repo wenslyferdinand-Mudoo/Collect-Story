@@ -114,7 +114,7 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
   }
 
   Future<void> loadUserData() async {
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(isLoading: true);
     try {
       final stats = (await _api.getGamificationStats()).data ?? <String, dynamic>{};
       final badgesResponse = (await _api.getUserBadges()).data;
@@ -141,7 +141,7 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
       final unlocked = _mapUnlockedBadges(badgesResponse?['badges']);
       final rawEvents = historyResponse?['events'];
       final history = rawEvents is List
-          ? rawEvents.whereType<Map>().map((event) {
+          ? rawEvents.whereType<Map<dynamic, dynamic>>().map((event) {
               final item = Map<String, dynamic>.from(event);
               return {
                 'amount': item['awardedXp'] ?? 0,
