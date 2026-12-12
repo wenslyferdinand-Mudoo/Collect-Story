@@ -1,0 +1,138 @@
+# Collect Story — État de référence du projet
+
+> Tableau de bord courant. Le registre historique détaillé est conservé dans [`docs/PROJECT_MEMORY.md`](https://github.com/wenslyferdinand-Mudoo/Collect-Story/blob/fix/audit-complet-20261211/docs/PROJECT_MEMORY.md) sur la branche de la PR #21. Ce fichier résume l'état vérifié à la date indiquée ci-dessous ; il ne remplace pas les preuves GitHub ni les validations techniques.
+
+- **Dépôt :** https://github.com/wenslyferdinand-Mudoo/Collect-Story
+- **Date de mise à jour :** 2026-12-12 09:34 UTC−05:00 (EST)
+- **Branche de référence :** `main`
+- **Commit de `main` observé :** `f796f74e3d87a605b76515ea78d1919e998a8b9f`
+- **État général :** EN COURS — PR #24 ouverte avec CI en échec ; priorité P0 #14 non validée opérationnellement.
+
+## 1. Synthèse exécutive
+
+| Sujet | Statut | État observé |
+|---|---|---|
+| Issue #14 — sécurité Firestore | EN COURS / NON VALIDÉ | Toujours ouverte. La validation opérationnelle, y compris la preuve des règles réellement déployées, n'est pas démontrée. |
+| PR #21 — registre mémoire | BLOQUÉE | Ouverte, non fusionnée ; GitHub indique `mergeable=false`. Le dernier run connu de cette PR (#74) est en échec. |
+| PR #24 — Lot C | EN COURS / BLOQUÉE PAR CI | Ouverte, non fusionnée, non draft ; 17 commits, 18 fichiers modifiés. Run #167 en échec sur le job Android. |
+| Lot B / PR #23 | CONFIRMÉ | Fusion squashée dans `main` au commit `f796f74e...`; CI post-merge #158 réussie. |
+| Google Labs Jules | NON VÉRIFIÉ | Déclenchement de la tâche Jules non démontré. |
+| Lot D | NON AUTORISÉ | Ne pas commencer sans GO explicite. |
+
+## 2. Historique Git récent
+
+### Branche main
+- **Commit courant observé :** [`f796f74e3d87a605b76515ea78d1919e998a8b9f`](https://github.com/wenslyferdinand-Mudoo/Collect-Story/commit/f796f74e3d87a605b76515ea78d1919e998a8b9f).
+- **PR #23 — Lot B :** fusionnée ; sécurisation de la suppression de compte, gamification autoritaire, protections Firestore, pagination et validations associées.
+- **PR #22 — Lot A :** commit de fusion précédent `2bd70e400dc6215e6ed15cb38de3bbf79bf86475`, portant notamment sur les proxys externes authentifiés et l'unification Firestore.
+- **CI post-merge #158 :** PASS selon le dossier de la PR #24 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/48973397787.
+
+### PR #21 — documentation mémoire
+- Lien : https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/21
+- Branche : `fix/audit-complet-20261211`
+- Head observé : `ad884a26cc4b889c55a647bec93f0323b78969d9`
+- État observé : ouverte, non fusionnée, `mergeable=false`, 3 commits, 1 fichier modifié.
+- Document : `docs/PROJECT_MEMORY.md`.
+- Dernier run documenté : #74, FAIL sur quatre jobs ; causes détaillées non récupérées lors de cette revue historique.
+- Issue de suivi : https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/20
+- **Décision :** ne pas fusionner sans résolution des checks et satisfaction des protections/reviews.
+
+### PR #24 — Lot C : Docker et release Android
+- Lien : https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/24
+- Branche : `fix/lot-c-docker-android-20261212`
+- Base : `main` à `f796f74e3d87a605b76515ea78d1919e998a8b9f`
+- Head : `8b3125bfc0a676179dc9564fd297518bb4411374`
+- État observé : ouverte, non fusionnée, non draft ; 17 commits, 18 fichiers modifiés.
+- Périmètre : Docker multi-stage/non-root/healthcheck ; Gradle et wrapper ; signature Android ; manifeste fusionné et permissions ; configuration Firebase CI non secrète ; jobs CI Android et Docker.
+- **Aucun déploiement ni fusion effectués.**
+
+## 3. CI/CD — état détaillé
+
+### Run #167
+- Lien : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/48984145343
+- Commit testé : `8b3125bfc0a676179dc9564fd297518bb4411374`
+- État global : **FAIL**.
+
+| Job | Résultat | Preuve / remarque |
+|---|---|---|
+| Firestore rules emulator tests | PASS | Étape de tests Emulator terminée avec succès. |
+| Android release build + merged manifest audit | FAIL | La génération du manifeste fusionné s'est terminée par `BUILD SUCCESSFUL`, puis le script a échoué sur `find: ‘android/app/build/intermediates’: No such file or directory` (exit code 1). |
+| Secret scan | PASS | Job Gitleaks terminé avec succès. |
+| Flutter analyze + test | PASS | Format check, analyze et tests terminés avec succès. |
+| Backend lint + pytest | PASS | Flake8, mypy et pytest terminés avec succès selon les étapes du job. |
+| Account deletion Auth + Firestore emulator integration | PASS | Intégration exécutée contre les émulateurs et job réussi. |
+| Docker build + runtime healthcheck | PASS | Build image et vérification du healthcheck terminés avec succès. |
+
+**Conséquence :** les contrôles Android suivants ont été SKIPPED : vérification de l'échec fail-closed sans credentials, génération de clé éphémère, build APK R8, vérification des vrais secrets, build signé APK/AAB et upload des artefacts. Ces points ne sont donc **pas validés** par le run #167.
+
+**Cause directement observée :** le script d'audit cherche `android/app/build/intermediates`, chemin absent dans le runner après la tâche de génération du manifeste. La cause de l'échec du job est ainsi identifiée au niveau de la commande de recherche ; la correction appropriée du chemin et la réussite des contrôles suivants restent à démontrer.
+
+## 4. Sécurité Firestore — priorité P0 #14
+
+- Issue : https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/14
+- Statut : **EN COURS — VALIDATION OPÉRATIONNELLE NON ACQUISE**.
+- Les tests Firestore Emulator du run #167 sont PASS, mais cela ne suffit pas à démontrer à eux seuls la conformité de tous les chemins, l'isolation complète, l'allowlist du profil, l'absence de contournement par sous-collections ou l'état réellement déployé.
+- Le run #167 ne prouve pas que les règles actuellement actives en production correspondent au fichier du dépôt.
+- Les changements récents du Lot A/B et les tests Emulator doivent être réconciliés avec la matrice complète des chemins Firestore et les flux Admin SDK.
+- Ne pas déclarer #14 VALIDÉE avant revue de tous les critères d'acceptation et preuves opérationnelles.
+- Ne pas fusionner de PR liée à #14 ou dépendante de sa sécurité avant validation et autorisation explicite.
+
+## 5. Google Labs Jules
+
+- Mentions antérieures dans les issues : elles ne prouvent pas le démarrage d'une session.
+- Aucun message de confirmation, commit ou résultat attribuable à la tâche #14 n'est établi par les preuves consultées ici.
+- **Formulation obligatoire :** « Déclenchement de la tâche Jules non démontré. »
+
+## 6. Décisions et garde-fous actifs
+
+1. Maintenir l'issue #14 comme priorité technique P0.
+2. Ne pas fusionner la PR #24 tant que le job Android est en échec et que les contrôles sautés ne sont pas exécutés avec succès.
+3. Ne pas fusionner la PR #21 tant que ses checks et exigences de revue/protection ne sont pas satisfaits.
+4. Ne pas commencer le Lot D sans GO explicite.
+5. Ne pas modifier les règles Firestore, secrets, données ou production sans autorisation explicite.
+6. Ne pas approuver une PR au nom du propriétaire et ne pas contourner les protections GitHub.
+7. Pour chaque nouvelle entrée, conserver les anciennes observations et ajouter une nouvelle section horodatée ; corriger les erreurs par une entrée explicite, sans réécrire l'historique.
+
+## 7. Risques et prochaines actions
+
+| Priorité | Action | État |
+|---|---|---|
+| P0 | Poursuivre l'audit opérationnel de #14 : chemins, allowlist, données autoritaires, isolation, sous-collections, Admin SDK et preuve de déploiement. | À faire / preuves partielles |
+| P1 | Corriger dans le périmètre Lot C le chemin de recherche du manifeste fusionné, sans toucher aux règles Firestore ni au périmètre Lot D. | Cause identifiée ; correction non réalisée ici |
+| P1 | Relancer la CI de la PR #24 et vérifier le manifeste, l'échec sans signature, le build APK R8 et les éventuels builds signés. | NON VALIDÉ |
+| P1 | Revoir intégralement PR #24 : diff, reviews, conversations, checks à jour et branche sans retard. | NON TERMINÉ |
+| P2 | Reprendre PR #21 et issue #20 pour intégrer proprement le registre historique existant. | BLOQUÉE par état CI/review observé |
+| P2 | Vérifier exhaustivement que chaque job exécutant Flutter utilise une version exacte épinglée. | NON VÉRIFIÉ exhaustivement dans ce relevé |
+
+## 8. Protocole de mise à jour continue
+
+À chaque avancée, ajouter une entrée au début du journal ci-dessous contenant :
+- date, heure et fuseau ;
+- issue/PR, branche et SHA ;
+- commits et fichiers modifiés ;
+- preuves CI et résultats de tests ;
+- changements et impact ;
+- décisions et autorisations ;
+- commentaires/reviews et activité Jules vérifiable ;
+- risques, blocages et éléments NON VÉRIFIÉS ;
+- prochaine action recommandée.
+
+Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter aussi un commentaire factuel dans l'issue #20 après chaque audit ou activité significative.
+
+## 9. Journal des mises à jour
+
+### 2026-12-12 09:34 UTC−05:00 — Création du tableau de bord courant
+- **Type :** documentation / suivi projet.
+- **Acteur :** assistant ChatGPT via intégration GitHub.
+- **Branche de travail :** `docs/project-status-20261212`, créée depuis le commit `f796f74e3d87a605b76515ea78d1919e998a8b9f`.
+- **Fichier :** `PROJECT_STATUS.md`.
+- **Constats CONFIRMÉS :** `main` observée au SHA indiqué ; PR #21 ouverte et non fusionnée avec `mergeable=false) ; PR #24 ouverte et non fusionnée ; run #167 terminé en FAIL ; six jobs PASS et job Android FAIL.
+- **Cause CI observée :** recherche d'un répertoire `android/app/build/intermediates` absent après génération réussie du manifeste fusionné.
+- **Validations :** lecture des métadonnées GitHub, état des PR, étapes des jobs et journal du job Android. Aucun test supplémentaire n'a été lancé pour cette opération documentaire.
+- **Décision :** documenter l'état observé et ouvrir une PR documentaire ; aucune fusion, aucun déploiement, aucune modification de code applicatif ou de règles Firebase.
+- **Risques / éléments non vérifiés :** validation de production de Firestore, contrôles Android sautés, état des secrets de distribution, exhaustivité du pinning Flutter et activité Jules.
+- **Prochaine action :** faire relire le document ; traiter séparément l'échec du job Android dans le périmètre Lot C et poursuivre la priorité #14.
+
+---
+
+**Règle fondamentale :** AUDITER → STABILISER → SÉCURISER → TESTER → VALIDER → AMÉLIORER.
