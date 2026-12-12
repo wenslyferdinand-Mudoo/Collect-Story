@@ -1,0 +1,108 @@
+"""Firebase Auth + Firestore Emulator integration test for account deletion.
+
+Run with RUN_FIREBASE_EMULATOR_INTEGRATION=1 and both emulator hosts configured.
+"""
+import os
+from datetime import datetime, timezone
+
+import pytest
+from fastapi import HTTPException
+from firebase_admin import auth as firebase_auth
+from google.cloud import firestore
+
+from app.api.v1.endpoints import users
+
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_FIREBASE_EMULATOR_INTEGRATION") != "1",
+    reason="requires Firebase Auth and Firestore emulators",
+)
+
+
+class FailOnceFirestore:
+    def __init__(self, client):
+        self._client = client
+        self._failed = False
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+    def recursive_delete(self, reference):
+        self._client.recursive_delete(reference)
+        if not self._failed:
+            self._failed = True
+            raise RuntimeError("simulated partial cleanup failure")
+
+
+def _seed(client, uid):
+    client.collection("users").document(uid).set({"id": uid, "totalXp": 42})
+    user = client.collection("users").document(uid)
+    user.collection("collection").document("movie_1").set({"userId": uid})
+    user.collection("xpHistory").document("event_1").set({"awardedXp": 10})
+    user.collection("integrations").document("anilist").collection("tokens").document("primary").set({"token": "test"})
+    client.collection("userStats").document(uid).set({"totalXp": 42})
+    client.collection("streaks").document(uid).set({"currentStreak": 3})
+    results = client.collection("userQuizResults").document(uid)
+    results.set({"userId": uid})
+    results.collection("results").document("quiz_1").set({"score": 10})
+    client.collection("collections").document("legacy_1").set({"userId": uid})
+    client.collection("viewingHistory").document("history_1").set({"userId": uid})
+    client.collection("collections").document("other_user").set({"userId": "other"})
+    client.collection("viewingHistory").document("other_history").set({"userId": "other"})
+
+
+def _exists(client, path):
+    return client.document(path).get().exists
+
+
+def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkeypatch):
+    from app.core.firebase import get_firestore_client
+
+    uid = "delete-flow-emulator-user"
+    try:
+        firebase_auth.delete_user(uid)
+    except firebase_auth.UserNotFoundError:
+        pass
+    firebase_auth.create_user(uid=uid, email=f"{uid}@example.test")
+    client = get_firestore_client()
+    client.recursive_delete(client.collection("users").document(uid))
+    for name in ("userStats", "streaks", "userQuizResults"):
+        client.collection(name).document(uid).delete()
+    _seed(client, uid)
+
+    claims = {
+        "id": uid,
+        "firebase_user": {"auth_time": datetime.now(timezone.utc).timestamp()},
+    }
+    failing_client = FailOnceFirestore(client)
+    monkeypatch.setattr(users, "get_firestore_client", lambda: failing_client)
+
+    with pytest.raises(HTTPException) as first:
+        users.delete_my_account(current_user=claims)
+    assert first.value.status_code == 503
+    # Auth must remain available while Firestore cleanup is incomplete.
+    assert firebase_auth.get_user(uid).uid == uid
+
+    monkeypatch.setattr(users, "get_firestore_client", lambda: client)
+    assert users.delete_my_account(current_user=claims) == {"deleted": True}
+
+    for path in (
+        f"users/{uid}",
+        f"users/{uid}/collection/movie_1",
+        f"users/{uid}/xpHistory/event_1",
+        f"users/{uid}/integrations/anilist/tokens/primary",
+        f"userStats/{uid}",
+        f"streaks/{uid}",
+        f"userQuizResults/{uid}",
+        f"userQuizResults/{uid}/results/quiz_1",
+        "collections/legacy_1",
+        "viewingHistory/history_1",
+    ):
+        assert not _exists(client, path), path
+
+    # Ownership isolation: unrelated users' documents survive.
+    assert _exists(client, "collections/other_user")
+    assert _exists(client, "viewingHistory/other_history")
+
+    # A repeat request is safe even though the Auth account is already gone.
+    assert users.delete_my_account(current_user=claims) == {"deleted": True}
