@@ -181,3 +181,151 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
+  docker-build:
+    name: Docker build + runtime healthcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build --progress=plain -f backend/Dockerfile -t collect-story-backend:${GITHUB_SHA} .
+      - name: Prepare ephemeral Firebase credentials
+        shell: bash
+        run: |
+          openssl genrsa -out "$RUNNER_TEMP/firebase-docker-ci.pem" 2048
+          PRIVATE_KEY_ESCAPED="$(awk 'BEGIN { ORS = "" } { gsub(/\r/, ""); printf "%s\\n", $0 }' "$RUNNER_TEMP/firebase-docker-ci.pem")"
+          {
+            printf 'ENV=testing\n'
+            printf 'JWT_SECRET=ci-docker-secret-at-least-thirty-two-characters\n'
+            printf 'INTERNAL_API_KEY=ci-docker-internal-key\n'
+            printf 'DATABASE_URL=postgresql://ci:ci@localhost:5432/ci\n'
+            printf 'FIREBASE_PROJECT_ID=collect-story-docker-test\n'
+            printf 'FIREBASE_PRIVATE_KEY=%s\n' "$PRIVATE_KEY_ESCAPED"
+            printf 'FIREBASE_CLIENT_EMAIL=ci-docker@collect-story-docker-test.iam.gserviceaccount.com\n'
+            printf 'TMDB_API_KEY=ci-tmdb-key\n'
+            printf 'YOUTUBE_API_KEY=ci-youtube-key\n'
+          } > "$RUNNER_TEMP/backend-docker.env"
+      - name: Run container and verify Docker healthcheck
+        shell: bash
+        run: |
+          docker run --detach --name collect-story-docker-test --env-file "$RUNNER_TEMP/backend-docker.env" -p 18000:8000 "collect-story-backend:${GITHUB_SHA}"
+          for attempt in $(seq 1 45); do
+            health="$(docker inspect --format='{{.State.Health.Status}}' collect-story-docker-test 2>/dev/null || true)"
+            if [ "$health" = "healthy" ]; then break; fi
+            if [ "$health" = "unhealthy" ]; then docker logs collect-story-docker-test; exit 1; fi
+            sleep 2
+          done
+          health="$(docker inspect --format='{{.State.Health.Status}}' collect-story-docker-test)"
+          echo "Docker health status: $health"
+          test "$health" = "healthy"
+          docker exec collect-story-docker-test python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read().decode())"
+          docker inspect --format='User={{.Config.User}} Health={{.State.Health.Status}}' collect-story-docker-test
+      - name: Cleanup container
+        if: always()
+        run: docker rm -f collect-story-docker-test 2>/dev/null || true
+
+  android-release-build:
+    name: Android release build + merged manifest audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Verify Gradle wrapper and secret-file hygiene
+        shell: bash
+        run: |
+          test -x android/gradlew
+          test -f android/gradlew.bat
+          test -f android/gradle/wrapper/gradle-wrapper.jar
+          git ls-files --error-unmatch android/gradlew android/gradlew.bat android/gradle/wrapper/gradle-wrapper.jar
+          if git ls-files | grep -E '(^|/)(key\.properties|google-services\.json)$|\.(jks|keystore)$'; then
+            echo "::error::A signing or Firebase secret file is tracked by Git."
+            exit 1
+          fi
+      - name: Generate release merged manifest and audit unused permissions
+        shell: bash
+        run: |
+          cd android
+          ./gradlew :app:processReleaseMainManifest --no-daemon
+          cd ..
+          manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep -E '/release/.*merged_manifest|/release/.*merged_manifests' | head -n 1)"
+          test -n "$manifest"
+          echo "Merged release manifest: $manifest"
+          grep -E 'uses-permission|uses-sdk' "$manifest" || true
+          for permission in CAMERA NFC READ_MEDIA_AUDIO READ_MEDIA_VIDEO RECEIVE_BOOT_COMPLETED GET_ACCOUNTS READ_PHONE_STATE; do
+            if grep -q "android.permission.$permission" "$manifest"; then
+              echo "::error::Unexpected permission in merged release manifest: $permission"
+              exit 1
+            fi
+          done
+          if grep -q '<uses-sdk' "$manifest"; then
+            echo "::error::uses-sdk must be managed by Gradle."
+            exit 1
+          fi
+      - name: Check Android release secrets are available
+        id: release_secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD FIREBASE_DEFINES_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::Android release build skipped: required secret $name is not configured."
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Prepare signing key and public Dart defines
+        if: steps.release_secrets.outputs.available == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+        run: |
+          mkdir -p android/app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/ci-upload-keystore.jks
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          config = json.loads(os.environ["FIREBASE_DEFINES_JSON"])
+          if not isinstance(config, dict) or not config:
+              raise SystemExit("FIREBASE_DEFINES_JSON must be a non-empty JSON object")
+          Path("firebase.defines.json").write_text(json.dumps(config), encoding="utf-8")
+          PY
+      - name: Build signed APK and AAB
+        if: steps.release_secrets.outputs.available == 'true'
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEYSTORE_PATH: app/ci-upload-keystore.jks
+        run: |
+          flutter build apk --release --dart-define-from-file=firebase.defines.json
+          flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+      - name: Upload signed Android artifacts
+        if: steps.release_secrets.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-release
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - name: Remove temporary signing/configuration files
+        if: always()
+        run: rm -f android/app/ci-upload-keystore.jks firebase.defines.json

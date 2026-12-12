@@ -304,3 +304,31 @@ verifies each destination, then deletes its legacy source. It is an operator
 action and was not executed as part of CI or this pull request. Account deletion
 continues to purge both canonical nested data and any remaining legacy root
 documents so retries remain complete.
+
+## Android release signing and build hardening (Lot C)
+
+Release builds never use the Android debug key. Configure a local upload key in android/key.properties (this file is ignored by Git):
+
+~~~properties
+storeFile=app/collect-story-upload.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=collect-story-upload
+keyPassword=YOUR_KEY_PASSWORD
+~~~
+
+Create the upload keystore locally with keytool:
+
+~~~bash
+keytool -genkeypair -v -keystore collect-story-upload.jks -keyalg RSA -keysize 4096 -validity 10000 -alias collect-story-upload
+~~~
+
+Keep the JKS file and key.properties outside commits and backups. For GitHub Actions, create these repository Actions secrets:
+- ANDROID_KEYSTORE_BASE64: base64 encoding of the JKS file (Linux: base64 -w0 collect-story-upload.jks; PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("collect-story-upload.jks"))).
+- ANDROID_KEY_ALIAS: the alias passed to keytool.
+- ANDROID_KEY_PASSWORD: private-key password.
+- ANDROID_STORE_PASSWORD: keystore password.
+- FIREBASE_DEFINES_JSON: JSON object containing only public Flutter dart-defines (FASTAPI_BASE_URL and Firebase client configuration from firebase.defines.example.json). Never place provider API keys, Firebase Admin credentials, internal API keys or signing values in this JSON.
+
+The android-release-build workflow checks the merged release manifest and wrapper files on every run. It builds a signed APK and AAB only when all five secrets are present; on fork pull requests or repositories without signing secrets, the release build step is explicitly skipped. The Docker workflow builds the backend image, starts it as a non-root user and verifies the Docker healthcheck plus the /health endpoint.
+
+The release build enables R8 minification and resource shrinking. ProGuard rules preserve Flutter embedding/plugin registration and runtime metadata; Firebase SDK consumer rules remain in effect. Validate runtime flows on a release candidate before publishing.
