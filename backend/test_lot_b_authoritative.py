@@ -276,6 +276,10 @@ def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatc
         "streak_7", "critic", "memory_builder",
     } <= ids
     assert second == []
+    user_data = client.collection("users").document("alice").data
+    assert user_data["totalXp"] == 3500
+    assert user_data["dailyXpAwarded"] == 500
+    assert len(client.collection("users").document("alice").children["xpHistory"]) == 7
 
 
 def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
