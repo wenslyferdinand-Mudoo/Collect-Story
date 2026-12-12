@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
 from pydantic import BaseModel
 
-from app.core.security import get_current_user
+from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
+from app.services.authoritative_gamification import award_verified_event, record_activity, check_and_unlock_badges
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ class CollectionItemUpdate(BaseModel):
 
 
 @router.get("/")
-async def get_my_collections(current_user: dict = Depends(get_current_user)):
+async def get_my_collections(current_user: dict = Depends(get_current_firebase_user)):
     """Get all user's collections"""
     db = get_db_service()
     collections = db.get_user_collections(current_user["id"])
@@ -51,7 +52,7 @@ async def get_my_collections(current_user: dict = Depends(get_current_user)):
 @router.post("/items")
 async def add_to_collection(
     item: CollectionItemCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Add an item to user's collection"""
     db = get_db_service()
@@ -61,10 +62,17 @@ async def add_to_collection(
     for entry in existing:
         if (entry.get("contentId") == item.content_id and
                 entry.get("contentType") == item.content_type):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Item already exists in collection",
+            # A retry after a partial response must not award XP twice.
+            # The stable Firestore item ID is the XP idempotency key.
+            from app.core.config import settings
+            event = award_verified_event(
+                current_user["id"], "collection_item", str(entry["id"]),
+                max(1, int(settings.XP_BASE_MULTIPLIER)),
+                str(entry.get("contentType", item.content_type)),
             )
+            record_activity(current_user["id"])
+            badges = check_and_unlock_badges(current_user["id"])
+            return {**entry, "gamification": event, "new_badges": badges}
 
     collection_data = {
         "contentId": item.content_id,
@@ -79,15 +87,20 @@ async def add_to_collection(
 
     result = db.create_collection(current_user["id"], collection_data)
 
-    # Add XP for adding to collection
-    from app.services.gamification_service import add_xp_for_collection
-    await add_xp_for_collection(current_user["id"], item.content_type)
-
-    return result
+    # XP and per-type counters are calculated and committed by the trusted
+    # backend transaction. The client never submits an XP amount.
+    from app.core.config import settings
+    event = award_verified_event(
+        current_user["id"], "collection_item", str(result["id"]),
+        max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
+    )
+    record_activity(current_user["id"])
+    badges = check_and_unlock_badges(current_user["id"])
+    return {**result, "gamification": event, "new_badges": badges}
 
 
 @router.get("/items/{item_id}")
-async def get_collection_item(item_id: str, current_user: dict = Depends(get_current_user)):
+async def get_collection_item(item_id: str, current_user: dict = Depends(get_current_firebase_user)):
     """Get a single collection item"""
     db = get_db_service()
     existing = db.get_collection_by_id(item_id)
@@ -103,7 +116,7 @@ async def get_collection_item(item_id: str, current_user: dict = Depends(get_cur
 async def update_collection_item(
     item_id: str,
     item: CollectionItemUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_firebase_user)
 ):
     """Update an item in the user's collection"""
     db = get_db_service()
@@ -134,7 +147,7 @@ async def update_collection_item(
 
 
 @router.delete("/items/{item_id}")
-async def remove_from_collection(item_id: str, current_user: dict = Depends(get_current_user)):
+async def remove_from_collection(item_id: str, current_user: dict = Depends(get_current_firebase_user)):
     """Remove item from collection"""
     db = get_db_service()
     existing = db.get_collection_by_id(item_id)
@@ -147,7 +160,7 @@ async def remove_from_collection(item_id: str, current_user: dict = Depends(get_
 
 
 @router.get("/stats")
-async def get_collection_stats(current_user: dict = Depends(get_current_user)):
+async def get_collection_stats(current_user: dict = Depends(get_current_firebase_user)):
     """Get collection statistics"""
     db = get_db_service()
 
