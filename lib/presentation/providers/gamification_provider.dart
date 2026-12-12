@@ -76,7 +76,7 @@ class GamificationState {
   }
 
   // XP(n) = 100 × n × 1.5 is the linear cumulative level threshold.
-  int get xpForCurrentLevel => (100 * currentLevel * 1.5).round();
+  int get xpForCurrentLevel => currentLevel <= 1 ? 0 : (100 * currentLevel * 1.5).round();
 
   int get xpForNextLevelCalc =>
       (100 * (currentLevel + 1) * 1.5).round();
