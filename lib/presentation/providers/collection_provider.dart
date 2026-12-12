@@ -7,8 +7,6 @@ import '../../data/datasources/remote/backend_api_service.dart';
 import '../../data/models/collection_item_model.dart';
 import '../../data/services/gamification_engine.dart';
 import '../../domain/entities/collection_item_entity.dart';
-import '../../domain/entities/user_entity.dart';
-import '../../features/auth/presentation/providers/auth_provider.dart';
 
 // Collection state
 class CollectionState {
@@ -112,14 +110,11 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   CollectionNotifier(
     this._api, {
     GamificationEngine? gamification,
-    UserEntity? Function()? userResolver,
   })  : _gamification = gamification ?? GamificationEngine(),
-        _userResolver = userResolver,
         super(const CollectionState());
 
   final BackendApiService _api;
   final GamificationEngine _gamification;
-  final UserEntity? Function()? _userResolver;
   static const String _cacheBoxName = 'collection_cache';
   static const String _cacheKey = 'items_v1';
   Timer? _syncTimer;
@@ -410,12 +405,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 // Provider
 final collectionProvider =
     StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
-  return CollectionNotifier(
-    BackendApiService(),
-    // Resolve the current user lazily so the notifier can read XP / counts
-    // at write time without watching authProvider (which would rebuild it).
-    userResolver: () => ref.read(authProvider).user,
-  );
+  return CollectionNotifier(BackendApiService());
 });
 
 // Derived providers
