@@ -3,9 +3,7 @@ Collect Story - Firebase Admin SDK Integration
 Server-side Firebase operations with Admin SDK
 """
 
-import json
 import os
-from functools import lru_cache
 from typing import Optional, Dict, Any
 
 import firebase_admin
