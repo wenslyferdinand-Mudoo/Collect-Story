@@ -7,15 +7,19 @@ import '../../core/errors/failures.dart';
 import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/repositories/collection_repository.dart';
 import '../models/collection_item_model.dart';
+import '../datasources/remote/backend_api_service.dart';
 
 /// Implementation of [CollectionRepository] using Firestore
 class CollectionRepositoryImpl implements CollectionRepository {
   CollectionRepositoryImpl({
     FirebaseFirestore? firestore,
     Logger? logger,
+    BackendApiService? backendApi,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _api = backendApi ?? BackendApiService(),
         _logger = logger ?? Logger();
   final FirebaseFirestore _firestore;
+  final BackendApiService _api;
   final Logger _logger;
 
   /// Get the collection reference for a user
@@ -121,22 +125,10 @@ class CollectionRepositoryImpl implements CollectionRepository {
         addedAt: DateTime.now(),
       );
 
-      final docRef = _getCollectionRef(userId).doc(id);
-
-      final existingDoc = await docRef.get();
-      if (existingDoc.exists) {
-        return const Left(
-          ValidationFailure(
-            message: 'Item already exists in collection',
-            errors: {},
-          ),
-        );
-      }
-
-      await docRef.set(model.toJson());
-
-      _logger.i('Added item to collection: $id');
-      return Right(model);
+      final response = await _api.addToCollection(model.toJson());
+      final saved = CollectionItemModel.fromJson(response.data ?? model.toJson());
+      _logger.i('Added item through backend: $id');
+      return Right(saved);
     } on FirebaseException catch (e) {
       _logger.e('Firestore Error: ${e.code} - ${e.message}');
       return const Left(ServerFailure(message: 'Failed to add to collection'));
@@ -183,10 +175,8 @@ class CollectionRepositoryImpl implements CollectionRepository {
       if (isRewatched != null) updates['isRewatched'] = isRewatched;
       if (rewatchCount != null) updates['rewatchCount'] = rewatchCount;
 
-      await _getCollectionRef(userId).doc(id).update(updates);
-
-      final doc = await _getCollectionRef(userId).doc(id).get();
-      final model = CollectionItemModel.fromJson(doc.data()!);
+      final response = await _api.updateCollection(id, updates);
+      final model = CollectionItemModel.fromJson(response.data ?? updates);
 
       _logger.i('Updated collection item: $id');
       return Right(model);
@@ -215,7 +205,7 @@ class CollectionRepositoryImpl implements CollectionRepository {
         );
       }
 
-      await _getCollectionRef(userId).doc(collectionItemId).delete();
+      await _api.removeFromCollection(collectionItemId);
 
       _logger.i('Removed item from collection: $collectionItemId');
       return const Right(null);
@@ -256,10 +246,14 @@ class CollectionRepositoryImpl implements CollectionRepository {
       final currentData = doc.data()!;
       final currentFavorite = (currentData['isFavorite'] as bool?) ?? false;
 
-      await docRef.update({'isFavorite': !currentFavorite});
-
-      final updatedDoc = await docRef.get();
-      final item = CollectionItemModel.fromJson(updatedDoc.data()!);
+      final response = await _api.updateCollection(
+        collectionItemId,
+        {'isFavorite': !currentFavorite},
+      );
+      final item = CollectionItemModel.fromJson(response.data ?? {
+        ...currentData,
+        'isFavorite': !currentFavorite,
+      });
 
       _logger.i('Toggled favorite for item: $collectionItemId');
       return Right(item);
