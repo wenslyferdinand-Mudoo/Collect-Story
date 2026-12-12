@@ -433,3 +433,74 @@ def test_review_and_memory_bonus_counters_are_idempotent(monkeypatch):
     assert user["totalReviews"] == 1
     assert user["totalMemoryTags"] == 1
     assert user["totalXp"] == gamification.REVIEW_XP + gamification.MEMORY_TAG_XP
+
+
+def test_daily_collection_cap_stops_counter_and_badge_progress(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    for index in range(gamification.DAILY_COLLECTION_ITEM_CAP + 5):
+        gamification.award_verified_event(
+            "alice", "collection_item", f"movie_{index}", 10, "movie"
+        )
+    profile = client.collection("users").document("alice").data
+    assert profile["totalMovies"] == gamification.DAILY_COLLECTION_ITEM_CAP
+    assert profile["dailyCollectionItemCount"] == gamification.DAILY_COLLECTION_ITEM_CAP
+    assert profile["totalXp"] == (gamification.DAILY_COLLECTION_ITEM_CAP + 5) * 10
+    assert client.collection("users").document("alice").children["xpHistory"][
+        gamification.event_document_id("collection_item", "movie_24")
+    ].data["countedForCollection"] is False
+    badges = gamification.check_and_unlock_badges("alice")
+    assert "cinema_explorer" in {badge["id"] for badge in badges}
+
+
+def test_arbitrary_content_type_is_rejected_by_collection_schema():
+    from pydantic import ValidationError
+    from app.api.v1.endpoints.collections import CollectionItemCreate
+
+    with pytest.raises(ValidationError):
+        CollectionItemCreate(
+            contentId="42",
+            contentType="totally_fake",
+            title="Fake content",
+        )
+
+
+def test_500_unverified_content_ids_never_create_items_or_rewards(monkeypatch):
+    import asyncio
+    from app.api.v1.endpoints import collections as endpoint
+    from app.api.v1.endpoints.collections import CollectionItemCreate
+
+    class NoWriteDb:
+        def __init__(self):
+            self.created = 0
+        def get_cached_content(self, content_id, content_type):
+            return None
+        def get_collection_by_id(self, user_id, item_id):
+            return None
+        def create_collection(self, user_id, payload):
+            self.created += 1
+            raise AssertionError("unverified content must never be persisted")
+
+    db = NoWriteDb()
+    async def missing_movie(_content_id):
+        raise ValueError("not found")
+
+    monkeypatch.setattr(endpoint, "get_db_service", lambda: db)
+    monkeypatch.setattr(endpoint.tmdb_service, "get_movie_details", missing_movie)
+    awards = []
+    monkeypatch.setattr(endpoint, "award_verified_event", lambda *args, **kwargs: awards.append(args))
+    monkeypatch.setattr(endpoint, "record_activity", lambda *args, **kwargs: awards.append(("streak",)))
+    monkeypatch.setattr(endpoint, "check_and_unlock_badges", lambda *args, **kwargs: awards.append(("badge",)))
+
+    for content_id in range(1, 501):
+        payload = CollectionItemCreate(
+            contentId=str(content_id),
+            contentType="movie",
+            title="Unverified",
+        )
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(endpoint.add_to_collection(payload, current_user={"id": "alice"}))
+        assert error.value.status_code == 422
+
+    assert db.created == 0
+    assert awards == []
