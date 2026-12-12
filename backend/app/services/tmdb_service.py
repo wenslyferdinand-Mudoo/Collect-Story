@@ -118,6 +118,16 @@ class TmdbService:
         """Get list of genres"""
         return await self._make_request(f"genre/{media_type}/list")
 
+    async def get_watch_providers(
+        self, media_id: int, media_type: str = "movie"
+    ) -> Dict[str, Any]:
+        """Get available streaming providers for a movie or TV series."""
+        if media_type not in {"movie", "tv"}:
+            raise ValueError("media_type must be 'movie' or 'tv'")
+        return await self._make_request(
+            f"{media_type}/{media_id}/watch/providers"
+        )
+
     async def get_popular(self, media_type: str = "movie", page: int = 1) -> Dict[str, Any]:
         """Get popular content"""
         return await self._make_request(f"{media_type}/popular", params={"page": page})
