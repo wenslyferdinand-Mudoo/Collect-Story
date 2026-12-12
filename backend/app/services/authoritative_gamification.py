@@ -191,6 +191,7 @@ def check_and_unlock_badges(uid: str):
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
 
+
     def total_items(data: dict) -> int:
         return sum(
             int(data.get(key, 0))
