@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from unittest.mock import AsyncMock
 
-from app import core.security as security
+import app.core.security as security
 
 
 @pytest.mark.asyncio
