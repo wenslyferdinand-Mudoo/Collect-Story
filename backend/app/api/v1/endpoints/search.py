@@ -4,7 +4,7 @@ Advanced search with filtering
 """
 
 from fastapi import APIRouter, Depends, Query
-from typing import Optional, List
+from typing import Optional
 
 from app.core.security import get_current_firebase_user
 from app.services.tmdb_service import TmdbService
