@@ -345,8 +345,20 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(searchQuery: query.isEmpty ? null : query);
   }
 
+  Future<int> _loadAuthoritativeXp() async {
+    try {
+      final stats = await _gamification.getAuthoritativeStats();
+      final value = stats['total_xp'] ?? stats['totalXp'] ?? 0;
+      return value is num ? value.toInt() : 0;
+    } catch (_) {
+      final cached = state.stats['totalXp'];
+      return cached is num ? cached.toInt() : 0;
+    }
+  }
+
   Future<void> refreshStats() async {
     final items = state.items;
+    final totalXp = await _loadAuthoritativeXp();
     if (items.isEmpty) {
       state = state.copyWith(
         stats: const {
@@ -357,7 +369,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           'withReview': 0,
           'withMemoryTag': 0,
           'favorites': 0,
-          'totalXp': 0,
+          'totalXp': totalXp,
         },
       );
       return;
@@ -371,7 +383,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     var withReview = 0;
     var withMemoryTag = 0;
     var favorites = 0;
-    var totalXp = 0;
 
     for (final i in items) {
       if (i.contentType == 'movie') {
@@ -384,7 +395,6 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       if (i.hasReview) withReview++;
       if (i.hasMemoryTag) withMemoryTag++;
       if (i.isFavorite) favorites++;
-      totalXp += i.xpEarned;
     }
 
     state = state.copyWith(
