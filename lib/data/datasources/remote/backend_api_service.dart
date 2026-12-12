@@ -63,6 +63,10 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/users/me');
   }
 
+  Future<Response<Map<String, dynamic>>> deleteMyAccount() async {
+    return _dio.delete<Map<String, dynamic>>('/api/v1/users/me');
+  }
+
   Future<Response<Map<String, dynamic>>> updateMyProfile({
     String? displayName,
     Map<String, dynamic>? preferences,
@@ -463,16 +467,10 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak');
   }
 
-  Future<Response<Map<String, dynamic>>> awardXp({
-    required int amount,
-    String? source,
-  }) async {
-    return _dio.post<Map<String, dynamic>>(
-      '/api/v1/gamification/award-xp',
-      data: {
-        'amount': amount,
-        if (source != null) 'source': source,
-      },
+  Future<Response<Map<String, dynamic>>> getXpHistory({int limit = 50}) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/gamification/xp-history',
+      queryParameters: {'limit': limit},
     );
   }
 
@@ -491,18 +489,12 @@ class BackendApiService {
 
   Future<Response<Map<String, dynamic>>> completeQuiz({
     required String quizId,
-    required int score,
-    required int correctAnswers,
-    required int totalQuestions,
+    required List<int> answers,
   }) async {
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/gamification/quiz/complete',
-      queryParameters: {
-        'quiz_id': quizId,
-        'score': score,
-        'correct_answers': correctAnswers,
-        'total_questions': totalQuestions,
-      },
+      queryParameters: {'quiz_id': quizId},
+      data: {'answers': answers},
     );
   }
 
