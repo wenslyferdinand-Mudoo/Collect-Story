@@ -30,3 +30,7 @@ La CI génère le manifeste fusionné release et échoue si les permissions reti
 ## Sécurité réseau
 
 La ressource principale network_security_config.xml impose HTTPS et n'inclut aucune adresse IP LAN ni domaine backend factice. La variante debug remplace la ressource par une politique de trafic HTTP permissive limitée aux builds debug ; elle n'est pas incluse dans l'APK/AAB release.
+
+## Sauvegarde Android désactivée
+
+La sauvegarde Android (cloud et transfert d’appareil) est désactivée par l’attribut `android:allowBackup="false"` de la balise `<application>` dans le manifeste principal. Les ressources `backup_descriptor.xml` et `data_extraction_rules.xml` ne sont pas utilisées et ont été supprimées. Toute réactivation future devra faire l’objet d’une décision de sécurité explicite et d’une politique protégeant les jetons d’authentification.
