@@ -252,7 +252,7 @@ jobs:
           cat > "$RUNNER_TEMP/gradle-network-retry.sh" <<'SH'
           run_with_network_retry() {
             local attempt status logfile
-            for attempt in 1 2 3; do
+            for attempt in 1 2 3 4 5; do
               logfile="$(mktemp)"
               set +e
               "$@" 2>&1 | tee "$logfile"
@@ -262,10 +262,10 @@ jobs:
                 rm -f "$logfile"
                 return 0
               fi
-              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 3 ]; then
-                echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/3); retrying."
+              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 5 ]; then
+                echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/5); retrying."
                 rm -f "$logfile"
-                sleep $((attempt * 10))
+                sleep $((attempt * 15))
                 continue
               fi
               rm -f "$logfile"
