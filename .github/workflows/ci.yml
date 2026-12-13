@@ -564,6 +564,25 @@ jobs:
           name: collect-story-android-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+      - name: Build smoke diagnostic APK without R8 (smoke variant only)
+        shell: bash
+        env:
+          COLLECT_STORY_DIAGNOSTIC_NO_MINIFY: "true"
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          cd android
+          run_with_network_retry ./gradlew :app:assembleSmoke --no-daemon
+          cd ..
+          apk="build/app/outputs/apk/smoke/app-smoke.apk"
+          test -s "$apk"
+          echo "Diagnostic APK size: $(stat -c '%s' "$apk") bytes"
+      - name: Upload no-minify diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-smoke-no-minify-apk
+          path: build/app/outputs/apk/smoke/app-smoke.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload signed Android App Bundle
         if: steps.release_secrets.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -576,3 +595,75 @@ jobs:
         run: |
           rm -f android/app/google-services.json firebase.defines.json
           rm -f "$RUNNER_TEMP/collect-story-ci-release.jks" "$RUNNER_TEMP/collect-story-upload.jks"
+
+  android-smoke-test:
+    name: Android smoke test (R8 + no-minify diagnostic)
+    needs: android-release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download R8 release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-release-apk
+          path: artifacts/r8
+      - name: Download no-minify diagnostic APK
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-smoke-no-minify-apk
+          path: artifacts/no-minify
+      - name: Run both APKs on Android API 34 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set +e
+            mkdir -p smoke-logs
+            run_smoke() {
+              label="$1"
+              apk="$2"
+              echo "===== Installing $label APK ====="
+              adb install -r "$apk"
+              install_status=$?
+              if [ "$install_status" -ne 0 ]; then
+                echo "$label install failed with status $install_status" | tee "smoke-logs/$label-status.txt"
+                return 1
+              fi
+              adb shell am force-stop com.wensly.collectstory
+              adb logcat -c
+              adb shell monkey -p com.wensly.collectstory 1
+              launch_status=$?
+              sleep 25
+              pid="$(adb shell pidof com.wensly.collectstory 2>/dev/null | tr -d '\r')"
+              adb logcat -d > "smoke-logs/$label-logcat-full.txt"
+              grep -E -i -C 25 'FATAL EXCEPTION|AndroidRuntime|signal|Flutter' "smoke-logs/$label-logcat-full.txt" > "smoke-logs/$label-logcat-filtered.txt" || true
+              {
+                echo "launch_status=$launch_status"
+                echo "pid=${pid:-<empty>}"
+              } | tee "smoke-logs/$label-status.txt"
+              if [ "$launch_status" -ne 0 ] || [ -z "$pid" ]; then
+                echo "$label app did not remain alive after 25 seconds."
+                return 1
+              fi
+              return 0
+            }
+            run_smoke r8 artifacts/r8/app-release.apk
+            r8_status=$?
+            run_smoke no-minify artifacts/no-minify/app-smoke.apk
+            diagnostic_status=$?
+            echo "R8 smoke status: $r8_status"
+            echo "No-minify diagnostic status: $diagnostic_status"
+            if [ "$r8_status" -ne 0 ] || [ "$diagnostic_status" -ne 0 ]; then
+              exit 1
+            fi
+      - name: Upload emulator logcat diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-test-logcat
+          path: smoke-logs/
+          if-no-files-found: warn
+          retention-days: 14
