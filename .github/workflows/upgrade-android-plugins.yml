@@ -1,0 +1,77 @@
+name: Upgrade locked Android plugins (temporary)
+
+on:
+  push:
+    branches:
+      - fix/lot-c-docker-android-20261212
+    paths:
+      - .github/workflows/upgrade-android-plugins.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upgrade-android-plugins-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  upgrade-android-plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Flutter 3.50.3
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Show locked plugin versions before upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in shared_preferences_android path_provider_android url_launcher_android google_sign_in_android sqflite_android permission_handler_android; do
+            echo "BEFORE $package:"
+            awk -v p="$package" '$0 == "  " p ":" {found=1; next} found && /^  [^ ]/ {exit} found && /version:/ {print; exit}' pubspec.lock
+          done
+
+      - name: Upgrade only requested Android plugins
+        run: flutter pub upgrade shared_preferences_android path_provider_android url_launcher_android google_sign_in_android sqflite_android permission_handler_android
+
+      - name: Show locked plugin versions after upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in shared_preferences_android path_provider_android url_launcher_android google_sign_in_android sqflite_android permission_handler_android; do
+            echo "AFTER $package:"
+            awk -v p="$package" '$0 == "  " p ":" {found=1; next} found && /^  [^ ]/ {exit} found && /version:/ {print; exit}' pubspec.lock
+          done
+
+      - name: Commit only pubspec.lock
+        shell: bash
+        run: |
+          git add -- pubspec.lock
+          staged="$(git diff --cached --name-only)"
+          if [ -z "$staged" ]; then
+            echo "pubspec.lock unchanged; no commit required."
+            exit 0
+          fi
+          if [ "$staged" != "pubspec.lock" ]; then
+            echo "::error::Unexpected staged paths: $staged"
+            exit 1
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore: upgrade locked Android plugins"
+          git push origin "HEAD:fix/lot-c-docker-android-20261212"
+
+      - name: Upload lockfile on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgraded-android-plugins-lockfile
+          path: pubspec.lock
+          if-no-files-found: warn
+          retention-days: 7
