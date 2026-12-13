@@ -76,11 +76,22 @@ android {
                 "proguard-rules.pro"
             )
         }
+
+        // Smoke-only diagnostic variant. The dedicated environment switch is
+        // read only for this variant; the distributable release stays minified.
+        create("smoke") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("release")
+            val disableDiagnosticMinify =
+                System.getenv("COLLECT_STORY_DIAGNOSTIC_NO_MINIFY") == "true"
+            isMinifyEnabled = !disableDiagnosticMinify
+            isShrinkResources = !disableDiagnosticMinify
+        }
     }
 }
 
 tasks.configureEach {
-    if (name == "validateSigningRelease" || name == "assembleRelease" || name == "bundleRelease") {
+    if (name == "validateSigningRelease" || name == "assembleRelease" || name == "bundleRelease" || name == "assembleSmoke") {
         dependsOn(validateReleaseSigning)
     }
 }
