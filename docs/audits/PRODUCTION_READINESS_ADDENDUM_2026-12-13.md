@@ -192,3 +192,65 @@ Aucune bêta n'a été créée ou publiée par cet audit. Aucun changement Play 
 Le chiffre historique 56/100 de l'audit initial est une estimation heuristique subjective, non une mesure objective. Il ne doit pas être présenté comme pourcentage de complétude ou comme indicateur certifié. Le commit courant de la PR #24 est `7d1a2416bdb74ea41f3d97ecc38ad2df200819d1` ; le run #186 n'était pas terminé au moment de cet addendum.
 
 **Conclusion : NO-GO pour fusionner PR #24.** Attendre la régénération contrôlée du lockfile, un CI entièrement vert, un artefact release signé qualifié, les tests sur téléphone et la revue finale de la PR.
+
+## 7. Mise à jour opérationnelle PR #24 — run #194
+
+Contrôle du 13 décembre 2026, après régénération contrôlée de `pubspec.lock`.
+
+### Actions sur la branche de PR
+
+- Workflow temporaire `.github/workflows/regenerate-pubspec-lock.yml` créé uniquement sur `fix/lot-c-docker-android-20261212`.
+- Déclenchement push limité à cette branche et aux chemins du workflow temporaire et de `pubspec.yaml`.
+- Permissions du workflow temporaire : `contents: write`.
+- Flutter 3.50.3 installé ; `flutter pub get` exécuté sans `--enforce-lockfile`.
+- Commit automatique réussi : `5af066f5b2d2f8af30ca45a204ba6900e170a83e`, message exact `chore: regenerate pubspec.lock`, seul fichier modifié `pubspec.lock` (21 insertions, 29 suppressions).
+- Artefact de secours `regenerated-pubspec-lock` également publié : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49074446466
+- Commit vide poussé : `aecb6a2c3aa2ee7e16d2ec346a9bbeb7d6279e28`.
+- Workflow temporaire supprimé ensuite : commit `d71813f7b94baecb10968b1d6270d23e06516212`.
+- Aucun PR vers `main), aucune fusion, aucun déploiement.
+- Dans le workflow CI normal de PR #24, le job `backend-security-audit` a `continue-on-error: true`. Le rapport reste archivé ; les versions backend n'ont pas été modifiées dans cette PR.
+
+### Run normal #194
+
+https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49074572929
+
+SHA contrôlé : `d71813f7b94baecb10968b1d6270d23e06516212`.
+
+| Job | État observé |
+|---|---|
+| Secret scan | SUCCESS |
+| Backend dependency security audit (pip-audit) | FAILURE (rapport seulement, `continue-on-error: true`) |
+| Account deletion Auth + Firestore emulator integration | SUCCESS |
+| Android release build + merged manifest audit | FAILURE |
+| Firestore rules emulator tests | SUCCESS |
+| Backend lint + pytest | SUCCESS — 37 passed, 3 skipped, 57 warnings |
+| Docker build + runtime healthcheck | IN_PROGRESS au dernier contrôle |
+| Flutter analyze + test | SUCCESS — format/analyze et 10 tests passés |
+
+Le rapport pip-audit continue d'indiquer 178 vulnérabilités connues dans 13 paquets ; artefact : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49074572929/artifacts/16659039517
+
+### Android / AGP 9
+
+La résolution Pub est désormais SUCCESS. Le job Android atteint Gradle, mais la tâche `:app:processReleaseMainManifest` échoue pendant la configuration du plugin `package_info_plus 9.0.1` :
+
+- `Failed to apply plugin 'org.jetbrains.kotlin.android'`.
+- Message Gradle : le plugin Kotlin Android n'est plus requis depuis AGP 9.0.
+- Second problème : `package_info_plus` ne déclare pas `compileSdk` dans son `build.gradle`.
+
+La génération du manifeste fusionné release échoue donc avant création du fichier. Le rapport merger et le manifeste ne sont pas présents ; aucune provenance finale de permissions ne peut être fournie.
+
+Les étapes suivantes sont SKIPPED :
+- vérification que la signature refuse de signer sans credentials ;
+- génération de la clé CI éphémère ;
+- build APK release avec R8 ;
+- vérification des secrets réels ;
+- build APK/AAB signé ;
+- upload APK/AAB.
+
+**APK R8 : non produit ; taille inconnue. Résultat du refus de signature : NON TESTÉ (étape SKIPPED), pas un refus confirmé.**
+
+Les avertissements Flutter indiquent aussi que Gradle 9.3.1 et AGP 9.1.1 approchent des versions qui ne seront plus supportées dans de futures versions Flutter. Le blocage immédiat démontré reste le plugin Kotlin appliqué par `package_info_plus 9.0.1` sous AGP 9.
+
+### Décision
+
+La régénération du lockfile est **VALIDÉE**. Le CI global n'est pas vert. Le build Android n'atteint ni la génération du manifeste, ni R8, ni la signature. La PR #24 reste ouverte et non fusionnée. Aucun changement Android correctif n'a été entrepris, conformément au périmètre autorisé.
