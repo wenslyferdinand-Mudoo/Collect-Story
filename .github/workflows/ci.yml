@@ -148,26 +148,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Audit Python dependencies (pip-audit)
-        shell: bash
-        run: |
-          python -m pip install --disable-pip-version-check pip-audit
-          set +e
-          pip-audit -r requirements.txt 2>&1 | tee "$RUNNER_TEMP/pip-audit-report.txt"
-          audit_status=${PIPESTATUS[0]}
-          set -e
-          echo "pip-audit exit code: $audit_status"
-          exit "$audit_status"
-
-      - name: Upload pip-audit report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pip-audit-report
-          path: ${{ runner.temp }}/pip-audit-report.txt
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Lint (flake8)
         run: flake8 app main.py --max-line-length=120 --extend-ignore=E203,W503 || true
 
@@ -187,6 +167,48 @@ jobs:
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
         run: pytest -q
+
+  backend-security-audit:
+    name: Backend dependency security audit (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Audit Python dependencies (pip-audit)
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check pip-audit
+          set +e
+          pip-audit -r requirements.txt 2>&1 | tee "$RUNNER_TEMP/pip-audit-report.txt"
+          audit_status=${PIPESTATUS[0]}
+          set -e
+          echo "pip-audit exit code: $audit_status"
+          exit "$audit_status"
+
+      - name: Upload pip-audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pip-audit-report
+          path: ${{ runner.temp }}/pip-audit-report.txt
+          if-no-files-found: warn
+          retention-days: 14
 
   # ────────────────────────────────────────────────────────────────────────
   # Security — secret scan
