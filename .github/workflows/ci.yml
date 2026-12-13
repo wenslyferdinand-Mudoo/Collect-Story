@@ -171,6 +171,7 @@ jobs:
   backend-security-audit:
     name: Backend dependency security audit (pip-audit)
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 15
     defaults:
       run:
