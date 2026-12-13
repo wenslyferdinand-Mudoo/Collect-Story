@@ -1,0 +1,70 @@
+name: Regenerate pubspec.lock (temporary)
+
+on:
+  push:
+    branches:
+      - fix/lot-c-docker-android-20261212
+    paths:
+      - .github/workflows/regenerate-pubspec-lock.yml
+      - pubspec.yaml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: regenerate-pubspec-lock-{{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Verify package_info_plus is unused in lib/ and test/
+        shell: bash
+        run: |
+          if git grep -n -I -E 'package:package_info_plus/|PackageInfo\.fromPlatform|PackageInfoPlugin' HEAD -- lib test; then
+            echo "::error::package_info_plus is referenced in lib/ or test/; do not remove it."
+            exit 1
+          else
+            echo "PASS: git grep found no package_info_plus imports/API references in lib/ or test/ at $(git rev-parse --short HEAD)."
+          fi
+
+      - name: Setup Flutter 3.50.3
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Regenerate lockfile
+        run: flutter pub get
+
+      - name: Commit only pubspec.lock when changed
+        shell: bash
+        run: |
+          git add -- pubspec.lock
+          staged="$(git diff --cached --name-only)"
+          if [ -z "$staged" ]; then
+            echo "pubspec.lock unchanged; no commit required."
+            exit 0
+          fi
+          if [ "$staged" != "pubspec.lock" ]; then
+            echo "::error::Unexpected staged paths: $staged"
+            exit 1
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore: regenerate pubspec.lock"
+          git push origin "HEAD:fix/lot-c-docker-android-20261212"
+
+      - name: Upload lockfile on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-pubspec-lock
+          path: pubspec.lock
+          if-no-files-found: warn
+          retention-days: 7
