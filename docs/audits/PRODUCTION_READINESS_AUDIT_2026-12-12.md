@@ -1,6 +1,8 @@
 # Collect Story — Audit de préparation à la production
 
-- **Date de référence :** 12 décembre 2026 (UTC)
+- **Date de dernière actualisation :** 13 décembre 2026, 00 h 31 (UTC−5, Haïti)
+- **Audit initial :** 12 décembre 2026 (UTC)
+- **Dernière branche examinée en complément :** `fix/lot-c-docker-android-20261212`, PR #24, SHA `6e74110820dae437562f3795de3cf92c7802a7ff`
 - **Dépôt :** https://github.com/wenslyferdinand-Mudoo/Collect-Story
 - **Branche de référence auditée :** `main`
 - **Nature :** audit documentaire et statique du dépôt, des PR et des exécutions GitHub Actions accessibles à la date de référence.
@@ -16,7 +18,7 @@ L'application a réalisé des progrès notables en architecture, sécurisation F
 
 **Estimation indicative : 56/100 — NO-GO.**
 
-Cette note est une appréciation experte pondérée à partir des éléments consultés, et non un score produit par un outil de mesure ou une campagne complète de tests. Elle doit être recalculée à chaque audit avec la même grille et des preuves actualisées.
+Cette note est une estimation heuristique, subjective et pondérée à partir des éléments consultés. Elle n'est ni une mesure objective, ni un résultat de test, ni une certification, ni un pourcentage de code achevé. Elle ne doit pas être interprétée comme une probabilité de réussite. La grille doit être réexaminée à chaque audit avec des preuves actualisées ; le score historique de 56/100 n'est pas reconduit comme mesure actuelle.
 
 | Domaine | Note indicative | Poids |
 |---|---:|---:|
@@ -90,7 +92,9 @@ Fichier : https://github.com/wenslyferdinand-Mudoo/Collect-Story/blob/main/.gith
 - Absence de preuve d'une couverture minimale imposée.
 - Absence de preuve d'un AAB de release signé et validé depuis main.
 
-La branche de travail de la PR #24 propose notamment Flutter 3.50.3 et `flutter pub get --enforce-lockfile`, mais cette proposition n'est pas une validation : le run #179 échoue précisément sur la cohérence du lockfile. Il faut synchroniser volontairement les manifestes, revoir le diff du lockfile puis exécuter les contrôles.
+La branche de travail de la PR #24 épingle Flutter 3.50.3 et utilise `flutter pub get --enforce-lockfile`, mais le run #179 échoue précisément sur la cohérence du lockfile. Les deux jobs Flutter et Android s'arrêtent à la résolution des dépendances (code 65) ; l'analyse, les tests et les tâches Gradle de release sont ignorés. Le journal Pub annonce neuf changements de dépendances et deux paquets qui ne sont plus requis (`flutter_dotenv`, `win32_registry`).
+
+Le 13 décembre, le workflow de la PR #24 a reçu un ajout ciblé de `pip-audit` et de l'upload de son rapport, commit `6e74110820dae437562f3795de3cf92c7802a7ff`. Aucun nouveau run n'est associé à ce SHA dans l'état vérifié ; aucun rapport de vulnérabilités n'est donc disponible. L'audit des vulnérabilités backend reste **NON VÉRIFIÉ**. Ne pas qualifier les versions épinglées de vulnérables sans rapport pip-audit.
 
 **État CI/CD : FAIL pour la release complète.**
 
@@ -322,4 +326,4 @@ Employer exclusivement les statuts **CONFIRMÉ, VALIDÉ, EN COURS, BLOQUÉ, NON 
 
 ---
 
-**Conclusion de référence au 12 décembre 2026 :** Collect Story est un projet techniquement bien engagé, mais pas encore prêt pour une mise en production publique. L'estimation indicative reste **56/100**, avec un **NO-GO**. La priorité demeure la validation opérationnelle de #14, puis la stabilisation de la CI et de la release.
+**Conclusion actualisée au 13 décembre 2026 :** Collect Story reste en **NO-GO** pour une mise en production publique. Le chiffre historique de 56/100 est une estimation heuristique subjective et n'est pas une mesure objective de préparation. La PR #24 est toujours ouverte ; le lockfile n'a pas été régénéré, le run #179 est en échec, aucun APK release R8 n'est produit et le rapport pip-audit est en attente d'exécution. Aucune action de production ni migration de données n'a été effectuée. La priorité reste la validation opérationnelle de #14, puis la stabilisation CI/release et les essais physiques.
