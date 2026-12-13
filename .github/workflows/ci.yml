@@ -104,7 +104,7 @@ jobs:
         run: flutter --version
 
       - name: pub get
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Format check
         run: dart format --output=none --set-exit-if-changed lib test || true
@@ -245,7 +245,7 @@ jobs:
       - name: Report pinned Flutter and Dart versions
         run: flutter --version
       - name: Resolve Flutter dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Configure transient dependency-download retry
         shell: bash
         run: |
