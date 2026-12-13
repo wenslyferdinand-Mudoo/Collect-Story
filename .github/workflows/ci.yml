@@ -367,6 +367,44 @@ jobs:
           if unexpected:
               raise SystemExit("Unexpected permissions in release manifest: " + ", ".join(unexpected))
           PY
+      - name: Publish release manifest merger diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-manifest-diagnostics
+          path: |
+            build/app/outputs/logs/manifest-merger-release-report.txt
+            build/app/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Report manifest permission provenance
+        if: always()
+        shell: bash
+        run: |
+          report="build/app/outputs/logs/manifest-merger-release-report.txt"
+          manifest="build/app/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          if [ ! -f "$report" ]; then
+            echo "::warning::Manifest merger report is not present at $report"
+            find build/app -type f \( -iname '*manifest*report*' -o -iname 'manifest-merger-*.txt' \) -print || true
+            exit 0
+          fi
+          if [ ! -f "$manifest" ]; then
+            echo "::warning::Merged release manifest is not present; cannot enumerate permissions."
+            exit 0
+          fi
+          python - "$manifest" <<'PY' | while IFS= read -r permission; do
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          for element in sorted(root.findall("uses-permission"), key=lambda e: e.attrib.get(ns + "name", "")):
+              name = element.attrib.get(ns + "name", "")
+              if name:
+                  print(name)
+          PY
+            echo "===== Manifest merger provenance: $permission ====="
+            grep -n -B 4 -A 5 -F "$permission" "$report" || echo "No direct match found in merger report."
+          done
       - name: Verify release signing fails closed without credentials
         shell: bash
         env:
