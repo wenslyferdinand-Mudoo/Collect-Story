@@ -1,8 +1,9 @@
 # Collect Story — Audit de préparation à la production
 
-- **Date de dernière actualisation :** 13 décembre 2026, 00 h 37 (UTC−5, Haïti)
+- **Date de dernière actualisation :** 13 décembre 2026, 00 h 40 (UTC−5, Haïti)
 - **Audit initial :** 12 décembre 2026 (UTC)
 - **Dernière branche examinée en complément :** `fix/lot-c-docker-android-20261212`, PR #24, SHA `6e74110820dae437562f3795de3cf92c7802a7ff`
+- **Addendum détaillé du 13 décembre :** [PRODUCTION_READINESS_ADDENDUM_2026-12-13.md](PRODUCTION_READINESS_ADDENDUM_2026-12-13.md) — run #181/#186, pip-audit, dépendances Flutter, données legacy, quiz, comics, offline et bêta Play.
 - **Dépôt :** https://github.com/wenslyferdinand-Mudoo/Collect-Story
 - **Branche de référence auditée :** `main`
 - **Nature :** audit documentaire et statique du dépôt, des PR et des exécutions GitHub Actions accessibles à la date de référence.
