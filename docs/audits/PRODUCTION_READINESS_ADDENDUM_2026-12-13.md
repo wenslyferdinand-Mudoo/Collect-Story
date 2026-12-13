@@ -1,6 +1,6 @@
 # Collect Story — Addendum d'audit du 13 décembre 2026
 
-- Date : 13 décembre 2026, 00 h 37 (UTC−5, Haïti)
+- Date : 13 décembre 2026, 00 h 39 (UTC−5, Haïti)
 - Dépôt : https://github.com/wenslyferdinand-Mudoo/Collect-Story
 - Branche PR #24 examinée : \`fix/lot-c-docker-android-20261212\`
 - SHA examiné : \`d0a4695c6ce27690e199722e3aac7f14c22c4e6c\` pour le run #179 ; commit CI ajouté ensuite : \`6e74110820dae437562f3795de3cf92c7802a7ff\`
@@ -11,6 +11,8 @@
 Run #179 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49044076301 (SHA `d0a4695c6ce27690e199722e3aac7f14c22c4e6c`).
 
 Run #181 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49072250067 (SHA PR `6e74110820dae437562f3795de3cf92c7802a7ff`).
+
+Run #186 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49072623956 (SHA PR `7d1a2416bdb74ea41f3d97ecc38ad2df200819d1`, dernière exécution en cours au contrôle).
 
 | Job | Conclusion réelle |
 |---|---|
@@ -37,6 +39,23 @@ Le manifeste source \`android/app/src/main/AndroidManifest.xml\` déclare :
 Ces quatre déclarations sont confirmées dans le manifeste source. Les manifestes des plugins peuvent ajouter d'autres permissions ; comme Gradle n'a pas été exécuté, la liste finale du manifeste fusionné et la provenance des permissions release restent **NON VÉRIFIÉES**.
 
 Le workflow de la PR #24 prévoit maintenant un contrôle de provenance du manifeste, mais le run #179 n'a pas atteint cette étape de génération.
+
+### État du run #186 au 13 décembre 2026, 00 h 39 (UTC−5)
+
+| Job | Statut constaté |
+|---|---|
+| Android release build + merged manifest audit | FAILURE |
+| Flutter analyze + test | FAILURE |
+| Backend dependency security audit (pip-audit) | FAILURE |
+| Backend lint + pytest | SUCCESS |
+| Secret scan | SUCCESS |
+| Firestore rules emulator tests | SUCCESS |
+| Account deletion Auth + Firestore emulator integration | IN_PROGRESS |
+| Docker build + runtime healthcheck | IN_PROGRESS |
+
+Les jobs Android et Flutter échouent toujours à la résolution `flutter pub get --enforce-lockfile` (9 dépendances à réconcilier). Les étapes analyse/tests Flutter, génération du manifeste fusionné, R8, APK et AAB sont ignorées. Le job backend lint + pytest a pu s'exécuter après séparation de pip-audit ; il est SUCCESS sur ce run. Le run #186 n'était pas terminé au dernier contrôle.
+
+Le workflow de la PR #24 ne contient toujours pas `workflow_dispatch`. Le workflow sur `main` ne déclare que `push` et `pull_request`. Aucun lockfile n'a été régénéré.
 
 ## 2. pip-audit backend
 
@@ -170,6 +189,6 @@ Aucune bêta n'a été créée ou publiée par cet audit. Aucun changement Play 
 - Appareil physique : non testé.
 - Fusion squash : non effectuée.
 
-Le chiffre historique 56/100 de l'audit initial est une estimation heuristique subjective, non une mesure objective. Il ne doit pas être présenté comme pourcentage de complétude ou comme indicateur certifié.
+Le chiffre historique 56/100 de l'audit initial est une estimation heuristique subjective, non une mesure objective. Il ne doit pas être présenté comme pourcentage de complétude ou comme indicateur certifié. Le commit courant de la PR #24 est `7d1a2416bdb74ea41f3d97ecc38ad2df200819d1` ; le run #186 n'était pas terminé au moment de cet addendum.
 
 **Conclusion : NO-GO pour fusionner PR #24.** Attendre la régénération contrôlée du lockfile, un CI entièrement vert, un artefact release signé qualifié, les tests sur téléphone et la revue finale de la PR.
