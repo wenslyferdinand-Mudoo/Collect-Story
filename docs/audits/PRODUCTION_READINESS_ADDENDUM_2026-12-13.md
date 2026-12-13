@@ -8,7 +8,9 @@
 
 ## 1. CI PR #24 — état précis
 
-Run #179 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49044076301
+Run #179 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49044076301 (SHA `d0a4695c6ce27690e199722e3aac7f14c22c4e6c`).
+
+Run #181 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49072250067 (SHA PR `6e74110820dae437562f3795de3cf92c7802a7ff`).
 
 | Job | Conclusion réelle |
 |---|---|
@@ -18,7 +20,7 @@ Run #179 : https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/4
 | Flutter analyze + test | FAILURE |
 | Android release build + merged manifest audit | FAILURE |
 | Account deletion Auth + Firestore emulator integration | SUCCESS |
-| Backend lint + pytest | SUCCESS |
+| Backend lint + pytest | FAILURE (pip-audit) |
 
 Les jobs Flutter et Android échouent à \`flutter pub get --enforce-lockfile\`, code 65. Le journal indique que le lockfile ne satisfait pas le pubspec, annonce neuf changements de dépendances et mentionne \`flutter_dotenv\` et \`win32_registry\` comme paquets qui ne sont plus requis. Les étapes analyse, tests et Gradle release sont ignorées.
 
