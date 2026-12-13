@@ -1,6 +1,6 @@
 # Collect Story — Addendum d'audit du 13 décembre 2026
 
-- Date : 13 décembre 2026, 00 h 39 (UTC−5, Haïti)
+- Date : 13 décembre 2026, 00 h 40 (UTC−5, Haïti)
 - Dépôt : https://github.com/wenslyferdinand-Mudoo/Collect-Story
 - Branche PR #24 examinée : \`fix/lot-c-docker-android-20261212\`
 - SHA examiné : \`d0a4695c6ce27690e199722e3aac7f14c22c4e6c\` pour le run #179 ; commit CI ajouté ensuite : \`6e74110820dae437562f3795de3cf92c7802a7ff\`
@@ -50,10 +50,10 @@ Le workflow de la PR #24 prévoit maintenant un contrôle de provenance du manif
 | Backend lint + pytest | SUCCESS |
 | Secret scan | SUCCESS |
 | Firestore rules emulator tests | SUCCESS |
-| Account deletion Auth + Firestore emulator integration | IN_PROGRESS |
-| Docker build + runtime healthcheck | IN_PROGRESS |
+| Account deletion Auth + Firestore emulator integration | SUCCESS |
+| Docker build + runtime healthcheck | SUCCESS |
 
-Les jobs Android et Flutter échouent toujours à la résolution `flutter pub get --enforce-lockfile` (9 dépendances à réconcilier). Les étapes analyse/tests Flutter, génération du manifeste fusionné, R8, APK et AAB sont ignorées. Le job backend lint + pytest a pu s'exécuter après séparation de pip-audit ; il est SUCCESS sur ce run. Le run #186 n'était pas terminé au dernier contrôle.
+Les jobs Android et Flutter échouent toujours à la résolution `flutter pub get --enforce-lockfile` (9 dépendances à réconcilier). Les étapes analyse/tests Flutter, génération du manifeste fusionné, R8, APK et AAB sont ignorées. Le job backend lint + pytest a pu s'exécuter après séparation de pip-audit : **37 tests PASS, 3 SKIPPED, 57 warnings** ; les étapes Flake8 et Mypy sont SUCCESS, mais leurs commandes contiennent encore `|| true`, donc elles ne constituent pas des garde-fous bloquants fiables. Les jobs Docker, Firestore Emulator, suppression de compte et Secret scan sont SUCCESS. Le run #186 est terminé avec la conclusion globale **FAILURE**.
 
 Le workflow de la PR #24 ne contient toujours pas `workflow_dispatch`. Le workflow sur `main` ne déclare que `push` et `pull_request`. Aucun lockfile n'a été régénéré.
 
