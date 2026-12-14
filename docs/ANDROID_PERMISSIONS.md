@@ -1,258 +1,36 @@
-# Permissions Android - Collect Story
+# Permissions Android — Collect Story
 
-## Configuration Complète pour Android 10+ (API 29+)
+Ce manifeste est volontairement minimal. Les permissions doivent être justifiées par un flux applicatif actif et par le manifeste fusionné de la variante release.
 
-Ce document décrit toutes les permissions et configurations Android pour que l'application fonctionne parfaitement.
+## Permissions conservées
 
----
+- INTERNET et ACCESS_NETWORK_STATE : réseau, Dio, Firebase et connectivity_plus.
+- ACCESS_NETWORK_STATE : permet à ConnectivityService, via connectivity_plus, de lire l'état de la connectivité. CHANGE_NETWORK_STATE n'est pas nécessaire à cette lecture et a été retirée.
+- Aucun accès à la bibliothèque d'images n'est actuellement démontré : image_picker et file_picker sont absents de pubspec.lock et aucun appel applicatif de sélection d'image n'a été identifié. READ_MEDIA_IMAGES est retirée ; toute future fonction d'import devra utiliser le sélecteur système (Photo Picker / Storage Access Framework) plutôt qu'un accès global.
+- POST_NOTIFICATIONS : demande explicite de permission de notification. Aucun appel de vibration ni fonctionnalité de maintien en éveil n'est actuellement identifié ; VIBRATE et WAKE_LOCK sont donc retirées du manifeste source et interdites par la CI.
+- FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC sont retirées : aucun service applicatif de premier plan ni type dataSync n'est déclaré dans le code Android ou les dépendances Flutter déclarées.
+- USE_BIOMETRIC et USE_FINGERPRINT sont retirées : aucune intégration BiometricPrompt/local_auth n'est présente. flutter_secure_storage utilise le stockage chiffré Android/Keystore ; cela ne justifie pas à lui seul ces permissions.
+- android:allowBackup="false" : désactive les sauvegardes cloud et transferts de l'application afin d'éviter l'exfiltration de préférences ou de jetons par une sauvegarde Android.
+- CAMERA n'est pas requise actuellement : aucune fonctionnalité caméra active n'est livrée. La méthode morte de demande CAMERA a été retirée avec la permission.
 
-## 📱 Permissions Demandées
+## Permissions retirées
 
-### 1. Réseau & Internet
+NFC : aucune API NFC ni dépendance de lecture NFC.
+READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE : aucun appel actif ne demande l'accès général au stockage ; le stockage cloisonné et les sélecteurs système doivent être privilégiés.
+READ_MEDIA_IMAGES : aucun flux applicatif ni plugin de sélection d'images n'est actuellement identifié.
+READ_MEDIA_AUDIO et READ_MEDIA_VIDEO : aucun flux applicatif ne demande l'accès à ces médias.
+WAKE_LOCK, VIBRATE et CHANGE_NETWORK_STATE : aucun appel ou plugin applicatif ne justifie actuellement ces permissions.
+RECEIVE_BOOT_COMPLETED : aucun package WorkManager ni tâche applicative de redémarrage n'est configuré.
+GET_ACCOUNTS : aucun accès direct à AccountManager ou aux comptes système ; Google Sign-In gère son propre parcours.
+READ_PHONE_STATE : aucune lecture de l'état téléphonique ou d'identifiant SIM.
+uses-sdk : les versions SDK sont exclusivement définies par Gradle.
 
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-```
+La CI génère le manifeste fusionné release et échoue si les permissions retirées réapparaissent. La validation du manifeste fusionné doit réussir avant toute publication.
 
-**Usage:**
-- Connexion au backend FastAPI
-- Requêtes API (TMDB, AniList)
-- Firebase Auth et Firestore
-- Téléchargement d'images
+## Sécurité réseau
 
----
+La ressource principale network_security_config.xml impose HTTPS et n'inclut aucune adresse IP LAN ni domaine backend factice. La variante debug remplace la ressource par une politique de trafic HTTP permissive limitée aux builds debug ; elle n'est pas incluse dans l'APK/AAB release.
 
-### 2. Stockage (Scoped Storage - Android 10+)
+## Sauvegarde Android désactivée
 
-**Android 10-12 (API 29-32):**
-```xml
-<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-```
-
-**Android 13+ (API 33+):**
-```xml
-<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" android:minSdkVersion="33" />
-<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" android:minSdkVersion="33" />
-<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" android:minSdkVersion="33" />
-```
-
-**Usage:**
-- Caching d'images (cached_network_image)
-- Sauvegarde de collections offline
-- Export de données utilisateur
-
-**Note:** Avec `requestLegacyExternalStorage="false"`, l'app utilise le Scoped Storage moderne.
-
----
-
-### 3. Notifications (Android 13+ requiert permission explicite)
-
-```xml
-<uses-permission android:name="android.permission.POST_NOTIFICATIONS" android:minSdkVersion="33" />
-<uses-permission android:name="android.permission.VIBRATE" />
-<uses-permission android:name="android.permission.WAKE_LOCK" />
-<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-```
-
-**Usage:**
-- Notifications de badges/niveaux
-- Rappels de streak
-- Updates de contenu
-- WorkManager background tasks
-
----
-
-### 4. Services en Arrière-plan
-
-```xml
-<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" android:minSdkVersion="34" />
-```
-
-**Usage:**
-- Sync des collections en background
-- Mise à jour des données
-- WorkManager tasks
-
----
-
-### 5. Authentification Biométrique
-
-```xml
-<uses-permission android:name="android.permission.USE_BIOMETRIC" />
-<uses-permission android:name="android.permission.USE_FINGERPRINT" />
-```
-
-**Usage:**
-- Déverrouillage sécurisé de l'app
-- Protection des données sensibles
-
----
-
-### 6. Caméra (Optionnel)
-
-```xml
-<uses-permission android:name="android.permission.CAMERA" />
-<uses-feature android:name="android.hardware.camera" android:required="false" />
-<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-```
-
-**Usage:**
-- Scan QR code (partage de collections)
-- Photo de profil
-
----
-
-### 7. NFC (Optionnel)
-
-```xml
-<uses-permission android:name="android.permission.NFC" />
-<uses-feature android:name="android.hardware.nfc" android:required="false" />
-```
-
-**Usage:**
-- Partage de collections (futur)
-
----
-
-## 🔒 Configuration de Sécurité
-
-### Network Security Config (`res/xml/network_security_config.xml`)
-
-- **HTTPS uniquement** pour la production
-- **Certificate pinning** pour les APIs tierces
-- **Debug overrides** pour le développement (à retirer en prod)
-
-```xml
-<base-config cleartextTrafficPermitted="false">
-    <trust-anchors>
-        <certificates src="system"/>
-    </trust-anchors>
-</base-config>
-```
-
----
-
-## 💾 Configuration de Backup
-
-### Backup Descriptor (`res/xml/backup_descriptor.xml`)
-Pour Android 6.0-11 (API 23-30)
-
-### Data Extraction Rules (`res/xml/data_extraction_rules.xml`)
-Pour Android 12+ (API 31+)
-
-**Inclus dans le backup:**
-- ✅ Préférences utilisateur
-- ✅ Données de collections
-- ✅ Database locale
-
-**Exclus du backup (sécurité):**
-- ❌ Tokens d'authentification
-- ❌ Données de flutter_secure_storage
-- ❌ Cache d'images
-
----
-
-## 📋 Configuration Application
-
-```xml
-<application
-    android:label="Collect Story"
-    android:name="${applicationName}"
-    android:icon="@mipmap/ic_launcher"
-    android:roundIcon="@mipmap/ic_launcher_round"
-    android:usesCleartextTraffic="false"
-    android:networkSecurityConfig="@xml/network_security_config"
-    android:requestLegacyExternalStorage="false"
-    android:preserveLegacyExternalStorage="false"
-    android:allowBackup="true"
-    android:fullBackupContent="@xml/backup_descriptor"
-    android:dataExtractionRules="@xml/data_extraction_rules"
-    android:enableOnBackInvokedCallback="true">
-```
-
----
-
-## 🎯 SDK Versions
-
-```xml
-<uses-sdk
-    android:minSdkVersion="21"
-    android:targetSdkVersion="34" />
-```
-
-- **Min SDK**: 21 (Android 5.1 - 95%+ des devices)
-- **Target SDK**: 34 (Android 14 - dernière version stable)
-
----
-
-## 🚀 Pour Rebuild avec les Nouvelles Permissions
-
-```bash
-# Clean build
-flutter clean
-
-# Get dependencies
-flutter pub get
-
-# Build debug
-flutter run
-
-# Ou build release
-flutter build apk --release
-```
-
----
-
-## ⚠️ Permissions à l'Exécution (Runtime Permissions)
-
-Certaines permissions nécessitent une demande à l'utilisateur sur Android 6+:
-
-| Permission | Runtime Required | Flutter Package |
-|------------|-----------------|-----------------|
-| `POST_NOTIFICATIONS` | ✅ Android 13+ | `permission_handler` |
-| `READ_MEDIA_IMAGES` | ✅ Android 13+ | `permission_handler` |
-| `CAMERA` | ✅ | `permission_handler` |
-| `READ_EXTERNAL_STORAGE` | ✅ Android 10-12 | `permission_handler` |
-
-### Exemple de Demande de Permission
-
-```dart
-import 'package:permission_handler/permission_handler.dart';
-
-Future<void> requestNotificationPermission() async {
-  if (await Permission.notification.isDenied) {
-    await Permission.notification.request();
-  }
-}
-```
-
----
-
-## 📝 Fichiers Créés/Modifiés
-
-| Fichier | Description |
-|---------|-------------|
-| `AndroidManifest.xml` | Permissions + configuration complète |
-| `network_security_config.xml` | Sécurité réseau HTTPS |
-| `backup_descriptor.xml` | Backup legacy (Android 6-11) |
-| `data_extraction_rules.xml` | Backup Android 12+ |
-
----
-
-## ✅ Checklist Post-Configuration
-
-- [ ] `flutter clean` exécuté
-- [ ] `flutter pub get` exécuté
-- [ ] App installée sur device Android 10+
-- [ ] Test réseau OK (connexion backend)
-- [ ] Test notifications OK (si Android 13+)
-- [ ] Test backup cloud OK
-
----
-
-**Dernière mise à jour**: Avril 2026
-**Compatible avec**: Android 5.1 (API 21) à Android 14 (API 34)
+La sauvegarde Android (cloud et transfert d’appareil) est désactivée par l’attribut `android:allowBackup="false"` de la balise `<application>` dans le manifeste principal. Les ressources `backup_descriptor.xml` et `data_extraction_rules.xml` ne sont pas utilisées et ont été supprimées. Toute réactivation future devra faire l’objet d’une décision de sécurité explicite et d’une politique protégeant les jetons d’authentification.

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, fix/lot-c-docker-android-20261212]
   pull_request:
     branches: [main, master, develop]
 
@@ -98,11 +98,13 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
+      - name: Report pinned Flutter and Dart versions
+        run: flutter --version
 
       - name: pub get
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Format check
         run: dart format --output=none --set-exit-if-changed lib test || true
@@ -166,6 +168,49 @@ jobs:
           YOUTUBE_API_KEY: ci-youtube-key
         run: pytest -q
 
+  backend-security-audit:
+    name: Backend dependency security audit (pip-audit)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Audit Python dependencies (pip-audit)
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check pip-audit
+          set +e
+          pip-audit -r requirements.txt 2>&1 | tee "$RUNNER_TEMP/pip-audit-report.txt"
+          audit_status=${PIPESTATUS[0]}
+          set -e
+          echo "pip-audit exit code: $audit_status"
+          exit "$audit_status"
+
+      - name: Upload pip-audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pip-audit-report
+          path: ${{ runner.temp }}/pip-audit-report.txt
+          if-no-files-found: warn
+          retention-days: 14
+
   # ────────────────────────────────────────────────────────────────────────
   # Security — secret scan
   # ────────────────────────────────────────────────────────────────────────
@@ -181,3 +226,669 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
+  docker-build:
+    name: Docker build + runtime healthcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build --progress=plain -f backend/Dockerfile -t collect-story-backend:${GITHUB_SHA} .
+      - name: Prepare ephemeral Firebase credentials
+        shell: bash
+        run: |
+          openssl genrsa -out "$RUNNER_TEMP/firebase-docker-ci.pem" 2048
+          PRIVATE_KEY_ESCAPED="$(awk 'BEGIN { ORS = "" } { gsub(/\r/, ""); printf "%s\\n", $0 }' "$RUNNER_TEMP/firebase-docker-ci.pem")"
+          {
+            printf 'ENV=testing\n'
+            printf 'JWT_SECRET=ci-docker-secret-at-least-thirty-two-characters\n'
+            printf 'INTERNAL_API_KEY=ci-docker-internal-key\n'
+            printf 'DATABASE_URL=postgresql://ci:ci@localhost:5432/ci\n'
+            printf 'FIREBASE_PROJECT_ID=collect-story-docker-test\n'
+            printf 'FIREBASE_PRIVATE_KEY=%s\n' "$PRIVATE_KEY_ESCAPED"
+            printf 'FIREBASE_CLIENT_EMAIL=ci-docker@collect-story-docker-test.iam.gserviceaccount.com\n'
+            printf 'TMDB_API_KEY=ci-tmdb-key\n'
+            printf 'YOUTUBE_API_KEY=ci-youtube-key\n'
+          } > "$RUNNER_TEMP/backend-docker.env"
+      - name: Run container and verify Docker healthcheck
+        shell: bash
+        run: |
+          docker run --detach --name collect-story-docker-test --env-file "$RUNNER_TEMP/backend-docker.env" -p 18000:8000 "collect-story-backend:${GITHUB_SHA}"
+          for attempt in $(seq 1 45); do
+            health="$(docker inspect --format='{{.State.Health.Status}}' collect-story-docker-test 2>/dev/null || true)"
+            if [ "$health" = "healthy" ]; then break; fi
+            if [ "$health" = "unhealthy" ]; then docker logs collect-story-docker-test; exit 1; fi
+            sleep 2
+          done
+          health="$(docker inspect --format='{{.State.Health.Status}}' collect-story-docker-test)"
+          echo "Docker health status: $health"
+          test "$health" = "healthy"
+          docker exec collect-story-docker-test python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read().decode())"
+          docker inspect --format='User={{.Config.User}} Health={{.State.Health.Status}}' collect-story-docker-test
+      - name: Cleanup container
+        if: always()
+        run: docker rm -f collect-story-docker-test 2>/dev/null || true
+
+  android-release-build:
+    name: Android release build + merged manifest audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle-wrapper.properties', '**/gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Report pinned Flutter and Dart versions
+        run: flutter --version
+      - name: Resolve Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Configure transient dependency-download retry
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/gradle-network-retry.sh" <<'SH'
+          run_with_network_retry() {
+            local attempt status logfile
+            for attempt in 1 2 3 4 5; do
+              logfile="$(mktemp)"
+              set +e
+              "$@" 2>&1 | tee "$logfile"
+              status=${PIPESTATUS[0]}
+              set -e
+              if [ "$status" -eq 0 ]; then
+                rm -f "$logfile"
+                return 0
+              fi
+              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|POST) .* (429|5[0-9][0-9])|Connection reset|Connection timed out|Read timed out|SocketTimeoutException|Temporary failure in name resolution|UnknownHostException|Could not resolve host|No route to host|Network is unreachable|Connection refused|Remote host terminated the handshake' "$logfile" && [ "$attempt" -lt 5 ]; then
+                echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/5); retrying."
+                rm -f "$logfile"
+                sleep $((attempt * 15))
+                continue
+              fi
+              rm -f "$logfile"
+              return "$status"
+            done
+            return 1
+          }
+          SH
+      - name: Verify Gradle wrapper and secret-file hygiene
+        shell: bash
+        run: |
+          test -x android/gradlew
+          test -f android/gradlew.bat
+          test -f android/gradle/wrapper/gradle-wrapper.jar
+          git ls-files --error-unmatch android/gradlew android/gradlew.bat android/gradle/wrapper/gradle-wrapper.jar
+          if git ls-files | grep -E '(^|/)(key\.properties|google-services\.json)$|\.(jks|keystore)$'; then
+            echo "::error::A signing or Firebase secret file is tracked by Git."
+            exit 1
+          fi
+      - name: Generate non-secret Firebase configuration for PR builds
+        shell: bash
+        run: |
+          mkdir -p android/app
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "collect-story-ci",
+              "storage_bucket": "collect-story-ci.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:123456789012:android:0123456789abcdef012345",
+                "android_client_info": { "package_name": "com.wensly.collectstory" }
+              },
+              "api_key": [{ "current_key": "AIzaSyDUMMY_COLLECT_STORY_CI_KEY_0123456789" }],
+              "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text(encoding="utf-8"))
+          client = config["client"][0]["client_info"]
+          assert config["project_info"]["project_id"] == "collect-story-ci"
+          assert client["android_client_info"]["package_name"] == "com.wensly.collectstory"
+          assert client["mobilesdk_app_id"].startswith("1:123456789012:android:")
+          assert config["client"][0]["api_key"][0]["current_key"]
+          print("Valid non-secret google-services.json generated for com.wensly.collectstory")
+          PY
+          printf '{}\n' > firebase.defines.json
+      - name: Generate release merged manifest and audit permissions
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          cd android
+          run_with_network_retry ./gradlew :app:processReleaseMainManifest --no-daemon
+          cd ..
+          if [ ! -d build/app/intermediates ]; then
+            echo "::error::Expected Gradle output directory build/app/intermediates does not exist."
+            find build/app -maxdepth 5 -type d -print || true
+            exit 1
+          fi
+          manifest="$(find build/app/intermediates -type f -name AndroidManifest.xml -path '*/merged_manifest*/release/*' -print -quit)"
+          if [ -z "$manifest" ]; then
+            echo "::error::Release merged AndroidManifest.xml was not found under build/app/intermediates."
+            find build/app/intermediates -type f -name AndroidManifest.xml -print
+            exit 1
+          fi
+          echo "Merged release manifest: $manifest"
+          python - "$manifest" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          root = ET.parse(path).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          permissions = sorted({
+              element.attrib.get(ns + "name", "")
+              for element in root.findall("uses-permission")
+          })
+          print("Merged release uses-permission list:")
+          for permission in permissions:
+              print(f" - {permission}")
+          assert root.find("application").attrib.get(ns + "allowBackup") == "false", "allowBackup must be false"
+          forbidden = {
+              "android.permission.CAMERA", "android.permission.NFC",
+              "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.GET_ACCOUNTS",
+              "android.permission.READ_PHONE_STATE", "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.USE_FINGERPRINT",
+              "android.permission.USE_BIOMETRIC", "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.WAKE_LOCK", "android.permission.VIBRATE",
+              "android.permission.CHANGE_NETWORK_STATE"
+          }
+          unexpected = sorted(forbidden.intersection(permissions))
+          if unexpected:
+              raise SystemExit("Unexpected permissions in release manifest: " + ", ".join(unexpected))
+          PY
+      - name: Publish release manifest merger diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-manifest-diagnostics
+          path: |
+            build/app/outputs/logs/manifest-merger-release-report.txt
+            build/app/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Report manifest permission provenance
+        if: always()
+        shell: bash
+        run: |
+          report="build/app/outputs/logs/manifest-merger-release-report.txt"
+          manifest="build/app/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          if [ ! -f "$report" ]; then
+            echo "::warning::Manifest merger report is not present at $report"
+            find build/app -type f \( -iname '*manifest*report*' -o -iname 'manifest-merger-*.txt' \) -print || true
+            exit 0
+          fi
+          if [ ! -f "$manifest" ]; then
+            echo "::warning::Merged release manifest is not present; cannot enumerate permissions."
+            exit 0
+          fi
+          python - "$manifest" <<'PY' | while IFS= read -r permission; do
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          for element in sorted(root.findall("uses-permission"), key=lambda e: e.attrib.get(ns + "name", "")):
+              name = element.attrib.get(ns + "name", "")
+              if name:
+                  print(name)
+          PY
+            echo "===== Manifest merger provenance: $permission ====="
+            grep -n -B 4 -A 5 -F "$permission" "$report" || echo "No direct match found in merger report."
+          done
+      - name: Verify release signing fails closed without credentials
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ""
+          ANDROID_KEY_ALIAS: ""
+          ANDROID_KEY_PASSWORD: ""
+          ANDROID_STORE_PASSWORD: ""
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          set +e
+          output="$(cd android && run_with_network_retry ./gradlew :app:validateReleaseSigning --no-daemon 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "::error::Release signing unexpectedly succeeded without a configured keystore."
+            exit 1
+          fi
+          printf '%s' "$output" | grep -q "Release signing is not configured"
+          echo "PASS: release signing rejected missing credentials."
+      - name: Generate ephemeral CI upload key
+        shell: bash
+        run: |
+          key="$RUNNER_TEMP/collect-story-ci-release.jks"
+          key_password="ci-only-not-for-distribution"
+          keytool -genkeypair -noprompt -v -keystore "$key" -storepass "$key_password" -keypass "$key_password" -alias collect-story-ci -dname "CN=Collect Story CI" -keyalg RSA -keysize 2048 -validity 2
+          {
+            echo "ANDROID_KEYSTORE_PATH=$key"
+            echo "ANDROID_KEY_ALIAS=collect-story-ci"
+            echo "ANDROID_KEY_PASSWORD=$key_password"
+            echo "ANDROID_STORE_PASSWORD=$key_password"
+          } >> "$GITHUB_ENV"
+      - name: Build release APK with R8 using ephemeral key (always required)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          run_with_network_retry flutter build apk --release --dart-define-from-file=firebase.defines.json
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$apk"
+          echo "Release APK size: $(stat -c '%s' "$apk") bytes"
+          du -h "$apk"
+      - name: Upload R8 missing-classes diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-r8-missing-rules-diagnostics
+          path: build/app/outputs/mapping/release/missing_rules.txt
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Check real Android release secrets
+        id: release_secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD FIREBASE_DEFINES_JSON GOOGLE_SERVICES_JSON_BASE64; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::Real signed APK/AAB unavailable: secret $name is not configured."
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Prepare real Firebase configuration and upload key
+        if: steps.release_secrets.outputs.available == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          FIREBASE_DEFINES_JSON: ${{ secrets.FIREBASE_DEFINES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/collect-story-upload.jks"
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          google = json.loads(Path("android/app/google-services.json").read_text(encoding="utf-8"))
+          package = google["client"][0]["client_info"]["android_client_info"]["package_name"]
+          if package != "com.wensly.collectstory":
+              raise SystemExit(f"GOOGLE_SERVICES_JSON_BASE64 package mismatch: {package}")
+          defines = json.loads(os.environ["FIREBASE_DEFINES_JSON"])
+          if not isinstance(defines, dict):
+              raise SystemExit("FIREBASE_DEFINES_JSON must be a JSON object")
+          Path("firebase.defines.json").write_text(json.dumps(defines), encoding="utf-8")
+          print("Real Firebase configuration validated for com.wensly.collectstory.")
+          PY
+          {
+            printf 'ANDROID_KEYSTORE_PATH=%s\n' "$RUNNER_TEMP/collect-story-upload.jks"
+            printf 'ANDROID_KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS"
+            printf 'ANDROID_KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'ANDROID_STORE_PASSWORD=%s\n' "$ANDROID_STORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Build signed APK and AAB with real secrets
+        if: steps.release_secrets.outputs.available == 'true'
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          run_with_network_retry flutter build apk --release --dart-define-from-file=firebase.defines.json
+          run_with_network_retry flutter build appbundle --release --dart-define-from-file=firebase.defines.json
+          echo "Signed release APK size: $(stat -c '%s' build/app/outputs/flutter-apk/app-release.apk) bytes"
+          echo "Signed release AAB size: $(stat -c '%s' build/app/outputs/bundle/release/app-release.aab) bytes"
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Build smoke diagnostic APK without R8 (smoke variant only)
+        shell: bash
+        env:
+          COLLECT_STORY_DIAGNOSTIC_NO_MINIFY: "true"
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          cd android
+          run_with_network_retry ./gradlew :app:assembleSmoke --no-daemon
+          cd ..
+          apk="build/app/outputs/apk/smoke/app-smoke.apk"
+          test -s "$apk"
+          echo "Diagnostic APK size: $(stat -c '%s' "$apk") bytes"
+      - name: Upload no-minify diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-smoke-no-minify-apk
+          path: build/app/outputs/apk/smoke/app-smoke.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build arm64 no-minify baseline APK (release/AOT, Impeller default)
+        shell: bash
+        env:
+          COLLECT_STORY_DIAGNOSTIC_NO_MINIFY: "true"
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          cd android
+          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleSmoke --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/arm64-no-minify-gradle.log"
+          cd ..
+          mkdir -p build/diagnostics
+          apk="$(find build/app/outputs/apk/smoke -type f -name '*.apk' -print -quit)"
+          test -n "$apk" && test -s "$apk"
+          output="build/diagnostics/collect-story-android-arm64-no-minify-diagnostic.apk"
+          cp "$apk" "$output"
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
+          echo "No-minify baseline native ABIs: $abis"
+          test "$abis" = "arm64-v8a"
+          unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so$'
+          if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+            echo "::error::No-minify baseline contains kernel_blob.bin; expected Flutter AOT."
+            exit 1
+          fi
+          "$build_tools/apksigner" verify --print-certs "$output"
+          echo "Built smoke (release/AOT): $output"
+      - name: Upload arm64 no-minify baseline APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-arm64-no-minify-diagnostic
+          path: build/diagnostics/collect-story-android-arm64-no-minify-diagnostic.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build matched arm64 release-mode diagnostic APKs (Impeller on/off)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          cd android
+          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
+          cd ..
+          mkdir -p build/diagnostics
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for variant in diagnostic diagnosticOn; do
+            apk="$(find "build/app/outputs/apk/$variant" -type f -name '*.apk' -print -quit)"
+            test -n "$apk" && test -s "$apk"
+            if [ "$variant" = "diagnostic" ]; then
+              output="build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk"
+            else
+              output="build/diagnostics/collect-story-android-arm64-impeller-on-diagnostic.apk"
+            fi
+            cp "$apk" "$output"
+            echo "Flutter variant=$variant; expected Flutter mode=release (AOT); debuggable=false"
+            echo "Diagnostic APK=$output"
+            echo "APK size=$(stat -c '%s' "$output") bytes"
+            "$build_tools/aapt" dump badging "$output" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+            abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
+            echo "APK native ABIs: $abis"
+            test "$abis" = "arm64-v8a"
+            unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so$'
+            if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+              echo "::error::Diagnostic APK contains kernel_blob.bin; expected Flutter AOT."
+              exit 1
+            fi
+            echo "Built $variant (release/AOT verified: libapp.so present, kernel_blob.bin absent)."
+            "$build_tools/apksigner" verify --print-certs "$output"
+          done
+          echo "===== Flutter/Gradle release-mode evidence ====="
+          grep -E 'ANDROID_(SMOKE|DIAGNOSTIC)|compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
+          echo "===== Impeller manifest evidence ====="
+          "$build_tools/aapt" dump xmltree build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk AndroidManifest.xml | grep -A 4 'io.flutter.embedding.android.EnableImpeller'
+          if "$build_tools/aapt" dump xmltree build/diagnostics/collect-story-android-arm64-impeller-on-diagnostic.apk AndroidManifest.xml | grep -q 'io.flutter.embedding.android.EnableImpeller'; then
+            echo "::error::Impeller-on diagnostic unexpectedly overrides the Impeller manifest metadata."
+            exit 1
+          fi
+      - name: Upload arm64 Impeller-off release-mode diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-arm64-impeller-off-diagnostic
+          path: build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload arm64 Impeller-on release-mode diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-arm64-impeller-on-diagnostic
+          path: build/diagnostics/collect-story-android-arm64-impeller-on-diagnostic.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build x86_64 emulator diagnostic APKs (Impeller on/off, release/AOT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          cd android
+          run_with_network_retry ./gradlew --info :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-x64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-x64-gradle.log"
+          cd ..
+          mkdir -p build/diagnostics
+          for variant in diagnostic diagnosticOn; do
+            apk="$(find "build/app/outputs/apk/$variant" -type f -name '*.apk' -print -quit)"
+            test -n "$apk" && test -s "$apk"
+            if [ "$variant" = "diagnostic" ]; then
+              output="build/diagnostics/collect-story-android-x86_64-impeller-off-smoke.apk"
+            else
+              output="build/diagnostics/collect-story-android-x86_64-impeller-on-smoke.apk"
+            fi
+            cp "$apk" "$output"
+            abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
+            echo "$variant emulator APK native ABIs: $abis"
+            test "$abis" = "x86_64"
+            unzip -Z1 "$output" | grep -q '^lib/x86_64/libapp.so$'
+            if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+              echo "::error::x86_64 diagnostic contains kernel_blob.bin; expected Flutter AOT."
+              exit 1
+            fi
+            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$output"
+            echo "Built $variant x86_64 release/AOT APK: $output"
+          done
+          grep -E 'compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-x64-gradle.log"
+      - name: Upload signed Android App Bundle
+        if: steps.release_secrets.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - name: Remove temporary signing/configuration files
+        if: always()
+        run: |
+          rm -f android/app/google-services.json firebase.defines.json
+          rm -f "$RUNNER_TEMP/collect-story-ci-release.jks" "$RUNNER_TEMP/collect-story-upload.jks"
+
+  android-smoke-test:
+    name: Android smoke test (R8 + no-minify diagnostic)
+    needs: android-release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize persistent smoke diagnostics
+        shell: bash
+        run: |
+          mkdir -p smoke-logs
+          {
+            echo "Smoke diagnostics initialized: $(date -u --iso-8601=seconds)"
+            echo "Runner: $RUNNER_OS"
+            echo "Workspace: $GITHUB_WORKSPACE"
+            echo "Emulator priority: API 29 then API 34 / google_apis / x86_64 / pixel_5"
+          } | tee smoke-logs/job-diagnostics.txt
+
+      - name: Enable KVM access
+        shell: bash
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::KVM device /dev/kvm is not available on this runner."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm | tee smoke-logs/kvm-device.txt
+          id | tee -a smoke-logs/kvm-device.txt
+
+      - name: Cache Android emulator AVD
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/avd
+          key: android-avd-${{ runner.os }}-api29-api34-google_apis-x86_64-pixel5-v2
+          restore-keys: |
+            android-avd-${{ runner.os }}-api29-api34-google_apis-x86_64-
+
+      - name: Download R8 release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-release-apk
+          path: artifacts/r8
+
+      - name: Download no-minify diagnostic APK
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-smoke-no-minify-apk
+          path: artifacts/no-minify
+
+      - name: Download Impeller-off diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-off-smoke
+          path: artifacts/impeller-off
+      - name: Download Impeller-on diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-on-smoke
+          path: artifacts/impeller-on
+      - name: Download Impeller-off diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-off-smoke
+          path: artifacts/impeller-off
+      - name: Download Impeller-on diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-on-smoke
+          path: artifacts/impeller-on
+      - name: Run both APKs on Android 10 API 29 emulator (priority)
+        id: api29_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_API_LABEL: api29
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: collect-story-smoke-api29
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash .github/scripts/android-smoke.sh
+
+      - name: Run both APKs on Android API 34 emulator
+        id: api34_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_API_LABEL: api34
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: collect-story-smoke-api34
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash .github/scripts/android-smoke.sh
+
+      - name: Enforce both API smoke-test outcomes
+        if: always()
+        shell: bash
+        run: |
+          status=0
+          if [ "${{ steps.api29_smoke.outcome }}" != "success" ]; then
+            echo "::error::Android API 29 smoke test failed or could not run."
+            status=1
+          fi
+          if [ "${{ steps.api34_smoke.outcome }}" != "success" ]; then
+            echo "::error::Android API 34 smoke test failed or could not run."
+            status=1
+          fi
+          exit "$status"
+
+      - name: Capture emulator and ADB diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p smoke-logs
+          {
+            echo "Diagnostics captured: $(date -u --iso-8601=seconds)"
+            echo "===== adb devices -l ====="
+            adb devices -l 2>&1 || true
+            echo "===== Android SDK API level ====="
+            adb shell getprop ro.build.version.sdk 2>&1 || true
+            echo "===== dumpsys activity ====="
+            adb shell dumpsys activity 2>&1 || true
+            echo "===== KVM device ====="
+            ls -l /dev/kvm 2>&1 || true
+            echo "===== Emulator processes ====="
+            ps -ef | grep -E '[e]mulator|[q]emu' || true
+            echo "===== AVD directory ====="
+            avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+            find "$avd_home" -maxdepth 3 -type f -printf '%p (%s bytes)\n' 2>&1 | head -200 || true
+            echo "===== Android SDK emulator binaries ====="
+            ls -l "$ANDROID_HOME/emulator/emulator" "$ANDROID_HOME/platform-tools/adb" 2>&1 || true
+          } > smoke-logs/emulator-startup-diagnostics.txt
+
+          index=0
+          while IFS= read -r -d '' file; do
+            index=$((index + 1))
+            cp "$file" "smoke-logs/avd-emulator-log-$index.log" || true
+          done < <(find "${ANDROID_AVD_HOME:-$HOME/.android/avd}" -maxdepth 4 -type f \( -name '*.log' -o -name 'emulator*.txt' \) -print0 2>/dev/null)
+
+          find smoke-logs -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort | tee -a smoke-logs/emulator-startup-diagnostics.txt
+
+      - name: Upload emulator startup and app diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-test-diagnostics
+          path: smoke-logs/
+          if-no-files-found: error
+          retention-days: 14
