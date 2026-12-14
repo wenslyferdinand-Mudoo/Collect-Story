@@ -28,10 +28,17 @@ run_smoke() {
   local exception_line=""
   local start_line=1
   local end_line=1
+  local clear_launch_status=0
 
   : > "$status"
   : > "$launches"
   echo "API=$API_LABEL APK=$apk" | tee -a "$status"
+  if [ ! -s "$apk" ]; then
+    echo "result=APK_MISSING" | tee -a "$status"
+    OVERALL_STATUS=1
+    return
+  fi
+
   adb uninstall "$PACKAGE" >> "$status" 2>&1 || true
   adb install -r "$apk" 2>&1 | tee -a "$status"
   install_status=${PIPESTATUS[0]}
@@ -55,7 +62,7 @@ run_smoke() {
     if [ -n "$pid" ] && [ "$launch_status" -eq 0 ]; then
       alive_count=$((alive_count + 1))
     fi
-    adb logcat -d -v threadtime > "$LOG_DIR/${label}-launch-${attempt}-logcat.txt" 2>&1 || true
+    adb logcat -d -v threadtime > "$LOG_DIR/${label}-launch-$attempt-logcat.txt" 2>&1 || true
     adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
     attempt=$((attempt + 1))
   done
@@ -63,7 +70,7 @@ run_smoke() {
   echo "===== pm clear then relaunch =====" | tee -a "$launches"
   adb shell pm clear "$PACKAGE" 2>&1 | tee -a "$launches"
   adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a "$launches"
-  local clear_launch_status=${PIPESTATUS[0]}
+  clear_launch_status=${PIPESTATUS[0]}
   sleep 15
   pid="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
   echo "pm_clear_relaunch_status=$clear_launch_status pid_after_pm_clear=${pid:-<empty>}" | tee -a "$status"
@@ -72,8 +79,8 @@ run_smoke() {
 
   exception_line="$(grep -n -m 1 -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV' "$LOG_DIR/${label}-logcat-full.txt" | cut -d: -f1 || true)"
   if [ -n "$exception_line" ]; then
-    start_line=$((exception_line - 25))
-    end_line=$((exception_line + 25))
+    start_line=$((exception_line - 20))
+    end_line=$((exception_line + 20))
     if [ "$start_line" -lt 1 ]; then start_line=1; fi
     sed -n "${start_line},${end_line}p" "$LOG_DIR/${label}-logcat-full.txt" > "$LOG_DIR/${label}-first-crash.txt"
     fatal_found="YES"
@@ -97,6 +104,8 @@ run_smoke() {
 
 run_smoke r8 artifacts/r8/app-release.apk
 run_smoke no-minify artifacts/no-minify/app-smoke.apk
+run_smoke impeller-off artifacts/impeller-off/app-diagnostic.apk
+run_smoke impeller-on artifacts/impeller-on/app-diagnosticOn.apk
 
 {
   echo "API=$API_LABEL"
