@@ -659,64 +659,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            set +e
-            mkdir -p smoke-logs
-
-            run_smoke() {
-              label="$1"
-              apk="$2"
-              echo "===== Installing $label APK =====" | tee "smoke-logs/$label-status.txt"
-
-              adb install -r "$apk" 2>&1 | tee -a "smoke-logs/$label-status.txt"
-              install_status=${PIPESTATUS[0]}
-              if [ "$install_status" -ne 0 ]; then
-                echo "$label install failed with status $install_status" | tee -a "smoke-logs/$label-status.txt"
-                return 1
-              fi
-
-              adb shell am force-stop com.wensly.collectstory
-              adb logcat -c
-              adb shell monkey -p com.wensly.collectstory 1 2>&1 | tee "smoke-logs/$label-launch.txt"
-              launch_status=${PIPESTATUS[0]}
-              sleep 25
-
-              pid="$(adb shell pidof com.wensly.collectstory 2>/dev/null | tr -d '\r')"
-              adb logcat -d > "smoke-logs/$label-logcat-full.txt"
-              grep -n -m 1 -B 30 -A 40 -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt" > "smoke-logs/$label-first-exception.txt" || true
-              grep -E -i -C 25 'FATAL EXCEPTION|AndroidRuntime|signal|Flutter' "smoke-logs/$label-logcat-full.txt" > "smoke-logs/$label-logcat-filtered.txt" || true
-
-              {
-                echo "launch_status=$launch_status"
-                echo "pid=${pid:-<empty>}"
-                if grep -q -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt"; then
-                  echo "fatal_exception=YES"
-                else
-                  echo "fatal_exception=NO"
-                fi
-              } | tee -a "smoke-logs/$label-status.txt"
-
-              if [ "$launch_status" -ne 0 ] || [ -z "$pid" ] || grep -q -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt"; then
-                echo "$label app failed the startup smoke test." | tee -a "smoke-logs/$label-status.txt"
-                return 1
-              fi
-              echo "$label app remained alive after 25 seconds." | tee -a "smoke-logs/$label-status.txt"
-              return 0
-            }
-
-            run_smoke r8 artifacts/r8/app-release.apk
-            r8_status=$?
-            run_smoke no-minify artifacts/no-minify/app-smoke.apk
-            diagnostic_status=$?
-
-            {
-              echo "R8 smoke status: $r8_status"
-              echo "No-minify diagnostic status: $diagnostic_status"
-            } | tee smoke-logs/summary.txt
-
-            if [ "$r8_status" -ne 0 ] || [ "$diagnostic_status" -ne 0 ]; then
-              exit 1
-            fi
+          script: bash .github/scripts/android-smoke.sh
 
       - name: Capture emulator and ADB diagnostics
         if: always()
@@ -727,6 +670,10 @@ jobs:
             echo "Diagnostics captured: $(date -u --iso-8601=seconds)"
             echo "===== adb devices -l ====="
             adb devices -l 2>&1 || true
+            echo "===== Android SDK API level ====="
+            adb shell getprop ro.build.version.sdk 2>&1 || true
+            echo "===== dumpsys activity ====="
+            adb shell dumpsys activity 2>&1 || true
             echo "===== KVM device ====="
             ls -l /dev/kvm 2>&1 || true
             echo "===== Emulator processes ====="
