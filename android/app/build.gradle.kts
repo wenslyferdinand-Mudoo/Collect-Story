@@ -80,18 +80,32 @@ android {
         // Smoke-only diagnostic variant. The dedicated environment switch is
         // read only for this variant; the distributable release stays minified.
         create("smoke") {
+            // Release/AOT Flutter mode, with R8 disabled only for diagnostics.
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("release")
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
             val disableDiagnosticMinify =
                 System.getenv("COLLECT_STORY_DIAGNOSTIC_NO_MINIFY") == "true"
             isMinifyEnabled = !disableDiagnosticMinify
             isShrinkResources = !disableDiagnosticMinify
         }
 
-        // Isolated physical-device diagnostic build: debug signing, no R8,
-        // and a dedicated manifest overlay. Never used for public releases.
+        // Impeller-off arm64 diagnostic: same release/AOT configuration as
+        // diagnosticOn; only src/diagnostic/AndroidManifest.xml disables Impeller.
         create("diagnostic") {
-            initWith(getByName("debug"))
+            initWith(getByName("release"))
+            isDebuggable = false
+            isJniDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+
+        // Matched Impeller-on control APK; no manifest override is applied.
+        create("diagnosticOn") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            isJniDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             isShrinkResources = false
@@ -115,9 +129,22 @@ flutter { source = "../.." }
 
 tasks.register("printAndroidDiagnosticConfig") {
     doLast {
+        val smoke = android.buildTypes.getByName("smoke")
+        val diagnosticOff = android.buildTypes.getByName("diagnostic")
+        val diagnosticOn = android.buildTypes.getByName("diagnosticOn")
         println("ANDROID_COMPILE_SDK=${android.compileSdk}")
         println("ANDROID_MIN_SDK=${android.defaultConfig.minSdk}")
         println("ANDROID_TARGET_SDK=${android.defaultConfig.targetSdk}")
         println("ANDROID_NDK_VERSION=${android.ndkVersion}")
+        println("ANDROID_SMOKE_DEBUGGABLE=${smoke.isDebuggable}")
+        println("ANDROID_SMOKE_FLUTTER_MODE=${if (smoke.isDebuggable) "debug" else "release"}")
+        println("ANDROID_DIAGNOSTIC_OFF_DEBUGGABLE=${diagnosticOff.isDebuggable}")
+        println("ANDROID_DIAGNOSTIC_OFF_FLUTTER_MODE=${if (diagnosticOff.isDebuggable) "debug" else "release"}")
+        println("ANDROID_DIAGNOSTIC_ON_DEBUGGABLE=${diagnosticOn.isDebuggable}")
+        println("ANDROID_DIAGNOSTIC_ON_FLUTTER_MODE=${if (diagnosticOn.isDebuggable) "debug" else "release"}")
+        println("ANDROID_DIAGNOSTIC_OFF_MINIFY=${diagnosticOff.isMinifyEnabled}")
+        println("ANDROID_DIAGNOSTIC_OFF_SHRINK_RESOURCES=${diagnosticOff.isShrinkResources}")
+        println("ANDROID_DIAGNOSTIC_ON_MINIFY=${diagnosticOn.isMinifyEnabled}")
+        println("ANDROID_DIAGNOSTIC_ON_SHRINK_RESOURCES=${diagnosticOn.isShrinkResources}")
     }
 }
