@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
+import 'package:firebase_core/firebase_core.dart';
 import 'package:logger/logger.dart';
+
+import '../../../core/constants/env_config.dart';
 
 /// Client access to the profile document only.
 ///
@@ -11,7 +14,11 @@ class FirestoreUserService {
   FirestoreUserService({
     FirebaseFirestore? firestore,
     Logger? logger,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+  })  : _firestore = firestore ??
+            FirebaseFirestore.instanceFor(
+              app: Firebase.app(),
+              databaseId: EnvConfig.firestoreDatabaseId,
+            ),
         _logger = logger ?? Logger();
 
   final FirebaseFirestore _firestore;
