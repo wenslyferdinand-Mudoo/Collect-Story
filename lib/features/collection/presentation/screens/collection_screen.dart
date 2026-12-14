@@ -293,7 +293,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             ),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 220,
+                height: 230,
                 child: ListView.separated(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   scrollDirection: Axis.horizontal,
@@ -322,7 +322,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             ),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 86,
+                height: 96,
                 child: ListView.separated(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   scrollDirection: Axis.horizontal,
@@ -1211,7 +1211,10 @@ class _RecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final poster = TmdbImage.poster(item.content?.posterPath, size: 'w500');
+    final poster = TmdbImage.poster(
+      item.content?.posterPath ?? item.posterPath,
+      size: 'w500',
+    );
     final rating = item.content?.rating;
     return GestureDetector(
       onTap: () => context.push(
@@ -1270,7 +1273,9 @@ class _RecentCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              item.content?.title ?? 'Sans titre',
+              item.title.isNotEmpty
+                  ? item.title
+                  : item.content?.title ?? 'Sans titre',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

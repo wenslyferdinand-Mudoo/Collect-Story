@@ -437,7 +437,7 @@ class BackendApiService {
     int limit = 100,
   }) async {
     return _dio.get<List<dynamic>>(
-      '/api/v1/viewing-history',
+      '/api/v1/viewing-history/',
       queryParameters: {
         if (contentId != null) 'content_id': contentId,
         if (contentType != null) 'content_type': contentType,
@@ -450,7 +450,7 @@ class BackendApiService {
     Map<String, dynamic> body,
   ) async {
     return _dio.post<Map<String, dynamic>>(
-      '/api/v1/viewing-history',
+      '/api/v1/viewing-history/',
       data: body,
     );
   }

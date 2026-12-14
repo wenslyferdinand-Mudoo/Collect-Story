@@ -1049,11 +1049,12 @@ class _DonutLegendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GlassCard(
-      child: Row(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           SizedBox(
-            width: 128,
-            height: 128,
+            width: 96,
+            height: 96,
             child: CustomPaint(
               painter: _DonutPainter(
                 data.map((e) => e.value).toList(growable: false),
@@ -1062,11 +1063,10 @@ class _DonutLegendCard extends StatelessWidget {
               child: const SizedBox.expand(),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(data.length, (index) {
+          const SizedBox(height: 10),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(data.length, (index) {
                 final value = data[index];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 4),
@@ -1102,7 +1102,6 @@ class _DonutLegendCard extends StatelessWidget {
                   ),
                 );
               }),
-            ),
           ),
         ],
       ),
