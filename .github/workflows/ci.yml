@@ -280,6 +280,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle-wrapper.properties', '**/gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -305,7 +314,7 @@ jobs:
                 rm -f "$logfile"
                 return 0
               fi
-              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Connection reset|Read timed out|Temporary failure in name resolution|UnknownHostException' "$logfile" && [ "$attempt" -lt 5 ]; then
+              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|POST) .* (429|5[0-9][0-9])|Connection reset|Connection timed out|Read timed out|SocketTimeoutException|Temporary failure in name resolution|UnknownHostException|Could not resolve host|No route to host|Network is unreachable|Connection refused|Remote host terminated the handshake' "$logfile" && [ "$attempt" -lt 5 ];
                 echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/5); retrying."
                 rm -f "$logfile"
                 sleep $((attempt * 15))
@@ -603,13 +612,28 @@ jobs:
           abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
           echo "No-minify baseline native ABIs: $abis"
           test "$abis" = "arm64-v8a"
-          unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so        shell: bash
+          unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so$'
+          if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+            echo "::error::No-minify baseline contains kernel_blob.bin; expected Flutter AOT."
+            exit 1
+          fi
+          "$build_tools/apksigner" verify --print-certs "$output"
+          echo "Built smoke (release/AOT): $output"
+      - name: Upload arm64 no-minify baseline APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-arm64-no-minify-diagnostic
+          path: build/diagnostics/collect-story-android-arm64-no-minify-diagnostic.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build matched arm64 release-mode diagnostic APKs (Impeller on/off)
+        shell: bash
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/gradle-network-retry.sh"
           dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
           cd android
-          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-gradle.log"
+          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
           cd ..
           mkdir -p build/diagnostics
           build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -629,12 +653,18 @@ jobs:
             abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
             echo "APK native ABIs: $abis"
             test "$abis" = "arm64-v8a"
-            unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so
+            unzip -Z1 "$output" | grep -q '^lib/arm64-v8a/libapp.so$'
+            if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+              echo "::error::Diagnostic APK contains kernel_blob.bin; expected Flutter AOT."
+              exit 1
+            fi
+            echo "Built $variant (release/AOT verified: libapp.so present, kernel_blob.bin absent)."
+            "$build_tools/apksigner" verify --print-certs "$output"
           done
           echo "===== Flutter/Gradle release-mode evidence ====="
-          grep -E 'ANDROID_(SMOKE|DIAGNOSTIC)|compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-gradle.log" || true
+          grep -E 'ANDROID_(SMOKE|DIAGNOSTIC)|compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
           echo "===== Impeller manifest evidence ====="
-          "$build_tools/aapt" dump xmltree build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk AndroidManifest.xml | grep -A 3 'io.flutter.embedding.android.EnableImpeller'
+          "$build_tools/aapt" dump xmltree build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk AndroidManifest.xml | grep -A 4 'io.flutter.embedding.android.EnableImpeller'
           if "$build_tools/aapt" dump xmltree build/diagnostics/collect-story-android-arm64-impeller-on-diagnostic.apk AndroidManifest.xml | grep -q 'io.flutter.embedding.android.EnableImpeller'; then
             echo "::error::Impeller-on diagnostic unexpectedly overrides the Impeller manifest metadata."
             exit 1
@@ -653,6 +683,37 @@ jobs:
           path: build/diagnostics/collect-story-android-arm64-impeller-on-diagnostic.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Build x86_64 emulator diagnostic APKs (Impeller on/off, release/AOT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          cd android
+          run_with_network_retry ./gradlew --info :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-x64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-x64-gradle.log"
+          cd ..
+          mkdir -p build/diagnostics
+          for variant in diagnostic diagnosticOn; do
+            apk="$(find "build/app/outputs/apk/$variant" -type f -name '*.apk' -print -quit)"
+            test -n "$apk" && test -s "$apk"
+            if [ "$variant" = "diagnostic" ]; then
+              output="build/diagnostics/collect-story-android-x86_64-impeller-off-smoke.apk"
+            else
+              output="build/diagnostics/collect-story-android-x86_64-impeller-on-smoke.apk"
+            fi
+            cp "$apk" "$output"
+            abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
+            echo "$variant emulator APK native ABIs: $abis"
+            test "$abis" = "x86_64"
+            unzip -Z1 "$output" | grep -q '^lib/x86_64/libapp.so$'
+            if unzip -Z1 "$output" | grep -q 'assets/flutter_assets/kernel_blob.bin'; then
+              echo "::error::x86_64 diagnostic contains kernel_blob.bin; expected Flutter AOT."
+              exit 1
+            fi
+            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$output"
+            echo "Built $variant x86_64 release/AOT APK: $output"
+          done
+          grep -E 'compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-x64-gradle.log"
       - name: Upload signed Android App Bundle
         if: steps.release_secrets.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -720,6 +781,16 @@ jobs:
           name: collect-story-android-smoke-no-minify-apk
           path: artifacts/no-minify
 
+      - name: Download Impeller-off diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-off-smoke
+          path: artifacts/impeller-off
+      - name: Download Impeller-on diagnostic APK for emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-on-smoke
+          path: artifacts/impeller-on
       - name: Run both APKs on Android 10 API 29 emulator (priority)
         id: api29_smoke
         continue-on-error: true
