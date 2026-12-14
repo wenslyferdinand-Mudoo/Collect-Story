@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, fix/lot-c-docker-android-20261212]
   pull_request:
     branches: [main, master, develop]
 
