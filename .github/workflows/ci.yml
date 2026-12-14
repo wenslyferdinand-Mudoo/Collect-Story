@@ -600,70 +600,158 @@ jobs:
     name: Android smoke test (R8 + no-minify diagnostic)
     needs: android-release-build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    env:
+      ANDROID_AVD_HOME: ~/.android/avd
     steps:
+      - name: Initialize persistent smoke diagnostics
+        shell: bash
+        run: |
+          mkdir -p smoke-logs
+          {
+            echo "Smoke diagnostics initialized: $(date -u --iso-8601=seconds)"
+            echo "Runner: $RUNNER_OS"
+            echo "Workspace: $GITHUB_WORKSPACE"
+            echo "Expected emulator: API 34 / google_apis / x86_64 / pixel_5"
+          } | tee smoke-logs/job-diagnostics.txt
+
+      - name: Enable KVM access
+        shell: bash
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::KVM device /dev/kvm is not available on this runner."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm | tee smoke-logs/kvm-device.txt
+          id | tee -a smoke-logs/kvm-device.txt
+
+      - name: Cache Android emulator AVD
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/avd
+          key: android-avd-${{ runner.os }}-api34-google_apis-x86_64-pixel5-v1
+          restore-keys: |
+            android-avd-${{ runner.os }}-api34-google_apis-x86_64-
+
       - name: Download R8 release APK
         uses: actions/download-artifact@v4
         with:
           name: collect-story-android-release-apk
           path: artifacts/r8
+
       - name: Download no-minify diagnostic APK
         uses: actions/download-artifact@v4
         with:
           name: collect-story-android-smoke-no-minify-apk
           path: artifacts/no-minify
-      - name: Run both APKs on Android API 34 emulator
+
+      - name: Run both APKs on one Android API 34 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
+          target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_5
+          avd-name: collect-story-smoke-api34
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
+          emulator-boot-timeout: 900
           script: |
             set +e
             mkdir -p smoke-logs
+
             run_smoke() {
               label="$1"
               apk="$2"
-              echo "===== Installing $label APK ====="
-              adb install -r "$apk"
-              install_status=$?
+              echo "===== Installing $label APK =====" | tee "smoke-logs/$label-status.txt"
+
+              adb install -r "$apk" 2>&1 | tee -a "smoke-logs/$label-status.txt"
+              install_status=${PIPESTATUS[0]}
               if [ "$install_status" -ne 0 ]; then
-                echo "$label install failed with status $install_status" | tee "smoke-logs/$label-status.txt"
+                echo "$label install failed with status $install_status" | tee -a "smoke-logs/$label-status.txt"
                 return 1
               fi
+
               adb shell am force-stop com.wensly.collectstory
               adb logcat -c
-              adb shell monkey -p com.wensly.collectstory 1
-              launch_status=$?
+              adb shell monkey -p com.wensly.collectstory 1 2>&1 | tee "smoke-logs/$label-launch.txt"
+              launch_status=${PIPESTATUS[0]}
               sleep 25
+
               pid="$(adb shell pidof com.wensly.collectstory 2>/dev/null | tr -d '\r')"
               adb logcat -d > "smoke-logs/$label-logcat-full.txt"
+              grep -n -m 1 -B 30 -A 40 -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt" > "smoke-logs/$label-first-exception.txt" || true
               grep -E -i -C 25 'FATAL EXCEPTION|AndroidRuntime|signal|Flutter' "smoke-logs/$label-logcat-full.txt" > "smoke-logs/$label-logcat-filtered.txt" || true
+
               {
                 echo "launch_status=$launch_status"
                 echo "pid=${pid:-<empty>}"
-              } | tee "smoke-logs/$label-status.txt"
-              if [ "$launch_status" -ne 0 ] || [ -z "$pid" ]; then
-                echo "$label app did not remain alive after 25 seconds."
+                if grep -q -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt"; then
+                  echo "fatal_exception=YES"
+                else
+                  echo "fatal_exception=NO"
+                fi
+              } | tee -a "smoke-logs/$label-status.txt"
+
+              if [ "$launch_status" -ne 0 ] || [ -z "$pid" ] || grep -q -E 'FATAL EXCEPTION|Fatal signal' "smoke-logs/$label-logcat-full.txt"; then
+                echo "$label app failed the startup smoke test." | tee -a "smoke-logs/$label-status.txt"
                 return 1
               fi
+              echo "$label app remained alive after 25 seconds." | tee -a "smoke-logs/$label-status.txt"
               return 0
             }
+
             run_smoke r8 artifacts/r8/app-release.apk
             r8_status=$?
             run_smoke no-minify artifacts/no-minify/app-smoke.apk
             diagnostic_status=$?
-            echo "R8 smoke status: $r8_status"
-            echo "No-minify diagnostic status: $diagnostic_status"
+
+            {
+              echo "R8 smoke status: $r8_status"
+              echo "No-minify diagnostic status: $diagnostic_status"
+            } | tee smoke-logs/summary.txt
+
             if [ "$r8_status" -ne 0 ] || [ "$diagnostic_status" -ne 0 ]; then
               exit 1
             fi
-      - name: Upload emulator logcat diagnostics
+
+      - name: Capture emulator and ADB diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p smoke-logs
+          {
+            echo "Diagnostics captured: $(date -u --iso-8601=seconds)"
+            echo "===== adb devices -l ====="
+            adb devices -l 2>&1 || true
+            echo "===== KVM device ====="
+            ls -l /dev/kvm 2>&1 || true
+            echo "===== Emulator processes ====="
+            ps -ef | grep -E '[e]mulator|[q]emu' || true
+            echo "===== AVD directory ====="
+            find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' 2>&1 | head -200 || true
+            echo "===== Android SDK emulator binaries ====="
+            ls -l "$ANDROID_HOME/emulator/emulator" "$ANDROID_HOME/platform-tools/adb" 2>&1 || true
+          } > smoke-logs/emulator-startup-diagnostics.txt
+
+          index=0
+          while IFS= read -r -d '' file; do
+            index=$((index + 1))
+            cp "$file" "smoke-logs/avd-emulator-log-$index.log" || true
+          done < <(find "$ANDROID_AVD_HOME" -maxdepth 4 -type f \( -name '*.log' -o -name 'emulator*.txt' \) -print0 2>/dev/null)
+
+          find smoke-logs -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort | tee -a smoke-logs/emulator-startup-diagnostics.txt
+
+      - name: Upload emulator startup and app diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-smoke-test-logcat
+          name: android-smoke-test-diagnostics
           path: smoke-logs/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
