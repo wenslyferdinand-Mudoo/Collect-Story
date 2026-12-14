@@ -66,14 +66,6 @@ android {
         }
     }
 
-    flavorDimensions += "diagnostic"
-    productFlavors {
-        create("deviceDiagnostic") {
-            dimension = "diagnostic"
-            // Isolated, non-release diagnostic variant; no production behavior changes.
-        }
-    }
-
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
@@ -95,6 +87,15 @@ android {
             isMinifyEnabled = !disableDiagnosticMinify
             isShrinkResources = !disableDiagnosticMinify
         }
+
+        // Isolated physical-device diagnostic build: debug signing, no R8,
+        // and a dedicated manifest overlay. Never used for public releases.
+        create("diagnostic") {
+            initWith(getByName("debug"))
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
     }
 }
 
@@ -111,3 +112,12 @@ dependencies {
 }
 
 flutter { source = "../.." }
+
+tasks.register("printAndroidDiagnosticConfig") {
+    doLast {
+        println("ANDROID_COMPILE_SDK=${android.compileSdk}")
+        println("ANDROID_MIN_SDK=${android.defaultConfig.minSdk}")
+        println("ANDROID_TARGET_SDK=${android.defaultConfig.targetSdk}")
+        println("ANDROID_NDK_VERSION=${android.ndkVersion}")
+    }
+}
