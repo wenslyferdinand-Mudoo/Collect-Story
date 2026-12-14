@@ -66,6 +66,14 @@ android {
         }
     }
 
+    flavorDimensions += "diagnostic"
+    productFlavors {
+        create("deviceDiagnostic") {
+            dimension = "diagnostic"
+            // Isolated, non-release diagnostic variant; no production behavior changes.
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
