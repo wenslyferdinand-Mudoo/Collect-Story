@@ -601,8 +601,6 @@ jobs:
     needs: android-release-build
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      ANDROID_AVD_HOME: ~/.android/avd
     steps:
       - name: Initialize persistent smoke diagnostics
         shell: bash
@@ -734,7 +732,8 @@ jobs:
             echo "===== Emulator processes ====="
             ps -ef | grep -E '[e]mulator|[q]emu' || true
             echo "===== AVD directory ====="
-            find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' 2>&1 | head -200 || true
+            avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+            find "$avd_home" -maxdepth 3 -type f -printf '%p (%s bytes)\n' 2>&1 | head -200 || true
             echo "===== Android SDK emulator binaries ====="
             ls -l "$ANDROID_HOME/emulator/emulator" "$ANDROID_HOME/platform-tools/adb" 2>&1 || true
           } > smoke-logs/emulator-startup-diagnostics.txt
@@ -743,7 +742,7 @@ jobs:
           while IFS= read -r -d '' file; do
             index=$((index + 1))
             cp "$file" "smoke-logs/avd-emulator-log-$index.log" || true
-          done < <(find "$ANDROID_AVD_HOME" -maxdepth 4 -type f \( -name '*.log' -o -name 'emulator*.txt' \) -print0 2>/dev/null)
+          done < <(find "${ANDROID_AVD_HOME:-$HOME/.android/avd}" -maxdepth 4 -type f \( -name '*.log' -o -name 'emulator*.txt' \) -print0 2>/dev/null)
 
           find smoke-logs -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort | tee -a smoke-logs/emulator-startup-diagnostics.txt
 
