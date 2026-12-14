@@ -314,7 +314,7 @@ jobs:
                 rm -f "$logfile"
                 return 0
               fi
-              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|POST) .* (429|5[0-9][0-9])|Connection reset|Connection timed out|Read timed out|SocketTimeoutException|Temporary failure in name resolution|UnknownHostException|Could not resolve host|No route to host|Network is unreachable|Connection refused|Remote host terminated the handshake' "$logfile" && [ "$attempt" -lt 5 ] then
+              if grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests|Too Many Requests|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]|Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|POST) .* (429|5[0-9][0-9])|Connection reset|Connection timed out|Read timed out|SocketTimeoutException|Temporary failure in name resolution|UnknownHostException|Could not resolve host|No route to host|Network is unreachable|Connection refused|Remote host terminated the handshake' "$logfile" && [ "$attempt" -lt 5 ]; then
                 echo "::warning::Transient Gradle/Maven download failure (attempt $attempt/5); retrying."
                 rm -f "$logfile"
                 sleep $((attempt * 15))
