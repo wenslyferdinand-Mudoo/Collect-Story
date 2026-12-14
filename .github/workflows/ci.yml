@@ -583,6 +583,29 @@ jobs:
           path: build/app/outputs/apk/smoke/app-smoke.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Build arm64 Impeller-off diagnostic APK (debug signing, no minification)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/gradle-network-retry.sh"
+          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          cd android
+          run_with_network_retry ./gradlew :app:printAndroidDiagnosticConfig :app:processDiagnosticMainManifest :app:assembleDiagnostic --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines"
+          cd ..
+          mkdir -p build/diagnostics
+          apk="$(find build/app/outputs/apk/diagnostic -type f -name '*.apk' -print -quit)"
+          test -n "$apk" && test -s "$apk"
+          cp "$apk" build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk
+          echo "Diagnostic APK: build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk"
+          echo "APK size: $(stat -c '%s' build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk) bytes"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+          unzip -l build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk | grep -E 'lib/(arm64-v8a|x86|x86_64)/' || true
+      - name: Upload isolated arm64 Impeller-off diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-arm64-impeller-off-diagnostic
+          path: build/diagnostics/collect-story-android-arm64-impeller-off-diagnostic.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload signed Android App Bundle
         if: steps.release_secrets.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -613,7 +636,7 @@ jobs:
             echo "Smoke diagnostics initialized: $(date -u --iso-8601=seconds)"
             echo "Runner: $RUNNER_OS"
             echo "Workspace: $GITHUB_WORKSPACE"
-            echo "Expected emulator: API 34 / google_apis / x86_64 / pixel_5"
+            echo "Emulator priority: API 29 then API 34 / google_apis / x86_64 / pixel_5"
           } | tee smoke-logs/job-diagnostics.txt
 
       - name: Enable KVM access
@@ -634,9 +657,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/avd
-          key: android-avd-${{ runner.os }}-api34-google_apis-x86_64-pixel5-v1
+          key: android-avd-${{ runner.os }}-api29-api34-google_apis-x86_64-pixel5-v2
           restore-keys: |
-            android-avd-${{ runner.os }}-api34-google_apis-x86_64-
+            android-avd-${{ runner.os }}-api29-api34-google_apis-x86_64-
 
       - name: Download R8 release APK
         uses: actions/download-artifact@v4
@@ -650,19 +673,56 @@ jobs:
           name: collect-story-android-smoke-no-minify-apk
           path: artifacts/no-minify
 
-      - name: Run both APKs on one Android API 34 emulator
+      - name: Run both APKs on Android 10 API 29 emulator (priority)
+        id: api29_smoke
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_API_LABEL: api29
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: collect-story-smoke-api29
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash .github/scripts/android-smoke.sh
+
+      - name: Run both APKs on Android API 34 emulator
+        id: api34_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_API_LABEL: api34
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_5
           avd-name: collect-story-smoke-api34
-          force-avd-creation: false
+          force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash .github/scripts/android-smoke.sh
+
+      - name: Enforce both API smoke-test outcomes
+        if: always()
+        shell: bash
+        run: |
+          status=0
+          if [ "${{ steps.api29_smoke.outcome }}" != "success" ]; then
+            echo "::error::Android API 29 smoke test failed or could not run."
+            status=1
+          fi
+          if [ "${{ steps.api34_smoke.outcome }}" != "success" ]; then
+            echo "::error::Android API 34 smoke test failed or could not run."
+            status=1
+          fi
+          exit "$status"
 
       - name: Capture emulator and ADB diagnostics
         if: always()
