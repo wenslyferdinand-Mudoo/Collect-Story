@@ -102,10 +102,10 @@ jobs:
           cache: true
 
       - name: pub get
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Format check
-        run: dart format --output=none --set-exit-if-changed lib test || true
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos
@@ -147,9 +147,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Lint (flake8)
-        run: flake8 app main.py --max-line-length=120 --extend-ignore=E203,W503 || true
+        run: flake8 app main.py --max-line-length=120 --extend-ignore=E203,W503
 
       - name: Type check (mypy)
+        # TODO lot 4B : rendre bloquant après correction des erreurs Mypy (84 au run #242)
         run: mypy --ignore-missing-imports --no-strict-optional app main.py || true
 
       - name: pytest
