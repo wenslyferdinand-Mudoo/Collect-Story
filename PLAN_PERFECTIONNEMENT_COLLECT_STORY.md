@@ -501,3 +501,10 @@ La sécurité, l'intégrité des données, la fiabilité et la préservation des
 4. Ne pas fusionner #15/#16 ni les PR dépendantes de #14 avant validation opérationnelle, checks verts à jour, revues et protections GitHub.
 
 **État LOT 4A au 15 décembre 2026 : sujet 1 VALIDÉ côté CI ; sujet 2 BLOQUÉ ; sujet 3 NON COMMENCÉ. Aucun statut de production n'est déduit des tests CI.**
+
+
+### 38.7 Vérification CI des mises à jour documentaires
+
+- Le commit du plan `512eb668a9de6e44d6d33504b04150c266dda704` a été contrôlé par le run [#243](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465224115) : 5/5 jobs terminés avec succès.
+- Le commit de mémoire `9c83dd359401b3377fcca17084d8707b3ef7c301` a été contrôlé par le run [#244](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465228059) : 5/5 jobs terminés avec succès.
+- Ces checks valident les workflows sur les commits documentaires concernés ; ils ne valident ni un déploiement de production ni les contrôles opérationnels Firestore.
