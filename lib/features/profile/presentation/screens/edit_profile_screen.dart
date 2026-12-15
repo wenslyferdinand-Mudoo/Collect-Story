@@ -132,7 +132,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     final t = v?.trim() ?? '';
                     if (t.isEmpty) return null;
                     final uri = Uri.tryParse(t);
-                    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+                    if (uri == null ||
+                        !t.startsWith('https://') ||
+                        !uri.hasAuthority) {
                       return 'URL invalide';
                     }
                     return null;

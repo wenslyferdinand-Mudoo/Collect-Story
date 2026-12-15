@@ -5,8 +5,6 @@ Server-side TMDb API integration with caching
 
 import httpx
 from typing import Optional, Dict, Any
-from functools import lru_cache
-
 from app.core.config import settings
 
 

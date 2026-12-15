@@ -32,6 +32,7 @@ COPY --from=builder /root/.local /root/.local
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
+    tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # Make sure scripts in .local are usable

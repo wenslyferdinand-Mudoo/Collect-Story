@@ -1,14 +1,13 @@
-"""
-Collect Story - FastAPI Security Middleware
-Rate limiting, CORS, security headers, and request logging
-"""
-
+"""FastAPI middleware: trusted proxy handling, token-bucket rate limiting and security headers."""
+import ipaddress
+import logging
 import time
 import uuid
-from typing import Callable, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -16,267 +15,253 @@ from app.core.config import settings
 from app.core.logging_config import request_id_ctx
 from app.core.security import get_security_headers, get_rate_limit_key
 
+logger = logging.getLogger(__name__)
 
-# ====================
-# Request ID Middleware
-# ====================
+_TOKEN_BUCKET_LUA = """
+local values = redis.call('HMGET', KEYS[1], 'tokens', 'updated')
+local capacity = tonumber(ARGV[1])
+local refill_rate = tonumber(ARGV[2])
+local parts = redis.call('TIME')
+local now = tonumber(parts[1]) + tonumber(parts[2]) / 1000000
+local tokens = tonumber(values[1])
+local updated = tonumber(values[2])
+if tokens == nil then
+  tokens = capacity
+  updated = now
+else
+  tokens = math.min(capacity, tokens + math.max(0, now - updated) * refill_rate)
+end
+local allowed = 0
+if tokens >= 1 then
+  tokens = tokens - 1
+  allowed = 1
+end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'updated', now)
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[3]))
+local retry_after = 0
+if allowed == 0 then retry_after = math.ceil((1 - tokens) / refill_rate) end
+return {allowed, tokens, retry_after}
+"""
+
+
+def _is_trusted_proxy(remote_addr: Optional[str], trusted_proxy_ips: List[str]) -> bool:
+    if not remote_addr:
+        return False
+    try:
+        address = ipaddress.ip_address(remote_addr)
+        return any(address in ipaddress.ip_network(value, strict=False) for value in trusted_proxy_ips)
+    except ValueError:
+        return False
+
+
+def get_client_ip(request: Request, trust_proxy_headers: bool = False,
+                  trusted_proxy_ips: Optional[List[str]] = None) -> str:
+    """Use X-Forwarded-For only when enabled and sent by an explicitly trusted peer."""
+    peer = request.client.host if request.client else None
+    trusted = trusted_proxy_ips or []
+    forwarded = request.headers.get("X-Forwarded-For")
+    if not (trust_proxy_headers and _is_trusted_proxy(peer, trusted) and forwarded):
+        return peer or "unknown"
+    try:
+        chain = [str(ipaddress.ip_address(part.strip())) for part in forwarded.split(",")]
+    except ValueError:
+        return peer or "unknown"
+    for address in reversed(chain):
+        if not _is_trusted_proxy(address, trusted):
+            return address
+    return chain[0] if chain else (peer or "unknown")
+
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
-    """
-    Generate (or accept from upstream) a unique request id and propagate it
-    via a contextvar so all log lines and the response header carry it.
-
-    Header:
-        Incoming  X-Request-Id  → reused if present (LB / proxy correlation).
-        Outgoing  X-Request-Id  → always set.
-    """
-
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        rid = request.headers.get("X-Request-Id") or uuid.uuid4().hex
-        token = request_id_ctx.set(rid)
-        request.state.request_id = rid
+        request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+        token = request_id_ctx.set(request_id)
+        request.state.request_id = request_id
         try:
             response = await call_next(request)
         finally:
             request_id_ctx.reset(token)
-        response.headers["X-Request-Id"] = rid
+        response.headers["X-Request-Id"] = request_id
         return response
 
-
-# ====================
-# Security Headers Middleware
-# ====================
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Add security headers to all responses"""
-
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         response = await call_next(request)
-
-        # Add security headers
-        headers = get_security_headers()
-        for header, value in headers.items():
+        for header, value in get_security_headers().items():
             response.headers[header] = value
-
         return response
 
-
-# ====================
-# Rate Limiting Middleware
-# ====================
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Simple in-memory rate limiting middleware"""
+    """Atomic Redis token bucket, with a configurable in-process fallback."""
 
-    def __init__(self, app: FastAPI, requests_per_minute: int = 100, burst_size: int = 20):
+    def __init__(self, app, requests_per_minute: int = 100, burst_size: int = 20,
+                 storage_backend: str = "redis", redis_url: Optional[str] = None,
+                 redis_fallback: bool = True, trust_proxy_headers: bool = False,
+                 trusted_proxy_ips: Optional[List[str]] = None):
         super().__init__(app)
+        if requests_per_minute < 1 or burst_size < 1:
+            raise ValueError("Rate limit and burst size must be positive")
+        if storage_backend not in {"redis", "memory"}:
+            raise ValueError("storage_backend must be 'redis' or 'memory'")
         self.requests_per_minute = requests_per_minute
         self.burst_size = burst_size
-        self.requests = {}  # In-memory storage (use Redis in production)
+        self.refill_rate = requests_per_minute / 60.0
+        self.storage_backend = storage_backend
+        self.redis_fallback = redis_fallback
+        self.trust_proxy_headers = trust_proxy_headers
+        self.trusted_proxy_ips = trusted_proxy_ips or []
+        self._buckets: Dict[str, Tuple[float, float]] = {}
+        self._redis = None
+        self._redis_failed = False
+        if storage_backend == "redis":
+            try:
+                from redis.asyncio import Redis
+                self._redis = Redis.from_url(
+                    redis_url or "redis://localhost:6379/0",
+                    decode_responses=False, socket_connect_timeout=1, socket_timeout=1,
+                )
+            except Exception:
+                self._redis_failed = True
+                logger.exception("Unable to initialize Redis rate-limit storage")
+
+    def _consume_memory(self, key: str, now: Optional[float] = None) -> Tuple[bool, int, int]:
+        current = now if now is not None else time.monotonic()
+        tokens, updated = self._buckets.get(key, (float(self.burst_size), current))
+        tokens = min(float(self.burst_size), tokens + max(0.0, current - updated) * self.refill_rate)
+        allowed = tokens >= 1.0
+        if allowed:
+            tokens -= 1.0
+        self._buckets[key] = (tokens, current)
+        if len(self._buckets) > 10000:
+            expiry = self.burst_size / self.refill_rate
+            self._buckets = {k: v for k, v in self._buckets.items() if current - v[1] < expiry}
+        retry = 0 if allowed else max(1, int((1.0 - tokens) / self.refill_rate + 0.999))
+        return allowed, int(tokens), retry
+
+    async def _consume(self, key: str) -> Tuple[bool, int, int]:
+        if self.storage_backend == "redis" and not self._redis_failed and self._redis is not None:
+            try:
+                ttl_ms = max(60000, int(self.burst_size / self.refill_rate * 2000))
+                result = await self._redis.eval(
+                    _TOKEN_BUCKET_LUA, 1, key, self.burst_size, self.refill_rate, ttl_ms
+                )
+                return bool(int(result[0])), int(float(result[1])), int(result[2])
+            except Exception:
+                if not self.redis_fallback:
+                    logger.exception("Redis rate-limit storage unavailable; failing closed")
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Rate limiting service unavailable",
+                    )
+                self._redis_failed = True
+                logger.exception("Redis rate-limit storage unavailable; using memory fallback")
+        return self._consume_memory(key)
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Skip rate limiting for health and docs (and the new readiness probe).
-        if request.url.path in {
-            "/health",
-            "/health/ready",
-            "/health/auth",
-            "/docs",
-            "/redoc",
-            "/openapi.json",
-        }:
+        if request.url.path in {"/health", "/health/ready", "/health/auth", "/docs", "/redoc", "/openapi.json"}:
             return await call_next(request)
-
-        # Get client identifier — `request.client` can be None in some proxy
-        # configurations, so guard against AttributeError.
-        forwarded = request.headers.get("X-Forwarded-For")
-        client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else "unknown")
-        )
+        client_ip = get_client_ip(request, self.trust_proxy_headers, self.trusted_proxy_ips)
         user_id = getattr(request.state, "user_id", None)
         key = get_rate_limit_key(user_id, client_ip)
-
-        # Check rate limit (simplified - use Redis in production)
-        current_time = time.time()
-        window_start = current_time - 60  # 1 minute window
-
-        # Clean old requests
-        if key in self.requests:
-            self.requests[key] = [t for t in self.requests[key] if t > window_start]
-        else:
-            self.requests[key] = []
-
-        # Check limit
-        if len(self.requests[key]) >= self.requests_per_minute:
-            from fastapi import HTTPException, status
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded. Please try again later.",
-                headers={"Retry-After": "60"}
+        try:
+            allowed, remaining, retry_after = await self._consume(key)
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
             )
-
-        # Record request
-        self.requests[key].append(current_time)
-
-        # Add rate limit headers
+        if not allowed:
+            return JSONResponse(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                content={"detail": "Rate limit exceeded. Please try again later."},
+                headers={"Retry-After": str(retry_after)},
+            )
         response = await call_next(request)
         response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
-        response.headers["X-RateLimit-Remaining"] = str(
-            max(0, self.requests_per_minute - len(self.requests[key]))
-        )
-
+        response.headers["X-RateLimit-Burst"] = str(self.burst_size)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response
 
 
-# ====================
-# Request Logging Middleware
-# ====================
-
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    """Log all requests with timing and metadata"""
-
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        start_time = time.time()
-
-        # Log request
+        started = time.time()
         import structlog
-        logger = structlog.get_logger("http")
-
-        # Get request details (resilient to None request.client / proxy chains).
-        forwarded = request.headers.get("X-Forwarded-For")
-        client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else "unknown")
-        )
+        logger_http = structlog.get_logger("http")
+        client_ip = get_client_ip(request, settings.TRUST_PROXY_HEADERS, settings.trusted_proxy_ips)
         user_agent = request.headers.get("User-Agent", "Unknown")
-
         try:
             response = await call_next(request)
-            process_time = time.time() - start_time
-
-            # Log successful request
-            logger.info(
-                "Request completed",
-                method=request.method,
-                path=request.url.path,
-                status_code=response.status_code,
-                duration_ms=round(process_time * 1000, 2),
-                client_ip=client_ip,
-                user_agent=user_agent,
+            elapsed = time.time() - started
+            logger_http.info(
+                "Request completed", method=request.method, path=request.url.path,
+                status_code=response.status_code, duration_ms=round(elapsed * 1000, 2),
+                client_ip=client_ip, user_agent=user_agent,
             )
-
-            # Add timing header
-            response.headers["X-Process-Time"] = str(round(process_time, 3))
+            response.headers["X-Process-Time"] = str(round(elapsed, 3))
             return response
-
-        except Exception as e:
-            process_time = time.time() - start_time
-            logger.error(
-                "Request failed",
-                method=request.method,
-                path=request.url.path,
-                error=str(e),
-                duration_ms=round(process_time * 1000, 2),
+        except Exception as exc:
+            logger_http.error(
+                "Request failed", method=request.method, path=request.url.path,
+                error=str(exc), duration_ms=round((time.time() - started) * 1000, 2),
                 client_ip=client_ip,
             )
             raise
 
 
-# ====================
-# User Context Middleware
-# ====================
-
 class UserContextMiddleware(BaseHTTPMiddleware):
-    """Extract and attach user context to request state"""
+    """Populate the authenticated user context before rate limiting executes."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Try to extract user from token
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.replace("Bearer ", "")
-
-            # Try Firebase token first
+            token = auth_header[len("Bearer "):]
             from app.core.firebase import verify_firebase_token
             firebase_user = await verify_firebase_token(token)
-
             if firebase_user:
                 request.state.user_id = firebase_user["uid"]
                 request.state.user_email = firebase_user.get("email")
                 request.state.auth_provider = "firebase"
             else:
-                # Try JWT
                 from app.core.security import decode_token
                 payload = decode_token(token)
                 if payload:
                     request.state.user_id = payload.get("sub")
                     request.state.user_email = payload.get("email")
                     request.state.auth_provider = "jwt"
-
         return await call_next(request)
 
 
-# ====================
-# Setup All Middleware
-# ====================
-
 def setup_middleware(app: FastAPI):
-    """Configure all middleware for the application.
-
-    Middleware are applied in reverse registration order, so the *last*
-    `add_middleware(...)` call is the outermost layer. We register the
-    `RequestIdMiddleware` last so every other middleware (logging, rate
-    limit, etc.) sees the contextvar populated.
-    """
-
-    # CORS - Must be first to register, but it ends up inside the middleware
-    # stack; that is the correct position for preflight handling.
+    """Register middleware in reverse execution order (Starlette semantics)."""
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=True,
+        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
-        expose_headers=[
-            "X-RateLimit-Limit",
-            "X-RateLimit-Remaining",
-            "X-Process-Time",
-            "X-Request-Id",
-        ],
+        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Burst", "X-RateLimit-Remaining",
+                        "X-Process-Time", "X-Request-Id"],
     )
-
-    # Trusted Host. In production we only allow requests addressed to known
-    # hostnames so attackers can't probe with arbitrary `Host:` headers.
     if settings.is_production:
-        app.add_middleware(
-            TrustedHostMiddleware,
-            allowed_hosts=[
-                "collectstory.app",
-                "*.collectstory.app",
-            ],
-        )
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["collectstory.app", "*.collectstory.app"])
     else:
-        app.add_middleware(
-            TrustedHostMiddleware,
-            allowed_hosts=[
-                "localhost",
-                "127.0.0.1",
-                "10.0.2.2",
-                "*.collectstory.app",
-                "*",
-            ],
-        )
+        app.add_middleware(TrustedHostMiddleware,
+                           allowed_hosts=["localhost", "127.0.0.1", "10.0.2.2", "*.collectstory.app", "*"])
 
-    # Custom middleware (added inside-out; outermost is registered last).
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(UserContextMiddleware)
-    app.add_middleware(RequestLoggingMiddleware)
+    # Last registered executes first. UserContext must wrap RateLimit.
     app.add_middleware(
         RateLimitMiddleware,
         requests_per_minute=settings.RATE_LIMIT_REQUESTS_PER_MINUTE,
         burst_size=settings.RATE_LIMIT_BURST_SIZE,
+        storage_backend=settings.RATE_LIMIT_STORAGE_BACKEND,
+        redis_url=settings.REDIS_URL,
+        redis_fallback=settings.RATE_LIMIT_REDIS_FALLBACK,
+        trust_proxy_headers=settings.TRUST_PROXY_HEADERS,
+        trusted_proxy_ips=settings.trusted_proxy_ips,
     )
-    # MUST stay outermost so request_id is set before any other middleware
-    # tries to log.
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(UserContextMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)

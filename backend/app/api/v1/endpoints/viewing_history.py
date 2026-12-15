@@ -6,8 +6,8 @@ Tracks every time a user watches or reads a piece of content.
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.firebase import get_db_service
 from app.core.security import get_current_user
@@ -15,33 +15,55 @@ from app.core.security import get_current_user
 router = APIRouter()
 
 
+def _validate_emotional_reactions(value):
+    if value is None:
+        return value
+    if len(value) > 12:
+        raise ValueError("at most 12 emotional reactions are allowed")
+    if any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 50 for item in value):
+        raise ValueError("each emotional reaction must contain 1 to 50 characters")
+    if len(set(value)) != len(value):
+        raise ValueError("emotional reactions must be unique")
+    return [item.strip() for item in value]
+
+
 class ViewingHistoryEntry(BaseModel):
-    contentId: str
-    contentType: str
-    title: str
-    posterPath: Optional[str] = None
-    viewingDate: Optional[str] = None  # ISO date or period label
-    viewingContext: Optional[str] = None
-    emotionalReactions: List[str] = Field(default_factory=list)
-    personalNote: Optional[str] = None
-    score: Optional[int] = None  # 1-10 or 1-5 mapped by client
-    impactScore: Optional[int] = None  # 0-100
+    contentId: str = Field(min_length=1, max_length=128)
+    contentType: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    posterPath: Optional[str] = Field(default=None, max_length=2048)
+    viewingDate: Optional[str] = Field(default=None, max_length=64)  # ISO date or period label
+    viewingContext: Optional[str] = Field(default=None, max_length=100)
+    emotionalReactions: List[str] = Field(default_factory=list, max_length=12)
+    personalNote: Optional[str] = Field(default=None, max_length=500)
+    score: Optional[int] = Field(default=None, ge=1, le=10)
+    impactScore: Optional[int] = Field(default=None, ge=0, le=100)
+
+    @field_validator("emotionalReactions")
+    @classmethod
+    def validate_reactions(cls, value):
+        return _validate_emotional_reactions(value)
 
 
 class ViewingHistoryUpdate(BaseModel):
-    viewingDate: Optional[str] = None
-    viewingContext: Optional[str] = None
-    emotionalReactions: Optional[List[str]] = None
-    personalNote: Optional[str] = None
-    score: Optional[int] = None
-    impactScore: Optional[int] = None
+    viewingDate: Optional[str] = Field(default=None, max_length=64)
+    viewingContext: Optional[str] = Field(default=None, max_length=100)
+    emotionalReactions: Optional[List[str]] = Field(default=None, max_length=12)
+    personalNote: Optional[str] = Field(default=None, max_length=500)
+    score: Optional[int] = Field(default=None, ge=1, le=10)
+    impactScore: Optional[int] = Field(default=None, ge=0, le=100)
+
+    @field_validator("emotionalReactions")
+    @classmethod
+    def validate_reactions(cls, value):
+        return _validate_emotional_reactions(value)
 
 
 @router.get("/")
 async def get_viewing_history(
     content_id: Optional[str] = None,
     content_type: Optional[str] = None,
-    limit: int = 100,
+    limit: int = Query(default=100, ge=1, le=100),
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
