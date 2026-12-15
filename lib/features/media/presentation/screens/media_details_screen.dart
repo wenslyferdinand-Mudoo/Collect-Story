@@ -416,13 +416,19 @@ class _PrimaryActions extends ConsumerWidget {
               icon: Icons.add,
               label: 'À regarder',
               isActive: actions.isWatchlist,
-              onTap: () => notifier.toggleWatchlist(),
+              onTap: () => notifier.toggleWatchlist(
+                title: media.title,
+                posterPath: media.posterPath,
+              ),
             ),
             _ActionChip(
               icon: Icons.favorite,
               label: 'Favori',
               isActive: actions.isFavorite,
-              onTap: () => notifier.toggleFavorite(),
+              onTap: () => notifier.toggleFavorite(
+                title: media.title,
+                posterPath: media.posterPath,
+              ),
             ),
             _ActionChip(
               icon: Icons.bookmark,
@@ -607,7 +613,7 @@ class _CastSection extends StatelessWidget {
         const Text('Casting', style: AppTextStyles.titleMedium),
         const SizedBox(height: 12),
         SizedBox(
-          height: 120,
+          height: 132,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: cast.length,

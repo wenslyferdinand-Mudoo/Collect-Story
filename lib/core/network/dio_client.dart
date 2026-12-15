@@ -119,6 +119,7 @@ class DioClient {
         path.startsWith('/api/v1/youtube/') ||
         path.startsWith('/api/v1/search/') ||
         path.startsWith('/api/v1/collections/') ||
+        path.startsWith('/api/v1/viewing-history/') ||
         path.startsWith('/api/v1/gamification/') ||
         path.startsWith('/api/v1/quiz/') ||
         path == '/api/v1/users/me';

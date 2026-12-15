@@ -102,6 +102,12 @@ def award_verified_event(
             "createdAt": firestore.SERVER_TIMESTAMP,
         }
         transaction.set(event_ref, event_data)
+        # The SERVER_TIMESTAMP sentinel is a write-only marker and cannot be
+        # JSON-serialized — exclude it from the value returned to the API.
+        event_result = {
+            key: value for key, value in event_data.items()
+            if key != "createdAt"
+        }
         profile_update = {
             "totalXp": new_xp,
             "currentLevel": new_level,
@@ -123,7 +129,7 @@ def award_verified_event(
             profile_update[increment_field] = int(user_data.get(increment_field, 0)) + 1
         transaction.set(user_ref, profile_update, merge=True)
         return {
-            **event_data,
+            **event_result,
             "previousXp": previous_xp,
             "totalXp": new_xp,
             "currentLevel": new_level,

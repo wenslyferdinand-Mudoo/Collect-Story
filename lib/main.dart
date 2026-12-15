@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +64,10 @@ void main() async {
   // Initialize Hive
   await Hive.initFlutter();
   logger.i('[main] ✅ Hive initialized');
+
+  // Initialize intl date formatting for fr_FR (required before any
+  // locale-aware DateFormat usage, e.g. DateFormat.yMMMMd('fr_FR')).
+  await initializeDateFormatting('fr_FR');
 
   // Initialize dependency injection
   await configureDependencies();
