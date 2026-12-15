@@ -242,3 +242,10 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 - Aucune fusion, aucun force-push, aucun déploiement, aucune modification de secrets.
 - LOT 4A arrêté après le sujet 1 ; sujet 2 BLOQUÉ, sujet 3 NON COMMENCÉ.
 - Prochaine action : rétablir un environnement de résolution npm, générer un lockfile réel, vérifier `npm ci), puis attendre le feu vert CI avant de poursuivre.
+
+
+#### Résultat CI des mises à jour documentaires
+
+- Le commit de ce registre `9c83dd359401b3377fcca17084d8707b3ef7c301` a été contrôlé par le run [#244](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465228059) : 5/5 jobs PASS.
+- Le commit du plan de perfectionnement `512eb668a9de6e44d6d33504b04150c266dda704` a été contrôlé par le run [#243](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465224115) : 5/5 jobs PASS.
+- Cette réussite CI porte sur les commits documentaires et ne démontre pas le déploiement en production des règles Firestore.
