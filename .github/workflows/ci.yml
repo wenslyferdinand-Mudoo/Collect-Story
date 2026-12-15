@@ -37,6 +37,45 @@ jobs:
       - name: Install rule test dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
 
+      - name: Validate Firebase Firestore configuration and rule safety
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          config_path = Path("firebase.json")
+          config = json.loads(config_path.read_text(encoding="utf-8"))
+          firestore = config.get("firestore")
+          if not isinstance(firestore, dict):
+              raise SystemExit("firebase.json: missing or invalid 'firestore' object")
+          if firestore.get("database") != "default":
+              raise SystemExit("firebase.json: firestore.database must be exactly 'default'")
+
+          rules_file = firestore.get("rules")
+          if not isinstance(rules_file, str) or not rules_file.strip():
+              raise SystemExit("firebase.json: firestore.rules must be a non-empty path")
+          rules_path = Path(rules_file)
+          if not rules_path.is_file():
+              raise SystemExit(f"firebase.json: referenced rules file does not exist: {rules_file}")
+
+          rules = rules_path.read_text(encoding="utf-8")
+          rules_without_comments = re.sub(
+              r"//[^\n]*|/\*.*?\*/",
+              "",
+              rules,
+              flags=re.MULTILINE | re.DOTALL,
+          )
+          open_allow = re.search(
+              r"\ballow\s+[^;{}]+\s*:\s*if\s*\(?\s*true\s*\)?\s*(?:\|\||;)",
+              rules_without_comments,
+              flags=re.MULTILINE | re.DOTALL,
+          )
+          if open_allow:
+              raise SystemExit("Firestore rules contain an unconditional 'allow ... if true' rule")
+          print("PASS: firestore.database is 'default'; rules file exists; no unconditional allow-if-true rule found.")
+          PY
+
       - name: Run Firestore rules tests in the Emulator
         run: npx firebase emulators:exec --project demo-collect-story-rules --only firestore "node --test --test-timeout=15000 tests/firestore.rules.test.js"
 
