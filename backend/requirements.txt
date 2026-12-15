@@ -21,6 +21,7 @@ cryptography==41.0.7
 # Firebase Admin SDK
 # ====================
 firebase-admin==6.2.0
+google-cloud-firestore==2.34.3
 
 # ====================
 # Database
