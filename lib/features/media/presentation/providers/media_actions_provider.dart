@@ -69,12 +69,18 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     );
   }
 
-  Future<void> toggleFavorite() async {
+  Future<void> toggleFavorite({String? title, String? posterPath}) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final item = _findCollectionItem();
       if (item == null) {
-        throw Exception('Item not in collection');
+        await _addToCollection(
+          title: title,
+          posterPath: posterPath,
+          isFavorite: true,
+        );
+        _syncWithCollection();
+        return;
       }
       await _ref.read(collectionProvider.notifier).toggleFavorite(item.id);
       _syncWithCollection();
@@ -87,14 +93,18 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     }
   }
 
-  Future<void> toggleWatchlist() async {
+  Future<void> toggleWatchlist({String? title, String? posterPath}) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final item = _findCollectionItem();
       if (item != null) {
         await _ref.read(collectionProvider.notifier).toggleWatchlist(item.id);
       } else {
-        await _addToCollection(watchlist: true);
+        await _addToCollection(
+          title: title,
+          posterPath: posterPath,
+          watchlist: true,
+        );
       }
       _syncWithCollection();
     } catch (e) {
@@ -132,6 +142,7 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     String? title,
     String? posterPath,
     bool watchlist = false,
+    bool isFavorite = false,
   }) async {
     final userId = _userId;
     if (userId == null) throw Exception('User not authenticated');
@@ -153,6 +164,7 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
             title: title ?? '',
             posterPath: posterPath,
             watchlist: watchlist,
+            isFavorite: isFavorite,
             addedAt: DateTime.now(),
           ),
         );

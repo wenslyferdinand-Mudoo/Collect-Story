@@ -84,7 +84,13 @@ async def get_movie_genres(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get TMDb movie genres."""
-    return await tmdb_service.get_genres("movie")
+    try:
+        return await tmdb_service.get_genres("movie")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch movie genres: {str(e)}"
+        )
 
 
 @router.get("/tv/genres")
@@ -92,7 +98,13 @@ async def get_tv_genres(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get TMDb TV genres."""
-    return await tmdb_service.get_genres("tv")
+    try:
+        return await tmdb_service.get_genres("tv")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch TV genres: {str(e)}"
+        )
 
 
 @router.get("/movie/{movie_id}/watch-providers")
@@ -101,7 +113,13 @@ async def get_movie_watch_providers(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get streaming providers for a movie."""
-    return await tmdb_service.get_watch_providers(movie_id, "movie")
+    try:
+        return await tmdb_service.get_watch_providers(movie_id, "movie")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch watch providers: {str(e)}"
+        )
 
 
 @router.get("/tv/{series_id}/watch-providers")
@@ -110,7 +128,13 @@ async def get_tv_watch_providers(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get streaming providers for a TV series."""
-    return await tmdb_service.get_watch_providers(series_id, "tv")
+    try:
+        return await tmdb_service.get_watch_providers(series_id, "tv")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch watch providers: {str(e)}"
+        )
 
 
 @router.get("/movie/{movie_id}")
