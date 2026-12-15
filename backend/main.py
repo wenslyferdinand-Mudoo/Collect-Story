@@ -23,12 +23,96 @@ configure_logging()
 # Sentry Configuration
 # ====================
 
+_SENTRY_SENSITIVE_FIELDS = {
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "set-cookie",
+    "x-api-key",
+    "api-key",
+    "x-auth-token",
+    "x-access-token",
+    "access-token",
+    "x-csrf-token",
+    "x-xsrf-token",
+    "forwarded",
+    "x-forwarded-for",
+    "x-real-ip",
+    "x-client-ip",
+    "cf-connecting-ip",
+    "true-client-ip",
+    "fastly-client-ip",
+    "x-cluster-client-ip",
+    "remote-addr",
+    "client-ip",
+}
+
+
+def _is_sensitive_sentry_field(name):
+    normalized = str(name).strip().lower().replace("_", "-")
+    if normalized.startswith("http-"):
+        normalized = normalized[5:]
+    return (
+        normalized in _SENTRY_SENSITIVE_FIELDS
+        or "token" in normalized
+        or "secret" in normalized
+        or "api-key" in normalized
+        or "authorization" in normalized
+        or "cookie" in normalized
+    )
+
+
+def _sentry_before_send(event, hint):
+    """Remove credentials, request bodies and client IP data before Sentry ingestion."""
+    request = event.get("request")
+    if isinstance(request, dict):
+        for field in ("data", "body", "cookies", "remote_addr", "client_ip", "ip_address"):
+            request.pop(field, None)
+
+        for field in ("headers", "env"):
+            values = request.get(field)
+            if isinstance(values, dict):
+                request[field] = {
+                    key: value
+                    for key, value in values.items()
+                    if not _is_sensitive_sentry_field(key)
+                }
+            elif isinstance(values, list):
+                request[field] = [
+                    item
+                    for item in values
+                    if not (
+                        isinstance(item, (list, tuple))
+                        and item
+                        and _is_sensitive_sentry_field(item[0])
+                    )
+                ]
+
+    user = event.get("user")
+    if isinstance(user, dict):
+        user.pop("ip_address", None)
+
+    event.pop("ip_address", None)
+    contexts = event.get("contexts")
+    if isinstance(contexts, dict):
+        client = contexts.get("client")
+        if isinstance(client, dict):
+            client.pop("ip_address", None)
+
+    return event
+
+
+SENTRY_OPTIONS = {
+    "send_default_pii": False,
+    "before_send": _sentry_before_send,
+}
+
 if settings.SENTRY_DSN:
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
         environment=settings.ENV,
-        send_default_pii=True,
         traces_sample_rate=1.0 if settings.is_development else 0.1,
+        **SENTRY_OPTIONS,
     )
 
 
