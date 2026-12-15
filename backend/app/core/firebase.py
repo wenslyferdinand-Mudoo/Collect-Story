@@ -317,6 +317,7 @@ class FirestoreService:
 
 _db_service = None
 
+
 def get_db_service() -> FirestoreService:
     """Get Firestore service singleton"""
     global _db_service

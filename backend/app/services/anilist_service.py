@@ -34,7 +34,13 @@ class AniListService:
             response.raise_for_status()
             return response.json()
 
-    async def search(self, query: str, media_type: Optional[str] = None, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
+    async def search(
+        self,
+        query: str,
+        media_type: Optional[str] = None,
+        page: int = 1,
+        per_page: int = 20,
+    ) -> List[Dict[str, Any]]:
         """Search anime/manga on AniList"""
         # Determine type
         type_filter = "ANIME" if media_type in [None, "anime"] else "MANGA"
