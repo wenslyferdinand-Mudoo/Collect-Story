@@ -77,11 +77,31 @@ before(async () => {
 beforeEach(async () => env.clearFirestore());
 after(async () => env.cleanup());
 
+async function seedProfile() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc());
+  });
+}
+
 test('unauthenticated users cannot read or write user data', async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(db, 'users/alice')));
   await assertFails(setDoc(doc(db, 'users/alice'), userDoc()));
   await assertFails(getDocs(collection(db, 'users/alice/collection')));
+});
+
+test('Flutter bootstrap profile payload is accepted exactly, including nullable displayName and timezone map', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  // Mirrors FirestoreUserService.ensureUserDoc: Firebase values or empty/null
+  // fallbacks, server timestamps, safe authority defaults, empty genres and UTC.
+  const flutterPayload = userDoc('alice', {
+    email: '',
+    displayName: null,
+    photoUrl: null,
+    favoriteGenres: [],
+    preferences: { timezone: 'UTC' },
+  });
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), flutterPayload));
 });
 
 test('owners can bootstrap and read their own profile; other users cannot read it', async () => {
@@ -101,16 +121,91 @@ test('profile bootstrap rejects mismatched identity and unsafe initial privilege
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { role: 'admin' })));
 });
 
-test('profile updates are limited to safe profile fields and auth email', async () => {
-  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+test('displayName accepts null and bounded strings, rejects wrong types and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { displayName: null }));
+  await assertSucceeds(updateDoc(ref, { displayName: 'A' }));
+  await assertFails(updateDoc(ref, { displayName: 42 }));
+  await assertFails(updateDoc(ref, { displayName: 'x'.repeat(257) }));
+});
+
+test('email accepts empty and bounded strings, rejects wrong types and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { email: '' }));
+  await assertSucceeds(updateDoc(ref, { email: 'a'.repeat(320) }));
+  await assertFails(updateDoc(ref, { email: 42 }));
+  await assertFails(updateDoc(ref, { email: 'a'.repeat(321) }));
+});
+
+test('photoUrl accepts null and HTTPS, rejects wrong types, HTTP, javascript and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { photoUrl: null }));
+  await assertSucceeds(updateDoc(ref, { photoUrl: 'https://example.test/avatar.png' }));
+  await assertFails(updateDoc(ref, { photoUrl: 42 }));
+  await assertFails(updateDoc(ref, { photoUrl: `https://${'a'.repeat(2042)}` }));
+  await assertFails(updateDoc(ref, { photoUrl: 'http://example.test/avatar.png' }));
+  await assertFails(updateDoc(ref, { photoUrl: 'javascript:alert(1)' }));
+});
+
+test('legacy HTTP photoUrl does not block an unrelated profile-field update', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc());
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc('alice', {
+      photoUrl: 'http://legacy.example.test/avatar.png',
+    }));
   });
-  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), {
-    displayName: 'New name', photoUrl: 'https://example.test/avatar.png',
-    lastLoginAt: serverTimestamp(), favoriteGenres: ['drama'], preferences: { theme: 'dark' },
+  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { displayName: 'Updated' }));
+});
+
+test('favoriteGenres accepts bounded string lists and rejects wrong types, long entries and excess items', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { favoriteGenres: ['drama', 'comedy'] }));
+  await assertSucceeds(updateDoc(ref, { favoriteGenres: Array.from({ length: 50 }, () => 'x'.repeat(50)) }));
+  await assertFails(updateDoc(ref, { favoriteGenres: 'drama' }));
+  await assertFails(updateDoc(ref, { favoriteGenres: ['x'.repeat(51)] }));
+  await assertFails(updateDoc(ref, { favoriteGenres: Array.from({ length: 51 }, () => 'drama') }));
+});
+
+test('preferences accepts empty map or timezone only and rejects wrong types, extra keys and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { preferences: {} }));
+  await assertSucceeds(updateDoc(ref, { preferences: { timezone: 'UTC' } }));
+  await assertFails(updateDoc(ref, { preferences: [] }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 42 } }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 'x'.repeat(65) } }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 'UTC', theme: 'dark' } }));
+});
+
+test('lastLoginAt accepts timestamps and rejects non-timestamp values', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { lastLoginAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { lastLoginAt: '2026-12-15T00:00:00Z' }));
+});
+
+test('profile updates validate only affected fields and preserve allowlist and authoritative fields', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, {
+    displayName: 'New name',
+    photoUrl: 'https://example.test/avatar.png',
+    lastLoginAt: serverTimestamp(),
+    favoriteGenres: ['drama'],
+    preferences: { timezone: 'America/Port-au-Prince' },
   }));
-  await assertFails(updateDoc(doc(alice, 'users/alice'), { email: 'attacker@example.test' }));
+  await assertFails(updateDoc(ref, { email: 'attacker@example.test' }));
   for (const [field, value] of Object.entries({
     totalXp: 999999, xp: 999999, level: 99, currentLevel: 99,
     levelTitle: 'Admin', currentStreak: 999, streak: 999,
@@ -121,9 +216,9 @@ test('profile updates are limited to safe profile fields and auth email', async 
     perfectQuizCount: 100, totalReviews: 100, totalMemoryTags: 100,
     role: 'admin',
   })) {
-    await assertFails(updateDoc(doc(alice, 'users/alice'), { [field]: value }), `field ${field}`);
+    await assertFails(updateDoc(ref, { [field]: value }), `field ${field}`);
   }
-  await assertFails(deleteDoc(doc(alice, 'users/alice')));
+  await assertFails(deleteDoc(ref));
 });
 
 test('collection items are readable by owner but all client mutations are denied', async () => {
@@ -151,7 +246,6 @@ test('server-managed collections reject all client writes', async () => {
     await assertFails(setDoc(doc(alice, path), { userId: 'alice', totalXp: 1 }));
   }
 });
-
 
 test('XP history is readable only by its owner and cannot be client-written', async () => {
   const alice = env.authenticatedContext('alice').firestore();

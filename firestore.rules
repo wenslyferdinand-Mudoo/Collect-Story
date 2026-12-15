@@ -9,9 +9,114 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function validEmail(data) {
+      return data.email is string
+        && data.email.size() <= 320
+        && (!('email' in request.auth.token) || data.email == request.auth.token.email);
+    }
+
+    function validDisplayName(data) {
+      return data.displayName == null
+        || (data.displayName is string && data.displayName.size() <= 256);
+    }
+
+    function validPhotoUrl(data) {
+      return data.photoUrl == null
+        || (data.photoUrl is string
+          && data.photoUrl.size() <= 2048
+          && data.photoUrl.matches('^https://.*'));
+    }
+
+    function validGenreChunk0(genres) {
+      return (genres.size() <= 0 || (genres[0] is string && genres[0].size() <= 50))
+        && (genres.size() <= 1 || (genres[1] is string && genres[1].size() <= 50))
+        && (genres.size() <= 2 || (genres[2] is string && genres[2].size() <= 50))
+        && (genres.size() <= 3 || (genres[3] is string && genres[3].size() <= 50))
+        && (genres.size() <= 4 || (genres[4] is string && genres[4].size() <= 50))
+        && (genres.size() <= 5 || (genres[5] is string && genres[5].size() <= 50))
+        && (genres.size() <= 6 || (genres[6] is string && genres[6].size() <= 50))
+        && (genres.size() <= 7 || (genres[7] is string && genres[7].size() <= 50))
+        && (genres.size() <= 8 || (genres[8] is string && genres[8].size() <= 50))
+        && (genres.size() <= 9 || (genres[9] is string && genres[9].size() <= 50));
+    }
+
+    function validGenreChunk1(genres) {
+      return (genres.size() <= 10 || (genres[10] is string && genres[10].size() <= 50))
+        && (genres.size() <= 11 || (genres[11] is string && genres[11].size() <= 50))
+        && (genres.size() <= 12 || (genres[12] is string && genres[12].size() <= 50))
+        && (genres.size() <= 13 || (genres[13] is string && genres[13].size() <= 50))
+        && (genres.size() <= 14 || (genres[14] is string && genres[14].size() <= 50))
+        && (genres.size() <= 15 || (genres[15] is string && genres[15].size() <= 50))
+        && (genres.size() <= 16 || (genres[16] is string && genres[16].size() <= 50))
+        && (genres.size() <= 17 || (genres[17] is string && genres[17].size() <= 50))
+        && (genres.size() <= 18 || (genres[18] is string && genres[18].size() <= 50))
+        && (genres.size() <= 19 || (genres[19] is string && genres[19].size() <= 50));
+    }
+
+    function validGenreChunk2(genres) {
+      return (genres.size() <= 20 || (genres[20] is string && genres[20].size() <= 50))
+        && (genres.size() <= 21 || (genres[21] is string && genres[21].size() <= 50))
+        && (genres.size() <= 22 || (genres[22] is string && genres[22].size() <= 50))
+        && (genres.size() <= 23 || (genres[23] is string && genres[23].size() <= 50))
+        && (genres.size() <= 24 || (genres[24] is string && genres[24].size() <= 50))
+        && (genres.size() <= 25 || (genres[25] is string && genres[25].size() <= 50))
+        && (genres.size() <= 26 || (genres[26] is string && genres[26].size() <= 50))
+        && (genres.size() <= 27 || (genres[27] is string && genres[27].size() <= 50))
+        && (genres.size() <= 28 || (genres[28] is string && genres[28].size() <= 50))
+        && (genres.size() <= 29 || (genres[29] is string && genres[29].size() <= 50));
+    }
+
+    function validGenreChunk3(genres) {
+      return (genres.size() <= 30 || (genres[30] is string && genres[30].size() <= 50))
+        && (genres.size() <= 31 || (genres[31] is string && genres[31].size() <= 50))
+        && (genres.size() <= 32 || (genres[32] is string && genres[32].size() <= 50))
+        && (genres.size() <= 33 || (genres[33] is string && genres[33].size() <= 50))
+        && (genres.size() <= 34 || (genres[34] is string && genres[34].size() <= 50))
+        && (genres.size() <= 35 || (genres[35] is string && genres[35].size() <= 50))
+        && (genres.size() <= 36 || (genres[36] is string && genres[36].size() <= 50))
+        && (genres.size() <= 37 || (genres[37] is string && genres[37].size() <= 50))
+        && (genres.size() <= 38 || (genres[38] is string && genres[38].size() <= 50))
+        && (genres.size() <= 39 || (genres[39] is string && genres[39].size() <= 50));
+    }
+
+    function validGenreChunk4(genres) {
+      return (genres.size() <= 40 || (genres[40] is string && genres[40].size() <= 50))
+        && (genres.size() <= 41 || (genres[41] is string && genres[41].size() <= 50))
+        && (genres.size() <= 42 || (genres[42] is string && genres[42].size() <= 50))
+        && (genres.size() <= 43 || (genres[43] is string && genres[43].size() <= 50))
+        && (genres.size() <= 44 || (genres[44] is string && genres[44].size() <= 50))
+        && (genres.size() <= 45 || (genres[45] is string && genres[45].size() <= 50))
+        && (genres.size() <= 46 || (genres[46] is string && genres[46].size() <= 50))
+        && (genres.size() <= 47 || (genres[47] is string && genres[47].size() <= 50))
+        && (genres.size() <= 48 || (genres[48] is string && genres[48].size() <= 50))
+        && (genres.size() <= 49 || (genres[49] is string && genres[49].size() <= 50));
+    }
+
+    function validFavoriteGenres(data) {
+      return data.favoriteGenres is list
+        && data.favoriteGenres.size() <= 50
+        && validGenreChunk0(data.favoriteGenres)
+        && validGenreChunk1(data.favoriteGenres)
+        && validGenreChunk2(data.favoriteGenres)
+        && validGenreChunk3(data.favoriteGenres)
+        && validGenreChunk4(data.favoriteGenres);
+    }
+
+    function validPreferences(data) {
+      return data.preferences is map
+        && data.preferences.keys().hasOnly(['timezone'])
+        && (!('timezone' in data.preferences)
+          || (data.preferences.timezone is string
+            && data.preferences.timezone.size() >= 1
+            && data.preferences.timezone.size() <= 64));
+    }
+
+    function validLastLoginAt(data) {
+      return data.lastLoginAt is timestamp;
+    }
+
     // Client-created profile documents may contain only the bootstrap schema.
-    // Privileged values are pinned to safe defaults; subsequent changes are
-    // limited to auth/profile presentation fields. Admin SDK writes bypass
+    // Privileged values are pinned to safe defaults; Admin SDK writes bypass
     // these rules and remain the only path for gamification/premium state.
     function validUserBootstrap(uid) {
       return request.resource.data.keys().hasOnly([
@@ -22,8 +127,12 @@ service cloud.firestore {
           'favoriteGenres', 'isPremium', 'preferences'
         ])
         && request.resource.data.id == uid
-        && request.resource.data.email is string
-        && (!('email' in request.auth.token) || request.resource.data.email == request.auth.token.email)
+        && validEmail(request.resource.data)
+        && validDisplayName(request.resource.data)
+        && validPhotoUrl(request.resource.data)
+        && validLastLoginAt(request.resource.data)
+        && validFavoriteGenres(request.resource.data)
+        && validPreferences(request.resource.data)
         && request.resource.data.totalXp == 0
         && request.resource.data.currentLevel == 1
         && request.resource.data.levelTitle == 'Beginner Watcher'
@@ -35,19 +144,21 @@ service cloud.firestore {
         && request.resource.data.totalManga == 0
         && request.resource.data.totalComics == 0
         && request.resource.data.totalWatchTimeMinutes == 0
-        && request.resource.data.isPremium == false
-        && request.resource.data.favoriteGenres is list
-        && request.resource.data.preferences is map;
+        && request.resource.data.isPremium == false;
     }
 
     function profileOnlyUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'email', 'displayName', 'photoUrl', 'lastLoginAt',
-        'favoriteGenres', 'preferences'
-      ])
-      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
-          || !('email' in request.auth.token)
-          || request.resource.data.email == request.auth.token.email);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
+          'email', 'displayName', 'photoUrl', 'lastLoginAt',
+          'favoriteGenres', 'preferences'
+        ])
+        && (!changed.hasAny(['email']) || validEmail(request.resource.data))
+        && (!changed.hasAny(['displayName']) || validDisplayName(request.resource.data))
+        && (!changed.hasAny(['photoUrl']) || validPhotoUrl(request.resource.data))
+        && (!changed.hasAny(['lastLoginAt']) || validLastLoginAt(request.resource.data))
+        && (!changed.hasAny(['favoriteGenres']) || validFavoriteGenres(request.resource.data))
+        && (!changed.hasAny(['preferences']) || validPreferences(request.resource.data));
     }
 
     match /users/{uid} {
@@ -58,22 +169,17 @@ service cloud.firestore {
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;
 
-      // XP history is private to its owner and can only be written by Admin SDK.
       match /xpHistory/{eventId} {
         allow read: if isOwner(uid);
         allow write: if false;
       }
 
       match /collection/{itemId} {
-        // Collection item mutations are exclusively performed by the trusted
-        // backend through the Firebase Admin SDK. Clients may read their own.
         allow read: if isOwner(uid);
         allow create, update, delete: if false;
       }
     }
 
-    // These collections are server managed. The Flutter app currently uses
-    // users/{uid}/collection; top-level collections are intentionally closed.
     match /userStats/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
@@ -98,7 +204,6 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    // Quiz answer keys are server-only; clients must use the sanitized API.
     match /quizzes/{id} {
       allow read: if false;
       allow write: if false;
@@ -112,7 +217,5 @@ service cloud.firestore {
         allow write: if false;
       }
     }
-
-    // Unmatched paths are denied by default.
   }
 }
