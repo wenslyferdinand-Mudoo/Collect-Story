@@ -180,14 +180,66 @@ test('favoriteGenres allows only an empty list on client create and update', asy
   const ref = doc(alice, 'users/alice');
   await assertFails(updateDoc(ref, { favoriteGenres: ['drama'] }));
   await assertFails(updateDoc(ref, { favoriteGenres: 'drama' }));
+});
+
+test('legacy favoriteGenres does not block unrelated owner updates; other UIDs remain isolated', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  const legacy = env.authenticatedContext('legacy').firestore();
 
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
-      favoriteGenres: ['legacy-genre'],
+      favoriteGenres: ['Action'],
     }));
   });
-  await assertSucceeds(updateDoc(doc(alice, 'users/legacy'), {
+
+  await assertFails(updateDoc(doc(alice, 'users/legacy'), {
+    displayName: 'Unauthorized update',
+  }));
+  await assertSucceeds(updateDoc(doc(legacy, 'users/legacy'), {
     displayName: 'Legacy profile updated',
+  }));
+});
+
+test('legacy profile owner can purge favoriteGenres to an empty list', async () => {
+  const legacy = env.authenticatedContext('legacy').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertSucceeds(updateDoc(doc(legacy, 'users/legacy'), {
+    favoriteGenres: [],
+  }));
+});
+
+test('legacy profile owner cannot replace favoriteGenres with a non-empty list', async () => {
+  const legacy = env.authenticatedContext('legacy').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertFails(updateDoc(doc(legacy, 'users/legacy'), {
+    favoriteGenres: ['Action', 'Drame'],
+  }));
+});
+
+test('legacy favoriteGenres can transition to empty in a multi-field owner update', async () => {
+  const owner = env.authenticatedContext('legacy-transition').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy-transition'), userDoc('legacy-transition', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertSucceeds(updateDoc(doc(owner, 'users/legacy-transition'), {
+    favoriteGenres: [],
+    displayName: 'Legacy genres purged',
   }));
 });
 
