@@ -1,3 +1,4 @@
+// Ces tests valident la logique de firestore.rules sur l'émulateur. RulesTestContext.firestore() ne sélectionne pas de base nommée ; le ciblage de la base 'default' est vérifié par la validation de firebase.json en CI et par la console Firebase, pas par ces tests.
 import fs from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 
-const projectId = 'collect-story-rules-test';
+const projectId = 'demo-collect-story-rules';
 let env;
 
 const userDoc = (uid = 'alice', overrides = {}) => ({
@@ -76,6 +77,16 @@ before(async () => {
 
 beforeEach(async () => env.clearFirestore());
 after(async () => env.cleanup());
+
+test('default database denies an authoritative-field profile write', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { xp: 5000 })));
+});
+
+test('default database accepts a compliant profile write', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc()));
+});
 
 test('unauthenticated users cannot read or write user data', async () => {
   const db = env.unauthenticatedContext().firestore();
