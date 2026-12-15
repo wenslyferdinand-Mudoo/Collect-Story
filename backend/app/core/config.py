@@ -107,6 +107,14 @@ class Settings(BaseSettings):
     # ====================
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = Field(default=100, env="RATE_LIMIT_REQUESTS_PER_MINUTE")
     RATE_LIMIT_BURST_SIZE: int = Field(default=20, env="RATE_LIMIT_BURST_SIZE")
+    RATE_LIMIT_STORAGE_BACKEND: str = Field(default="redis", env="RATE_LIMIT_STORAGE_BACKEND")
+    RATE_LIMIT_REDIS_FALLBACK: bool = Field(default=True, env="RATE_LIMIT_REDIS_FALLBACK")
+    TRUST_PROXY_HEADERS: bool = Field(default=False, env="TRUST_PROXY_HEADERS")
+    TRUSTED_PROXY_IPS: str = Field(default="", env="TRUSTED_PROXY_IPS")
+
+    @property
+    def trusted_proxy_ips(self) -> List[str]:
+        return [ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()]
 
     # ====================
     # External APIs
