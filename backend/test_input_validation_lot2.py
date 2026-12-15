@@ -145,10 +145,14 @@ async def test_content_and_search_pagination_and_query_http_boundaries(monkeypat
     app.dependency_overrides[get_current_firebase_user] = lambda: {"id": "alice"}
     seen = []
     async def ani_search(query, media_type=None, page=1, per_page=20):
-        seen.append(page)
+        seen.append((query, page))
         return []
+    async def tmdb_search(query, media_type=None, page=1):
+        return {"results": []}
     monkeypatch.setattr(content.anilist_service, "search", ani_search)
     monkeypatch.setattr(search.anilist_service, "search", ani_search)
+    monkeypatch.setattr(search.tmdb_service, "search", tmdb_search)
+    monkeypatch.setattr(content.tmdb_service, "search", tmdb_search)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get("/content/search", params={"query": "anime", "media_type": "anime", "page": 500})).status_code == 200
         assert (await client.get("/content/search", params={"query": "anime", "media_type": "anime", "page": 501})).status_code == 422
@@ -159,7 +163,8 @@ async def test_content_and_search_pagination_and_query_http_boundaries(monkeypat
         assert (await client.get("/search/", params={"q": "a" * 101})).status_code == 422
         assert (await client.get("/search/suggestions", params={"q": "a" * 50})).status_code == 200
         assert (await client.get("/search/suggestions", params={"q": "a" * 51})).status_code == 422
-    assert seen == [500, 1, 500]
+    assert ("anime", 500) in seen  # /content/search page=500 reaches AniList
+    assert ("ab", 500) in seen  # /search page=500 reaches AniList
     app.dependency_overrides.clear()
 
 

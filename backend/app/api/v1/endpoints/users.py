@@ -5,7 +5,7 @@ User management and profile operations
 
 from datetime import datetime, timezone
 import json
-from typing import Optional
+from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -41,7 +41,7 @@ async def update_my_profile(
     current_user: dict = Depends(get_current_user)
 ):
     """Update only user-editable profile fields; authoritative state stays server-owned."""
-    update_data = {}
+    update_data: Dict[str, Any] = {}
 
     if display_name is not None:
         normalized_name = " ".join(display_name.split())
