@@ -151,8 +151,10 @@ class _SliverAppBar extends StatelessWidget {
       ),
       actions: [
         IconButton(
-          onPressed: () => Share.share(
-            'Regarde «${media.title}» sur Collect Story !',
+          onPressed: () => SharePlus.instance.share(
+            ShareParams(
+              text: 'Regarde «${media.title}» sur Collect Story !',
+            ),
           ),
           icon: Container(
             padding: const EdgeInsets.all(6),
