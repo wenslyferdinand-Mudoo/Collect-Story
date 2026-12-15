@@ -17,12 +17,12 @@ anilist_service = AniListService()
 
 @router.get("/")
 async def search_all(
-    q: str = Query(..., min_length=2, description="Search query"),
+    q: str = Query(..., min_length=2, max_length=100, description="Search query"),
     type: Optional[str] = Query(None, enum=["movie", "tv", "anime", "manga", "all"]),
     genre: Optional[str] = None,
     year: Optional[int] = None,
     min_rating: Optional[float] = Query(None, ge=0, le=10),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """

@@ -4,9 +4,11 @@ User management and profile operations
 """
 
 from datetime import datetime, timezone
+import json
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from firebase_admin import auth as firebase_auth
 
 from app.core.security import get_current_user, get_current_firebase_user
@@ -34,20 +36,45 @@ async def get_my_profile(current_user: dict = Depends(get_current_user)):
 
 @router.patch("/me")
 async def update_my_profile(
-    display_name: Optional[str] = None,
+    display_name: Optional[str] = Query(default=None, min_length=1, max_length=256),
     preferences: Optional[dict] = None,
     current_user: dict = Depends(get_current_user)
 ):
-    """Update current user's profile"""
-    db = get_db_service()
-
+    """Update only user-editable profile fields; authoritative state stays server-owned."""
     update_data = {}
+
     if display_name is not None:
-        update_data["displayName"] = display_name
+        normalized_name = " ".join(display_name.split())
+        if not 2 <= len(normalized_name) <= 256:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="display_name must contain between 2 and 256 characters",
+            )
+        update_data["displayName"] = normalized_name
+
     if preferences is not None:
+        if not isinstance(preferences, dict):
+            raise HTTPException(status_code=422, detail="preferences must be an object")
+        unknown_keys = set(preferences) - {"timezone"}
+        if unknown_keys:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported profile preference(s): {', '.join(sorted(unknown_keys))}",
+            )
+        timezone_name = preferences.get("timezone")
+        if not isinstance(timezone_name, str) or not 1 <= len(timezone_name) <= 64:
+            raise HTTPException(status_code=422, detail="preferences.timezone must be a string of 1 to 64 characters")
+        try:
+            ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise HTTPException(status_code=422, detail="preferences.timezone must be a valid IANA timezone")
+        if len(json.dumps(preferences, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) > 4096:
+            raise HTTPException(status_code=422, detail="preferences exceeds the 4096-byte limit")
         update_data["preferences"] = preferences
 
-    db.update_user_doc(current_user["id"], update_data)
+    if update_data:
+        db = get_db_service()
+        db.update_user_doc(current_user["id"], update_data)
 
     return {"message": "Profile updated successfully"}
 
