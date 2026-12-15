@@ -19,7 +19,7 @@ jobs:
   firestore-rules:
     name: Firestore rules emulator tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +38,7 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
 
       - name: Run Firestore rules tests in the Emulator
-        run: npx firebase emulators:exec --project collect-story-rules-test --only firestore "npm run test:rules"
+        run: npx firebase emulators:exec --project demo-collect-story-rules --only firestore "node --test --test-timeout=15000 tests/firestore.rules.test.js"
 
   account-deletion-emulator:
     name: Account deletion Auth + Firestore emulator integration
