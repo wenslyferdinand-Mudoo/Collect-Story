@@ -181,3 +181,64 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 - **Actions réalisées :** passage de la PR en état « prête pour revue ». Aucun code applicatif, aucune règle Firebase, aucun secret ni environnement de production modifié.
 - **Actions restantes :** obtenir une revue indépendante, comprendre/résoudre les quatre échecs CI, puis recontrôler checks, conversations, protections et branche avant toute intégration.
 - **Impact :** documentation et gouvernance uniquement ; aucune modification applicative ou production.
+
+
+---
+
+### 2026-12-15 — Mise à jour de suivi : Lot 3 et LOT 4A
+
+- **Type :** journal de progression technique, sécurité, CI et gouvernance.
+- **Acteur :** assistant ChatGPT via intégration GitHub ; actions GitHub vérifiées dans cette conversation.
+- **Dépôt :** `wenslyferdinand-Mudoo/Collect-Story`.
+- **Branche de travail sécurité :** `fix/security-hardening-batch-1`.
+- **Issue prioritaire :** [#14 — sécurité des écritures Firestore](https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/14), toujours ouverte.
+
+#### Lot 3 — VALIDÉ côté CI
+
+- **PR :** [#32](https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/32), Draft, non fusionnée.
+- **Commit :** `04d6f48ceb1301e6981136f02f7f298aeee2c707).
+- **Fichier du cinquième commit :** `tests/firestore.rules.test.js) uniquement.
+- **Couverture :** profil historique initialisé via `withSecurityRulesDisabled) ; update du propriétaire `legacy) sans toucher `favoriteGenres) ; refus de modification par `alice) ; purge vers `[]) ; refus de transition vers une liste non vide ; transition effective vers `[]) dans un update multi-champs.
+- **CI :** run [#241](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49463882505), 5/5 jobs PASS ; Firestore Emulator 19/19.
+- **Limite :** Emulator uniquement ; déploiement des règles en production non vérifié.
+
+#### LOT 4A — Sujet 1 Sentry — VALIDÉ côté CI
+
+- **Commit :** `49b989427a38dcf080b8b6ce8ceb75808a824534).
+- **Fichiers :** `backend/main.py), `backend/test_sentry_privacy.py).
+- **Implémentation :** `send_default_pii=False) ; `before_send) retire les en-têtes sensibles et équivalents, les corps de requête et les champs IP pris en charge par le filtre.
+- **Tests :** deux tests dédiés.
+- **CI :** run [#242](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49464534531), cinq jobs PASS. Suites : Firestore 19 réussis ; Flutter 10 réussis ; account deletion 3 réussis ; backend 56 réussis et 3 ignorés. Total des tests recensés : 88 réussis, 0 échec, 3 ignorés.
+- **Réserve :** le test du callback confirme les champs ciblés par son fixture ; il ne constitue pas une preuve de configuration Sentry effective en production.
+
+#### LOT 4A — Sujet 2 dépendances — BLOQUÉ
+
+- La sortie d'installation Backend du run #241 montre `google-cloud-firestore 2.34.3) avec `firebase-admin 6.2.0). La commande `pip freeze) n'a pas été explicitement exécutée ; ne pas présenter ce relevé comme son résultat.
+- Version candidate à épingler : `google-cloud-firestore==2.34.3), à confirmer lors de la modification et de la CI.
+- `package-lock.json) absent. Tentative `npm install --package-lock-only --ignore-scripts --no-audit --no-fund) interrompue par délai maximal de 120 secondes ; aucun lockfile généré.
+- Aucun pin Python, lockfile npm ou changement workflow sujet 2 n'a été commis. `npm ci) non exécuté. Arrêt conformément à la consigne ; aucun fallback silencieux.
+
+#### LOT 4A — Sujet 3 CI — NON COMMENCÉ
+
+- Aucun changement de `.github/workflows/ci.yml).
+- Flake8 et dart format n'ont pas encore été rendus bloquants.
+- Mypy conservé sans changement. Run #242 : 84 erreurs rapportées dans quatre fichiers ; le relevé historique de 63 erreurs est dépassé par cette observation. Ne pas modifier Mypy hors autorisation.
+- Flutter 3.50.3 observé ; `--enforce-lockfile) est supporté par Pub, mais la commande n'a pas encore été ajoutée.
+
+#### Risques et suivis
+
+- Redis réel : NON VÉRIFIÉ.
+- IP des proxies Render : NON VÉRIFIÉES.
+- Image Docker : non construite dans la CI examinée.
+- PR #30 : run [#232](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49418696416) PASS ; vérification de la base Firestore `default) en production non faite.
+- PR #31 : ouverte, empilée sur #30 ; aucun run associé au SHA observé retourné au contrôle, CI du HEAD NON VÉRIFIÉE.
+- PR #24 : run #230 FAIL ; contrôles Android de publication non validés.
+- Issue #14 toujours ouverte ; validation opérationnelle globale non acquise.
+- Google Labs Jules : « Déclenchement de la tâche Jules non démontré. »
+
+#### Gouvernance et prochaines étapes
+
+- `main) n'a pas été modifiée par les commits de lot 3 et LOT 4A.
+- Aucune fusion, aucun force-push, aucun déploiement, aucune modification de secrets.
+- LOT 4A arrêté après le sujet 1 ; sujet 2 BLOQUÉ, sujet 3 NON COMMENCÉ.
+- Prochaine action : rétablir un environnement de résolution npm, générer un lockfile réel, vérifier `npm ci), puis attendre le feu vert CI avant de poursuivre.
