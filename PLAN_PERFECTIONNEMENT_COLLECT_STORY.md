@@ -441,3 +441,63 @@ Une étape n'est pas terminée parce que le code a été écrit, qu'une PR exist
 **Principe directeur : AUDITER → STABILISER → SÉCURISER → TESTER → VALIDER → AMÉLIORER.**
 
 La sécurité, l'intégrité des données, la fiabilité et la préservation des fonctionnalités priment sur la vitesse de développement.
+
+
+---
+
+## 38. Mise à jour de suivi — 15 décembre 2026 (UTC−05:00)
+
+> Mise à jour fondée sur les commits et runs GitHub disponibles dans la conversation du 15 décembre 2026. Cette entrée complète le plan sans réécrire la baseline de maturité du 14 décembre.
+
+### 38.1 Sécurité Firestore — Lot 3
+
+- **VALIDÉ côté CI :** lot 3 sur la branche `fix/security-hardening-batch-1`, PR [#32](https://github.com/wenslyferdinand-Mudoo/Collect-Story/pull/32), commit de cinquième correction `04d6f48ceb1301e6981136f02f7f298aeee2c707`.
+- Le cinquième commit est limité à `tests/firestore.rules.test.js). Il corrige le fixture historique en créant `users/legacy` avec `withSecurityRulesDisabled`, puis utilise le contexte authentifié `legacy` pour les modifications propriétaires.
+- Couverture confirmée : modification d'un autre champ sans toucher les genres historiques ; refus de l'accès croisé par `alice` ; purge `favoriteGenres` vers `[]) ; refus d'une liste non vide ; transition effective vers `[]` en mise à jour multi-champs.
+- Run [#241](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49463882505) : **5/5 jobs PASS** ; tests Firestore Emulator **19/19 PASS**. La suite backend de ce run : 54 réussis, 3 ignorés.
+- **Limite :** validation Emulator uniquement. Le déploiement effectif des règles dans le projet Firebase de production n'est pas démontré. L'issue [#14](https://github.com/wenslyferdinand-Mudoo/Collect-Story/issues/14) reste ouverte et la validation opérationnelle globale n'est pas acquise.
+- La règle `validFavoriteGenres()` n'a pas été modifiée dans le cinquième commit.
+
+### 38.2 LOT 4A — Sujet 1 : confidentialité Sentry
+
+- **VALIDÉ côté CI :** commit `49b989427a38dcf080b8b6ce8ceb75808a824534`, message `security: scrub sensitive data from Sentry events`.
+- Fichiers : `backend/main.py` et `backend/test_sentry_privacy.py`.
+- `send_default_pii=False) ; callback `before_send` retire les en-têtes d'authentification/jetons/cookies, les corps de requête et les champs d'adresse IP traités par le filtre.
+- Deux tests dédiés vérifient la configuration et la suppression des champs sensibles.
+- Run [#242](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49464534531) : **5/5 jobs PASS** ; Firestore 19 réussis ; Flutter 10 réussis ; intégration suppression de compte 3 réussis ; backend 56 réussis et 3 ignorés.
+- Total des suites de tests recensées : **88 réussis, 0 échoué, 3 ignorés**. Le scan de secrets est un contrôle distinct, pas un test unitaire.
+
+### 38.3 LOT 4A — Sujet 2 : dépendances — BLOQUÉ
+
+- La sortie d'installation du job Backend du run #241 indique `google-cloud-firestore 2.34.3) avec `firebase-admin 6.2.0`. Il s'agit de la version effectivement installée, pas d'une sortie `pip freeze` explicitement exécutée.
+- Version candidate pour le pin futur : `google-cloud-firestore==2.34.3`, à confirmer dans le diff et la CI dédiée avant de la considérer verrouillée.
+- `package-lock.json` est absent de la branche examinée. La génération avec `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` a dépassé le délai maximal de 120 secondes ; aucun lockfile n'a été produit.
+- **Aucun changement** n'a été commis dans `backend/requirements.txt), `package.json), `package-lock.json) ou le workflow pour ce sujet. `npm ci` n'a donc pas été testé.
+- Arrêt respecté : pas de retour silencieux à `npm install`, pas de lockfile fabriqué.
+
+### 38.4 LOT 4A — Sujet 3 : garde-fous CI — NON COMMENCÉ
+
+- `flake8) conserve encore `|| true) ; `dart format) reste à contrôler dans le workflow.
+- La commande Mypy n'a pas été modifiée. La sortie du run #242 indique **84 erreurs dans 4 fichiers** ; le nombre historique de 63 erreurs est donc dépassé par le dernier relevé disponible. Le contrôle demeure non bloquant.
+- Flutter 3.50.3 est la version observée dans les runs récents ; `flutter pub get --enforce-lockfile` est compatible avec Pub, mais n'a pas encore été ajouté au workflow.
+- Aucun fichier de workflow n'a été modifié au titre du sujet 3.
+
+### 38.5 Autres suivis et risques transverses
+
+- **Redis réel : NON VÉRIFIÉ.** Les tests de repli/middleware ne démontrent pas le comportement avec l'instance Redis de production.
+- **Adresses IP des proxies Render : NON VÉRIFIÉES.** La liste et la confiance des proxies ne sont pas validées depuis l'environnement réel.
+- **Image Docker : NON CONSTRUITE dans la CI examinée.** Les tests backend ne remplacent pas un build d'image.
+- **PR #30 :** run [#232](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49418696416) associé au commit `fd4f95e04586c0ebf696b37462b2d82735d8968d), CI terminée **success**. Vérification en production du ciblage de la base Firestore nommée `default) toujours en attente.
+- **PR #31 :** ouverte, non fusionnée, empilée sur #30 ; HEAD observé `f29867a7a9828a42e5d55e0ef2b85b087a78ee4a). Aucun run CI associé à ce SHA n'a été retourné lors du contrôle ; validation CI du HEAD **NON VÉRIFIÉE**.
+- **PR #24 :** run #230 en échec ; validation Android/API29/API34 et image Docker restent à établir selon les critères de la PR.
+- **PR #21 (mémoire) :** ouverte, non fusionnée ; les checks historiques #73/#74 étaient en échec. Toute mise à jour documentaire sur sa branche reste à soumettre à une nouvelle CI et à une revue indépendante.
+- Google Labs Jules : « Déclenchement de la tâche Jules non démontré. »
+
+### 38.6 Décision et prochaines actions
+
+1. Résoudre l'environnement de génération npm et produire un lockfile réel cohérent avec `package.json), puis démontrer `npm ci) avant de poursuivre le sujet 2.
+2. Après validation du sujet 2, traiter le sujet 3 dans son périmètre autorisé : flake8 et dart format bloquants, commentaire TODO Mypy sans modifier sa commande, `flutter pub get --enforce-lockfile).
+3. Maintenir l'issue #14 prioritaire jusqu'à preuve de déploiement/configuration des règles, matrice complète des accès, validation Emulator et opérations Admin SDK.
+4. Ne pas fusionner #15/#16 ni les PR dépendantes de #14 avant validation opérationnelle, checks verts à jour, revues et protections GitHub.
+
+**État LOT 4A au 15 décembre 2026 : sujet 1 VALIDÉ côté CI ; sujet 2 BLOQUÉ ; sujet 3 NON COMMENCÉ. Aucun statut de production n'est déduit des tests CI.**
