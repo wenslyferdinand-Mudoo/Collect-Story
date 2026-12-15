@@ -16,10 +16,30 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  getFirestore,
 } from 'firebase/firestore';
 
 const projectId = 'collect-story-rules-test';
 let env;
+
+// RulesTestContext.firestore() exposes the default database only. Reuse its
+// authenticated test app, then obtain the named database through the Firebase
+// JS SDK's getFirestore(app, databaseId) API. firebase.json configures this
+// database explicitly so the Emulator loads firestore.rules for it.
+const namedFirestore = (context) => {
+  const contextDb = context.firestore();
+  return getFirestore(contextDb.app, 'default');
+};
+
+const clearNamedFirestore = async () => {
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+  assert.ok(emulatorHost, 'FIRESTORE_EMULATOR_HOST must be set by firebase emulators:exec');
+  const response = await fetch(
+    `http://${emulatorHost}/emulator/v1/projects/${projectId}/databases/default/documents`,
+    { method: 'DELETE' },
+  );
+  assert.equal(response.ok, true, 'named Firestore Emulator database cleanup must succeed');
+};
 
 const userDoc = (uid = 'alice', overrides = {}) => ({
   id: uid,
@@ -74,26 +94,36 @@ before(async () => {
   });
 });
 
-beforeEach(async () => env.clearFirestore());
+beforeEach(async () => clearNamedFirestore());
 after(async () => env.cleanup());
 
+test('named database default enforces authoritative-field write denial', async () => {
+  const alice = namedFirestore(env.authenticatedContext('alice', { email: 'alice@example.test' }));
+  await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { xp: 5000 })));
+});
+
+test('named database default accepts a compliant profile write', async () => {
+  const alice = namedFirestore(env.authenticatedContext('alice', { email: 'alice@example.test' }));
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc()));
+});
+
 test('unauthenticated users cannot read or write user data', async () => {
-  const db = env.unauthenticatedContext().firestore();
+  const db = namedFirestore(env.unauthenticatedContext());
   await assertFails(getDoc(doc(db, 'users/alice')));
   await assertFails(setDoc(doc(db, 'users/alice'), userDoc()));
   await assertFails(getDocs(collection(db, 'users/alice/collection')));
 });
 
 test('owners can bootstrap and read their own profile; other users cannot read it', async () => {
-  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
-  const bob = env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice', { email: 'alice@example.test' }));
+  const bob = namedFirestore(env.authenticatedContext('bob', { email: 'bob@example.test' }));
   await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc()));
   await assertSucceeds(getDoc(doc(alice, 'users/alice')));
   await assertFails(getDoc(doc(bob, 'users/alice')));
 });
 
 test('profile bootstrap rejects mismatched identity and unsafe initial privilege values', async () => {
-  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice', { email: 'alice@example.test' }));
   await assertFails(setDoc(doc(alice, 'users/bob'), userDoc('bob')));
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { isPremium: true })));
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { totalXp: 5000 })));
@@ -102,9 +132,9 @@ test('profile bootstrap rejects mismatched identity and unsafe initial privilege
 });
 
 test('profile updates are limited to safe profile fields and auth email', async () => {
-  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice', { email: 'alice@example.test' }));
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc());
+    await setDoc(doc(namedFirestore(ctx), 'users/alice'), userDoc());
   });
   await assertSucceeds(updateDoc(doc(alice, 'users/alice'), {
     displayName: 'New name', photoUrl: 'https://example.test/avatar.png',
@@ -127,11 +157,11 @@ test('profile updates are limited to safe profile fields and auth email', async 
 });
 
 test('collection items are readable by owner but all client mutations are denied', async () => {
-  const alice = env.authenticatedContext('alice').firestore();
-  const bob = env.authenticatedContext('bob').firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice'));
+  const bob = namedFirestore(env.authenticatedContext('bob'));
   const aliceItem = doc(alice, 'users/alice/collection/movie_42');
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'users/alice/collection/movie_42'), collectionItem());
+    await setDoc(doc(namedFirestore(ctx), 'users/alice/collection/movie_42'), collectionItem());
   });
   await assertSucceeds(getDoc(aliceItem));
   await assertSucceeds(getDocs(query(collection(alice, 'users/alice/collection'))));
@@ -145,7 +175,7 @@ test('collection items are readable by owner but all client mutations are denied
 });
 
 test('server-managed collections reject all client writes', async () => {
-  const alice = env.authenticatedContext('alice').firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice'));
   await assertFails(getDoc(doc(alice, 'quizzes/test')));
   for (const path of ['userStats/alice', 'streaks/alice', 'badges/test', 'contentCache/test', 'leaderboards/test', 'quizzes/test', 'userQuizResults/alice', 'userQuizResults/alice/results/result', 'users/alice/xpHistory/event-1']) {
     await assertFails(setDoc(doc(alice, path), { userId: 'alice', totalXp: 1 }));
@@ -154,10 +184,10 @@ test('server-managed collections reject all client writes', async () => {
 
 
 test('XP history is readable only by its owner and cannot be client-written', async () => {
-  const alice = env.authenticatedContext('alice').firestore();
-  const bob = env.authenticatedContext('bob').firestore();
+  const alice = namedFirestore(env.authenticatedContext('alice'));
+  const bob = namedFirestore(env.authenticatedContext('bob'));
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'users/alice/xpHistory/server-event'), {
+    await setDoc(doc(namedFirestore(ctx), 'users/alice/xpHistory/server-event'), {
       eventId: 'server-event', source: 'collection_item', awardedXp: 25,
     });
   });
