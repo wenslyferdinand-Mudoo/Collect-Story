@@ -4,12 +4,18 @@ Safe by default: --dry-run is the default. --delete-legacy requires --apply and
 removes a root document only after its canonical destination is confirmed.
 """
 import argparse
+from datetime import datetime
 from typing import Any
 
 from app.core.firebase import get_firestore_client
 
 
-def canonical_item(user_id: str, legacy_id: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def canonical_item(
+    user_id: str,
+    legacy_id: str,
+    data: dict[str, Any],
+    document_create_time: datetime | None = None,
+) -> tuple[str, dict[str, Any]]:
     content_type = str(data.get("contentType") or "").strip()
     content_id = str(data.get("contentId") or "").strip()
     if not user_id or not content_type or not content_id:
@@ -19,6 +25,24 @@ def canonical_item(user_id: str, legacy_id: str, data: dict[str, Any]) -> tuple[
     memory_tag = data.get("memoryTag")
     if not memory_tag and isinstance(memory_tags, list) and memory_tags:
         memory_tag = memory_tags[0]
+
+    # Older client payloads serialized FieldValue.serverTimestamp() as this
+    # literal string. Never copy it into Firestore as a string value.
+    added_at = data.get("addedAt")
+    created_at = data.get("createdAt")
+    has_server_timestamp_placeholder = (
+        added_at == "__server_timestamp__"
+        or created_at == "__server_timestamp__"
+    )
+    if added_at == "__server_timestamp__" or added_at is None:
+        added_at = created_at
+    if has_server_timestamp_placeholder and not isinstance(added_at, datetime):
+        added_at = document_create_time
+    if has_server_timestamp_placeholder and not isinstance(added_at, datetime):
+        raise ValueError(
+            f"legacy document {legacy_id} has no real timestamp to replace "
+            "the __server_timestamp__ placeholder"
+        )
     item = {
         "id": item_id,
         "userId": user_id,
@@ -35,7 +59,7 @@ def canonical_item(user_id: str, legacy_id: str, data: dict[str, Any]) -> tuple[
         "watchlist": bool(data.get("watchlist", False)),
         "isRewatched": bool(data.get("isRewatched", False)),
         "rewatchCount": int(data.get("rewatchCount", 0) or 0),
-        "addedAt": data.get("addedAt") or data.get("createdAt"),
+        "addedAt": added_at,
         "updatedAt": data.get("updatedAt"),
     }
     return item_id, item
@@ -56,7 +80,12 @@ def migrate(apply: bool = False, delete_legacy: bool = False) -> dict[str, int]:
         data = legacy.to_dict() or {}
         user_id = str(data.get("userId") or "")
         try:
-            item_id, item = canonical_item(user_id, legacy.id, data)
+            item_id, item = canonical_item(
+                user_id,
+                legacy.id,
+                data,
+                document_create_time=legacy.create_time,
+            )
         except (TypeError, ValueError):
             stats["conflicts"] += 1
             continue

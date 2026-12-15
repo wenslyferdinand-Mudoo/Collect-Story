@@ -3,7 +3,6 @@ Collect Story - FastAPI Configuration
 Centralized configuration management with Pydantic Settings
 """
 
-import os
 from functools import lru_cache
 from typing import List, Optional
 
