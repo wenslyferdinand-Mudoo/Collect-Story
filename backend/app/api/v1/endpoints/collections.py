@@ -6,7 +6,7 @@ User collection management
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
@@ -56,19 +56,34 @@ def _award_collection_metadata(
     return marker_updates
 
 
+def _validate_memory_tags(value):
+    if value is None:
+        return value
+    if len(value) > 20:
+        raise ValueError("at most 20 memory tags are allowed")
+    if any(not isinstance(tag, str) or not 1 <= len(tag.strip()) <= 40 for tag in value):
+        raise ValueError("each memory tag must contain 1 to 40 characters")
+    return [tag.strip() for tag in value]
+
+
 class CollectionItemCreate(BaseModel):
-    content_id: str = Field(alias="contentId")
+    content_id: str = Field(alias="contentId", min_length=1, max_length=128)
     content_type: Literal["movie", "tv", "anime", "manga", "comic"] = Field(alias="contentType")
-    title: str
-    poster_url: Optional[str] = Field(default=None, alias="posterPath")
-    rating: Optional[str] = None
-    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag")
-    notes: Optional[str] = Field(default=None, alias="review")
+    title: str = Field(min_length=1, max_length=200)
+    poster_url: Optional[str] = Field(default=None, alias="posterPath", max_length=2048)
+    rating: Optional[str] = Field(default=None, max_length=40)
+    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag", max_length=20)
+    notes: Optional[str] = Field(default=None, alias="review", max_length=5000)
     isFavorite: bool = False
     watchlist: bool = False
     isRewatched: bool = False
-    rewatchCount: int = 0
-    watchedDate: Optional[str] = None
+    rewatchCount: int = Field(default=0, ge=0, le=10000)
+    watchedDate: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("memory_tags")
+    @classmethod
+    def validate_memory_tags(cls, value):
+        return _validate_memory_tags(value)
 
     class Config:
         allow_population_by_field_name = True
@@ -76,19 +91,24 @@ class CollectionItemCreate(BaseModel):
 
 
 class CollectionItemUpdate(BaseModel):
-    title: Optional[str] = None
-    poster_url: Optional[str] = None
-    posterPath: Optional[str] = None
-    rating: Optional[str] = None
-    memory_tags: Optional[List[str]] = None
-    notes: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    poster_url: Optional[str] = Field(default=None, max_length=2048)
+    posterPath: Optional[str] = Field(default=None, max_length=2048)
+    rating: Optional[str] = Field(default=None, max_length=40)
+    memory_tags: Optional[List[str]] = Field(default=None, max_length=20)
+    notes: Optional[str] = Field(default=None, max_length=5000)
     isFavorite: Optional[bool] = None
     watchlist: Optional[bool] = None
     isRewatched: Optional[bool] = None
-    rewatchCount: Optional[int] = None
-    watchedDate: Optional[str] = None
-    memoryTag: Optional[str] = None
-    review: Optional[str] = None
+    rewatchCount: Optional[int] = Field(default=None, ge=0, le=10000)
+    watchedDate: Optional[str] = Field(default=None, max_length=64)
+    memoryTag: Optional[str] = Field(default=None, max_length=40)
+    review: Optional[str] = Field(default=None, max_length=5000)
+
+    @field_validator("memory_tags")
+    @classmethod
+    def validate_memory_tags(cls, value):
+        return _validate_memory_tags(value)
 
     class Config:
         allow_population_by_field_name = True

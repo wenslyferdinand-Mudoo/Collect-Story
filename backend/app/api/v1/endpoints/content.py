@@ -23,7 +23,7 @@ anilist_service = AniListService()
 async def get_trending(
     media_type: str = Query(default="all", enum=["all", "movie", "tv"]),
     time_window: str = Query(default="week", enum=["day", "week"]),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """
@@ -48,7 +48,7 @@ async def get_trending(
 async def search_content(
     query: str = Query(..., min_length=2, max_length=100),
     media_type: Optional[str] = Query(default=None, enum=["movie", "tv", "anime", "manga"]),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """
@@ -171,7 +171,7 @@ async def get_tv_details(
 
 @router.get("/anime/trending")
 async def get_trending_anime(
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     per_page: int = Query(default=20, ge=1, le=50),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -194,7 +194,7 @@ async def get_trending_anime(
 
 @router.get("/anime/popular")
 async def get_popular_anime(
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     per_page: int = Query(default=20, ge=1, le=50),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -213,7 +213,6 @@ async def get_popular_anime(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Failed to fetch popular anime: {str(e)}"
         )
-
 
 
 @router.get("/anime/{anime_id}")
@@ -327,7 +326,7 @@ async def get_tv_credits(
 @router.get("/movie/{movie_id}/similar")
 async def get_similar_movies(
     movie_id: int,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get similar movies from TMDb."""
@@ -341,7 +340,7 @@ async def get_similar_movies(
 @router.get("/tv/{series_id}/similar")
 async def get_similar_tv(
     series_id: int,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get similar TV series from TMDb."""
@@ -355,7 +354,7 @@ async def get_similar_tv(
 @router.get("/movie/{movie_id}/recommendations")
 async def get_movie_recommendations(
     movie_id: int,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get movie recommendations from TMDb."""
@@ -369,7 +368,7 @@ async def get_movie_recommendations(
 @router.get("/tv/{series_id}/recommendations")
 async def get_tv_recommendations(
     series_id: int,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get TV series recommendations from TMDb."""
@@ -409,7 +408,7 @@ async def get_manga_recommendations(
 @router.get("/popular")
 async def get_popular_content(
     media_type: str = Query(default="movie", enum=["movie", "tv"]),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get popular movies or TV series from TMDb."""
@@ -427,7 +426,7 @@ async def get_popular_content(
 @router.get("/top-rated")
 async def get_top_rated_content(
     media_type: str = Query(default="movie", enum=["movie", "tv"]),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Get top-rated movies or TV series from TMDb."""
@@ -452,7 +451,7 @@ async def discover_content(
         "vote_average.desc", "vote_average.asc",
         "release_date.desc", "release_date.asc"
     ]),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """

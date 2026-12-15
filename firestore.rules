@@ -9,9 +9,45 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function validEmail(data) {
+      return data.email is string
+        && data.email.size() <= 320
+        && (!('email' in request.auth.token) || data.email == request.auth.token.email);
+    }
+
+    function validDisplayName(data) {
+      return data.displayName == null
+        || (data.displayName is string && data.displayName.size() <= 256);
+    }
+
+    function validPhotoUrl(data) {
+      return data.photoUrl == null
+        || (data.photoUrl is string
+          && data.photoUrl.size() <= 2048
+          && data.photoUrl.matches('^https://.*'));
+    }
+
+    // Backend must enforce the 50-item / 50-character genre limits.
+    function validFavoriteGenres(data) {
+      return data.favoriteGenres is list
+        && data.favoriteGenres.size() == 0;
+    }
+
+    function validPreferences(data) {
+      return data.preferences is map
+        && data.preferences.keys().hasOnly(['timezone'])
+        && (!('timezone' in data.preferences)
+          || (data.preferences.timezone is string
+            && data.preferences.timezone.size() >= 1
+            && data.preferences.timezone.size() <= 64));
+    }
+
+    function validLastLoginAt(data) {
+      return data.lastLoginAt is timestamp;
+    }
+
     // Client-created profile documents may contain only the bootstrap schema.
-    // Privileged values are pinned to safe defaults; subsequent changes are
-    // limited to auth/profile presentation fields. Admin SDK writes bypass
+    // Privileged values are pinned to safe defaults; Admin SDK writes bypass
     // these rules and remain the only path for gamification/premium state.
     function validUserBootstrap(uid) {
       return request.resource.data.keys().hasOnly([
@@ -22,8 +58,12 @@ service cloud.firestore {
           'favoriteGenres', 'isPremium', 'preferences'
         ])
         && request.resource.data.id == uid
-        && request.resource.data.email is string
-        && (!('email' in request.auth.token) || request.resource.data.email == request.auth.token.email)
+        && validEmail(request.resource.data)
+        && validDisplayName(request.resource.data)
+        && validPhotoUrl(request.resource.data)
+        && validLastLoginAt(request.resource.data)
+        && validFavoriteGenres(request.resource.data)
+        && validPreferences(request.resource.data)
         && request.resource.data.totalXp == 0
         && request.resource.data.currentLevel == 1
         && request.resource.data.levelTitle == 'Beginner Watcher'
@@ -35,19 +75,21 @@ service cloud.firestore {
         && request.resource.data.totalManga == 0
         && request.resource.data.totalComics == 0
         && request.resource.data.totalWatchTimeMinutes == 0
-        && request.resource.data.isPremium == false
-        && request.resource.data.favoriteGenres is list
-        && request.resource.data.preferences is map;
+        && request.resource.data.isPremium == false;
     }
 
     function profileOnlyUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'email', 'displayName', 'photoUrl', 'lastLoginAt',
-        'favoriteGenres', 'preferences'
-      ])
-      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
-          || !('email' in request.auth.token)
-          || request.resource.data.email == request.auth.token.email);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
+          'email', 'displayName', 'photoUrl', 'lastLoginAt',
+          'favoriteGenres', 'preferences'
+        ])
+        && (!changed.hasAny(['email']) || validEmail(request.resource.data))
+        && (!changed.hasAny(['displayName']) || validDisplayName(request.resource.data))
+        && (!changed.hasAny(['photoUrl']) || validPhotoUrl(request.resource.data))
+        && (!changed.hasAny(['lastLoginAt']) || validLastLoginAt(request.resource.data))
+        && (!changed.hasAny(['favoriteGenres']) || validFavoriteGenres(request.resource.data))
+        && (!changed.hasAny(['preferences']) || validPreferences(request.resource.data));
     }
 
     match /users/{uid} {
@@ -58,22 +100,17 @@ service cloud.firestore {
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;
 
-      // XP history is private to its owner and can only be written by Admin SDK.
       match /xpHistory/{eventId} {
         allow read: if isOwner(uid);
         allow write: if false;
       }
 
       match /collection/{itemId} {
-        // Collection item mutations are exclusively performed by the trusted
-        // backend through the Firebase Admin SDK. Clients may read their own.
         allow read: if isOwner(uid);
         allow create, update, delete: if false;
       }
     }
 
-    // These collections are server managed. The Flutter app currently uses
-    // users/{uid}/collection; top-level collections are intentionally closed.
     match /userStats/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
@@ -98,7 +135,6 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    // Quiz answer keys are server-only; clients must use the sanitized API.
     match /quizzes/{id} {
       allow read: if false;
       allow write: if false;
@@ -112,7 +148,5 @@ service cloud.firestore {
         allow write: if false;
       }
     }
-
-    // Unmatched paths are denied by default.
   }
 }
