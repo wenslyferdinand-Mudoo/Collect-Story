@@ -163,15 +163,32 @@ test('legacy HTTP photoUrl does not block an unrelated profile-field update', as
   await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { displayName: 'Updated' }));
 });
 
-test('favoriteGenres accepts bounded string lists and rejects wrong types, long entries and excess items', async () => {
+test('favoriteGenres enforces 50 items and 50 characters per string at every boundary position', async () => {
   const alice = env.authenticatedContext('alice').firestore();
   await seedProfile();
   const ref = doc(alice, 'users/alice');
+
+  await assertSucceeds(updateDoc(ref, { favoriteGenres: [] }));
   await assertSucceeds(updateDoc(ref, { favoriteGenres: ['drama', 'comedy'] }));
-  await assertSucceeds(updateDoc(ref, { favoriteGenres: Array.from({ length: 50 }, () => 'x'.repeat(50)) }));
+  await assertSucceeds(updateDoc(ref, {
+    favoriteGenres: Array.from({ length: 50 }, () => 'x'.repeat(50)),
+  }));
+
+  await assertFails(updateDoc(ref, {
+    favoriteGenres: Array.from({ length: 51 }, () => 'drama'),
+  }));
+
+  for (const position of [0, 25, 49]) {
+    const nonString = Array.from({ length: 50 }, () => 'drama');
+    nonString[position] = 42;
+    await assertFails(updateDoc(ref, { favoriteGenres: nonString }), `non-string at index ${position}`);
+
+    const overlength = Array.from({ length: 50 }, () => 'drama');
+    overlength[position] = 'x'.repeat(51);
+    await assertFails(updateDoc(ref, { favoriteGenres: overlength }), `51-character item at index ${position}`);
+  }
+
   await assertFails(updateDoc(ref, { favoriteGenres: 'drama' }));
-  await assertFails(updateDoc(ref, { favoriteGenres: ['x'.repeat(51)] }));
-  await assertFails(updateDoc(ref, { favoriteGenres: Array.from({ length: 51 }, () => 'drama') }));
 });
 
 test('preferences accepts empty map or timezone only and rejects wrong types, extra keys and overlength', async () => {
