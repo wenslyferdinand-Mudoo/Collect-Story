@@ -58,7 +58,6 @@ def test_malformed_forwarded_header_falls_back_to_peer():
 
 
 def test_user_context_executes_before_rate_limiter():
-    from app.core import middleware as module
     registrations = []
 
     class FakeApp:

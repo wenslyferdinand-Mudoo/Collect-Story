@@ -7,6 +7,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -164,11 +165,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_ip = get_client_ip(request, self.trust_proxy_headers, self.trusted_proxy_ips)
         user_id = getattr(request.state, "user_id", None)
         key = get_rate_limit_key(user_id, client_ip)
-        allowed, remaining, retry_after = await self._consume(key)
+        try:
+            allowed, remaining, retry_after = await self._consume(key)
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
+            )
         if not allowed:
-            raise HTTPException(
+            return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded. Please try again later.",
+                content={"detail": "Rate limit exceeded. Please try again later."},
                 headers={"Retry-After": str(retry_after)},
             )
         response = await call_next(request)
