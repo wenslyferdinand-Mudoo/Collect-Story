@@ -163,32 +163,32 @@ test('legacy HTTP photoUrl does not block an unrelated profile-field update', as
   await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { displayName: 'Updated' }));
 });
 
-test('favoriteGenres enforces 50 items and 50 characters per string at every boundary position', async () => {
+test('favoriteGenres allows only an empty list on client create and update', async () => {
   const alice = env.authenticatedContext('alice').firestore();
-  await seedProfile();
+
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc('alice', {
+    favoriteGenres: [],
+  })));
+
+  await assertFails(setDoc(doc(alice, 'users/bob'), userDoc('bob', {
+    favoriteGenres: ['drama'],
+  })));
+  await assertFails(setDoc(doc(alice, 'users/charlie'), userDoc('charlie', {
+    favoriteGenres: 'drama',
+  })));
+
   const ref = doc(alice, 'users/alice');
-
-  await assertSucceeds(updateDoc(ref, { favoriteGenres: [] }));
-  await assertSucceeds(updateDoc(ref, { favoriteGenres: ['drama', 'comedy'] }));
-  await assertSucceeds(updateDoc(ref, {
-    favoriteGenres: Array.from({ length: 50 }, () => 'x'.repeat(50)),
-  }));
-
-  await assertFails(updateDoc(ref, {
-    favoriteGenres: Array.from({ length: 51 }, () => 'drama'),
-  }));
-
-  for (const position of [0, 25, 49]) {
-    const nonString = Array.from({ length: 50 }, () => 'drama');
-    nonString[position] = 42;
-    await assertFails(updateDoc(ref, { favoriteGenres: nonString }), `non-string at index ${position}`);
-
-    const overlength = Array.from({ length: 50 }, () => 'drama');
-    overlength[position] = 'x'.repeat(51);
-    await assertFails(updateDoc(ref, { favoriteGenres: overlength }), `51-character item at index ${position}`);
-  }
-
+  await assertFails(updateDoc(ref, { favoriteGenres: ['drama'] }));
   await assertFails(updateDoc(ref, { favoriteGenres: 'drama' }));
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['legacy-genre'],
+    }));
+  });
+  await assertSucceeds(updateDoc(doc(alice, 'users/legacy'), {
+    displayName: 'Legacy profile updated',
+  }));
 });
 
 test('preferences accepts empty map or timezone only and rejects wrong types, extra keys and overlength', async () => {
@@ -219,7 +219,7 @@ test('profile updates validate only affected fields and preserve allowlist and a
     displayName: 'New name',
     photoUrl: 'https://example.test/avatar.png',
     lastLoginAt: serverTimestamp(),
-    favoriteGenres: ['drama'],
+    favoriteGenres: [],
     preferences: { timezone: 'America/Port-au-Prince' },
   }));
   await assertFails(updateDoc(ref, { email: 'attacker@example.test' }));
