@@ -56,13 +56,13 @@ def _award_collection_metadata(
     return marker_updates
 
 
-def _validate_memory_tags(value):
+def _validate_tags(value):
     if value is None:
         return value
     if len(value) > 20:
-        raise ValueError("at most 20 memory tags are allowed")
+        raise ValueError("at most 20 tags are allowed")
     if any(not isinstance(tag, str) or not 1 <= len(tag.strip()) <= 40 for tag in value):
-        raise ValueError("each memory tag must contain 1 to 40 characters")
+        raise ValueError("each tag must contain 1 to 40 characters")
     return [tag.strip() for tag in value]
 
 
@@ -79,11 +79,12 @@ class CollectionItemCreate(BaseModel):
     isRewatched: bool = False
     rewatchCount: int = Field(default=0, ge=0, le=10000)
     watchedDate: Optional[str] = Field(default=None, max_length=64)
+    recommendations: List[str] = Field(default_factory=list, max_length=20)
 
-    @field_validator("memory_tags")
+    @field_validator("memory_tags", "recommendations")
     @classmethod
-    def validate_memory_tags(cls, value):
-        return _validate_memory_tags(value)
+    def validate_tags(cls, value):
+        return _validate_tags(value)
 
     class Config:
         allow_population_by_field_name = True
@@ -104,11 +105,12 @@ class CollectionItemUpdate(BaseModel):
     watchedDate: Optional[str] = Field(default=None, max_length=64)
     memoryTag: Optional[str] = Field(default=None, max_length=40)
     review: Optional[str] = Field(default=None, max_length=5000)
+    recommendations: Optional[List[str]] = Field(default=None, max_length=20)
 
-    @field_validator("memory_tags")
+    @field_validator("memory_tags", "recommendations")
     @classmethod
-    def validate_memory_tags(cls, value):
-        return _validate_memory_tags(value)
+    def validate_tags(cls, value):
+        return _validate_tags(value)
 
     class Config:
         allow_population_by_field_name = True
@@ -208,6 +210,7 @@ async def add_to_collection(
         "isRewatched": item.isRewatched,
         "rewatchCount": item.rewatchCount,
         "watchedDate": item.watchedDate,
+        "recommendations": item.recommendations,
         "addedAt": "__server_timestamp__"
     }
 
