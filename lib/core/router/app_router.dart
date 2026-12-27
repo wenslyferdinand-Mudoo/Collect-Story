@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
 
+import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/entities/content_entity.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -207,7 +208,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             );
           }
-          return AddToCollectionScreen(content: content);
+          return AddToCollectionScreen(
+            content: content,
+            existingItem: extra?['existingItem'] as CollectionItemEntity?,
+          );
         },
       ),
 
