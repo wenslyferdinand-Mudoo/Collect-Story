@@ -160,14 +160,18 @@ class FirestoreService:
     def create_user_doc(self, user_id: str, data: Dict[str, Any]):
         """Create user document"""
         data["createdAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("users").document(user_id).set(data)
-        return data
+        doc_ref = self.db.collection("users").document(user_id)
+        doc_ref.set(data)
+        saved = doc_ref.get().to_dict() or {}
+        return {"id": user_id, **saved}
 
     def update_user_doc(self, user_id: str, data: Dict[str, Any]):
         """Update user document"""
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
-        self.db.collection("users").document(user_id).update(data)
-        return data
+        doc_ref = self.db.collection("users").document(user_id)
+        doc_ref.update(data)
+        saved = doc_ref.get().to_dict() or {}
+        return {"id": user_id, **saved}
 
     # Collections — canonical path: users/{uid}/collection/{itemId}
     def _user_collection(self, user_id: str):
@@ -229,7 +233,7 @@ class FirestoreService:
             # Concurrent/retried requests converge on the deterministic item id.
             if not doc_ref.get().exists:
                 raise
-        saved = doc_ref.get().to_dict() or data
+        saved = doc_ref.get().to_dict() or {}
         return {"id": item_id, **saved}
 
     def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
@@ -245,7 +249,7 @@ class FirestoreService:
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self._user_collection(user_id).document(item_id)
         doc_ref.update(data)
-        saved = doc_ref.get().to_dict() or data
+        saved = doc_ref.get().to_dict() or {}
         return {"id": item_id, **saved}
 
     def delete_collection(self, user_id: str, item_id: str):
@@ -280,16 +284,16 @@ class FirestoreService:
         data["viewedAt"] = data.get("viewedAt") or firestore.SERVER_TIMESTAMP
         doc_ref = self.db.collection("viewingHistory").document()
         doc_ref.set(data)
-        data["id"] = doc_ref.id
-        return data
+        saved = doc_ref.get().to_dict() or {}
+        return {"id": doc_ref.id, **saved}
 
     def update_viewing_history(self, entry_id: str, data: Dict[str, Any]):
         """Update a viewing history entry."""
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self.db.collection("viewingHistory").document(entry_id)
         doc_ref.update(data)
-        data["id"] = entry_id
-        return data
+        saved = doc_ref.get().to_dict() or {}
+        return {"id": entry_id, **saved}
 
     def delete_viewing_history(self, entry_id: str):
         """Delete a viewing history entry."""

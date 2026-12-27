@@ -302,7 +302,10 @@ async def get_movie_videos(
         videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
         return {"results": videos, "content_id": movie_id, "content_type": "movie"}
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch movie videos: {str(e)}"
+        )
 
 
 @router.get("/tv/{series_id}/videos")
@@ -316,7 +319,10 @@ async def get_tv_videos(
         videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
         return {"results": videos, "content_id": series_id, "content_type": "tv"}
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch TV videos: {str(e)}"
+        )
 
 
 @router.get("/movie/{movie_id}/credits")

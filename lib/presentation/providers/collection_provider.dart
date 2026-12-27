@@ -31,14 +31,16 @@ class CollectionState {
   final int totalCount;
   final Map<String, dynamic> stats;
 
+  static const Object _unset = Object();
+
   CollectionState copyWith({
     List<CollectionItemEntity>? items,
     List<CollectionItemEntity>? favorites,
     bool? isLoading,
     String? error,
-    String? selectedType,
-    String? selectedMemoryTag,
-    String? searchQuery,
+    Object? selectedType = _unset,
+    Object? selectedMemoryTag = _unset,
+    Object? searchQuery = _unset,
     int? totalCount,
     Map<String, dynamic>? stats,
   }) {
@@ -47,9 +49,15 @@ class CollectionState {
       favorites: favorites ?? this.favorites,
       isLoading: isLoading ?? this.isLoading,
       error: error,
-      selectedType: selectedType ?? this.selectedType,
-      selectedMemoryTag: selectedMemoryTag ?? this.selectedMemoryTag,
-      searchQuery: searchQuery ?? this.searchQuery,
+      selectedType: identical(selectedType, _unset)
+          ? this.selectedType
+          : selectedType as String?,
+      selectedMemoryTag: identical(selectedMemoryTag, _unset)
+          ? this.selectedMemoryTag
+          : selectedMemoryTag as String?,
+      searchQuery: identical(searchQuery, _unset)
+          ? this.searchQuery
+          : searchQuery as String?,
       totalCount: totalCount ?? this.totalCount,
       stats: stats ?? this.stats,
     );

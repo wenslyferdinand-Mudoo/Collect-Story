@@ -77,24 +77,46 @@ class DioClient {
             print('   Message: ${error.message}');
           }
 
-          // Handle 401 - Token expired, try to refresh
+          // Handle 401 - Token expired, try to refresh. A single retry is
+          // allowed per request to avoid refresh loops.
           if (error.response?.statusCode == 401 &&
-              !_requiresFirebaseAuthentication(error.requestOptions.path)) {
-            final refreshed = await _handleTokenRefresh();
-            if (refreshed) {
-              // Retry request with new token
-              final token = await _tokenManager.getAccessToken();
-              error.requestOptions.headers['Authorization'] = 'Bearer $token';
-
-              try {
-                final response = await _dio.fetch(error.requestOptions);
-                return handler.resolve(response);
-              } catch (e) {
-                return handler.next(error);
+              error.requestOptions.extra['_retriedAfterAuth'] != true) {
+            if (_requiresFirebaseAuthentication(error.requestOptions.path)) {
+              // The cached Firebase ID token may be stale or revoked
+              // server-side: force-refresh it and retry once.
+              final firebaseUser = FirebaseAuth.instance.currentUser;
+              final freshToken =
+                  await firebaseUser?.getIdToken(true).catchError((_) => null);
+              if (freshToken != null && freshToken.isNotEmpty) {
+                error.requestOptions.headers['Authorization'] =
+                    'Bearer $freshToken';
+                error.requestOptions.extra['_retriedAfterAuth'] = true;
+                try {
+                  final response = await _dio.fetch(error.requestOptions);
+                  return handler.resolve(response);
+                } catch (e) {
+                  return handler.next(error);
+                }
               }
             } else {
-              // Refresh failed, clear tokens
-              await _tokenManager.clearTokens();
+              final refreshed = await _handleTokenRefresh();
+              if (refreshed) {
+                // Retry request with new token
+                final token = await _tokenManager.getAccessToken();
+                error.requestOptions.headers['Authorization'] =
+                    'Bearer $token';
+                error.requestOptions.extra['_retriedAfterAuth'] = true;
+
+                try {
+                  final response = await _dio.fetch(error.requestOptions);
+                  return handler.resolve(response);
+                } catch (e) {
+                  return handler.next(error);
+                }
+              } else {
+                // Refresh failed, clear tokens
+                await _tokenManager.clearTokens();
+              }
             }
           }
 
@@ -122,7 +144,7 @@ class DioClient {
         path.startsWith('/api/v1/viewing-history/') ||
         path.startsWith('/api/v1/gamification/') ||
         path.startsWith('/api/v1/quiz/') ||
-        path == '/api/v1/users/me';
+        path.startsWith('/api/v1/users/');
   }
 
   Future<bool> _handleTokenRefresh() async {
@@ -198,7 +220,8 @@ class DioClient {
           case 502:
           case 503:
             throw const ServerException(
-                'Server error. Please try again later.');
+              'Server error. Please try again later.',
+            );
           default:
             throw ServerException('HTTP Error $statusCode: $message');
         }

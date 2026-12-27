@@ -286,7 +286,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
             _SectionTitleSliver(
-              title: 'Films récemment ajoutés',
+              title: _recentSectionTitle(state.selectedType),
               cta: 'Voir tout',
               onTap: () =>
                   ref.read(collectionProvider.notifier).setTypeFilter(null),
@@ -294,7 +294,14 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 230,
-                child: ListView.separated(
+                child: recent.isEmpty
+                    ? _RecentEmptyState(
+                        hasFilter: state.selectedType != null,
+                        onReset: () => ref
+                            .read(collectionProvider.notifier)
+                            .setTypeFilter(null),
+                      )
+                    : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   scrollDirection: Axis.horizontal,
                   itemCount: recent.take(12).length,
@@ -364,6 +371,24 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     if (item.rating == 'détesté') return true;
     final review = item.review?.toLowerCase() ?? '';
     return review.contains('aband');
+  }
+
+  String _recentSectionTitle(String? type) {
+    switch (type) {
+      case 'movie':
+        return 'Films récemment ajoutés';
+      case 'tv':
+      case 'series':
+        return 'Séries récemment ajoutées';
+      case 'anime':
+        return 'Animes récemment ajoutés';
+      case 'manga':
+        return 'Mangas récemment ajoutés';
+      case 'comic':
+        return 'Comics récemment ajoutés';
+      default:
+        return 'Récemment ajoutés';
+    }
   }
 
   int _defaultRuntimeByType(String type) {
@@ -1404,6 +1429,52 @@ class _CollectionEmpty extends StatelessWidget {
             style: TextStyle(color: AppColors.textSecondary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RecentEmptyState extends StatelessWidget {
+  const _RecentEmptyState({required this.hasFilter, required this.onReset});
+  final bool hasFilter;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: _GlassCard(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.inbox_outlined,
+                color: AppColors.textTertiary,
+                size: 36,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                hasFilter
+                    ? 'Aucun contenu dans cette catégorie'
+                    : 'Aucun ajout récent',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (hasFilter)
+                TextButton(
+                  onPressed: onReset,
+                  child: const Text(
+                    'Afficher tout',
+                    style: TextStyle(color: AppColors.primary),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

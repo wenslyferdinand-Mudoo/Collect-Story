@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../data/models/collection_item_model.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
@@ -54,12 +55,11 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     final collection = _ref.read(collectionProvider).items;
     final item = collection.firstWhere(
       (i) => i.contentId == _contentId && i.contentType == _contentType,
-      orElse: () => CollectionItemEntity(
+      orElse: () => CollectionItemModel(
         id: '',
         userId: _userId ?? '',
         contentId: _contentId,
         contentType: _contentType,
-        title: '',
       ),
     );
     state = state.copyWith(
