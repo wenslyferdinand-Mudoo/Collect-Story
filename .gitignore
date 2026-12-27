@@ -210,3 +210,6 @@ coverage/
 *.temp
 *.old
 *.orig
+
+# Node dependencies (firestore rules tests)
+node_modules/
