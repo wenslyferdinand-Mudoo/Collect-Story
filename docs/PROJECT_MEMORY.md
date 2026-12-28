@@ -356,3 +356,15 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
   1…N + poster, parité `RankedContentRail` Kotlin).
 - `AppConstants.levelTitles` : ajout du titre niveau 50 « Immortel du Cinéma ».
 - APK rebuild + install + relance sur S9+ : auth → `/home`, zéro erreur au lancement.
+
+### 2026-12-28 (fin) — Paramètres sauvegarde, « Mon souvenir », héro interactif
+
+- Paramètres : section « Sauvegarde & données » (export/partage JSON via
+  share_plus — collection + préférences ; purge de l'historique de recherche
+  confirmée). Import JSON non implémenté (nécessite `file_picker`).
+- Fiche média : carte « Mon souvenir » (humeur/tag/recommandations/review,
+  « Modifier » → édition) ; bouton « ⋮ » mort supprimé (absent de la référence).
+- Héro accueil : boutons « Découvrir » et « Ma liste »/« Dans ma liste »
+  (ajout watchlist direct, parité HeroShowcase).
+- Humeur « bof » ajoutée aux options ; titre niveau 50 « Immortel du Cinéma ».
+- APK rebuild + install + relance S9+ OK.

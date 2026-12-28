@@ -688,12 +688,51 @@ class _HeroSectionState extends State<_HeroSection> {
   }
 }
 
-class _HeroCard extends StatelessWidget {
+class _HeroCard extends ConsumerWidget {
   const _HeroCard({required this.item});
   final ContentEntity item;
 
+  Future<void> _addToMyList(BuildContext context, WidgetRef ref) async {
+    final user = ref.read(authProvider).user;
+    if (user == null) return;
+    try {
+      await ref.read(collectionProvider.notifier).addToCollection(
+            CollectionItemEntity(
+              id: '',
+              userId: user.id,
+              contentId: item.id.toString(),
+              contentType: item.type,
+              title: item.title,
+              posterPath: item.posterPath,
+              watchlist: true,
+              addedAt: DateTime.now(),
+            ),
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('«${item.title}» ajouté à votre liste.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ajout impossible : $e'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final collected = ref.watch(collectionProvider).items.any(
+          (i) => i.contentId == item.id.toString(),
+        );
     final url = TmdbImage.backdrop(item.backdropPath) ??
         TmdbImage.poster(item.posterPath);
     return GestureDetector(
@@ -805,11 +844,82 @@ class _HeroCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _HeroButton(
+                          icon: Icons.play_arrow_rounded,
+                          label: 'Découvrir',
+                          filled: true,
+                          onTap: () => context.push(
+                            '${AppConstants.routeMedia}/'
+                            '${_routeType(item.type)}/${item.id}',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _HeroButton(
+                          icon: collected ? Icons.check : Icons.add,
+                          label: collected ? 'Dans ma liste' : 'Ma liste',
+                          onTap: collected
+                              ? null
+                              : () => _addToMyList(context, ref),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bouton du héro — réf. Kotlin HeroShowcase (« Découvrir » / « Ma liste »).
+class _HeroButton extends StatelessWidget {
+  const _HeroButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: filled ? Colors.white : Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: filled ? Colors.black : Colors.white,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: filled ? FontWeight.bold : FontWeight.w600,
+                color: filled ? Colors.black : Colors.white,
+              ),
+            ),
+          ],
         ),
       ),
     );

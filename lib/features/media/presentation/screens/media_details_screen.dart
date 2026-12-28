@@ -175,17 +175,6 @@ class _SliverAppBar extends StatelessWidget {
             child: const Icon(Icons.share, color: Colors.white, size: 20),
           ),
         ),
-        IconButton(
-          onPressed: () {},
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(Icons.more_vert, color: Colors.white, size: 20),
-          ),
-        ),
       ],
       flexibleSpace: FlexibleSpaceBar(
         background: Stack(
