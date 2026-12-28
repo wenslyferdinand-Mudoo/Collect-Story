@@ -338,16 +338,25 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     existing_result = result_ref.get()
     if existing_result.exists:
         badges = check_and_unlock_badges(uid)
+        stored = existing_result.to_dict() or {}
         return {
             "quiz_id": quiz_id,
-            **(existing_result.to_dict() or {}),
+            "score": stored.get("score"),
+            "correct_answers": stored.get("correctAnswers"),
+            "total_questions": stored.get("totalQuestions"),
+            "xp_earned": stored.get("xpEarned", 0),
+            "max_combo": stored.get("maxCombo", 0),
+            "question_results": stored.get("questionResults"),
             "new_badges": badges,
         }
     questions = quiz.get("questions")
     if not isinstance(questions, list) or not questions or len(answers) != len(questions):
         raise ValueError("Answer count does not match the stored quiz")
     correct = 0
-    for answer, question in zip(answers, questions):
+    question_results = []
+    combo = 0
+    max_combo = 0
+    for index, (answer, question) in enumerate(zip(answers, questions)):
         if not isinstance(answer, int) or isinstance(answer, bool):
             raise ValueError("Answers must be integer option indexes")
         if not isinstance(question, dict):
@@ -361,8 +370,18 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
             or answer >= len(options)
         ):
             raise ValueError("Stored quiz is malformed or answer index is invalid")
-        if answer == expected:
+        is_correct = answer == expected
+        if is_correct:
             correct += 1
+            combo += 1
+            max_combo = max(max_combo, combo)
+        else:
+            combo = 0
+        question_results.append({
+            "index": index,
+            "correct": is_correct,
+            "correct_answer": expected,
+        })
     total = len(questions)
     score = round(correct * 100 / total)
     amount = round(QUIZ_XP_MAX * correct / total)
@@ -380,6 +399,8 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         "correctAnswers": correct,
         "totalQuestions": total,
         "xpEarned": int(event.get("awardedXp", 0)),
+        "maxCombo": max_combo,
+        "questionResults": question_results,
         "completedAt": firestore.SERVER_TIMESTAMP,
     }, merge=True)
     badges = check_and_unlock_badges(uid)
@@ -389,6 +410,8 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         "correct_answers": correct,
         "total_questions": total,
         "xp_earned": int(event.get("awardedXp", 0)),
+        "max_combo": max_combo,
+        "question_results": question_results,
         "total_xp": event.get("totalXp"),
         "leveled_up": event.get("leveledUp", False),
         "new_badges": badges,

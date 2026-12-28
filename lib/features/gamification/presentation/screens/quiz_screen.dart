@@ -1,16 +1,30 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/gamification_engine.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
+import '../providers/quiz_catalog_provider.dart';
 
+/// Quiz playthrough — réf. Kotlin `QuizScreen` + `QuizResultView`.
+///
+/// The correct answers stay server-side: per-question correction is shown
+/// only after submission via `question_results` returned by the backend.
 class QuizScreen extends ConsumerStatefulWidget {
   const QuizScreen({
     super.key,
     required this.contentId,
+    this.quiz,
   });
 
   final String contentId;
+
+  /// Catalog entry forwarded by the hub (skips the lookup).
+  final Map<String, dynamic>? quiz;
 
   @override
   ConsumerState<QuizScreen> createState() => _QuizScreenState();
@@ -18,12 +32,15 @@ class QuizScreen extends ConsumerStatefulWidget {
 
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   final GamificationEngine _gamification = GamificationEngine();
+  Timer? _ticker;
 
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _errorMessage;
   String? _quizId;
+  String _quizTitle = 'Quiz';
   DateTime? _startedAt;
+  int _elapsedSeconds = 0;
   int _currentQuestion = 0;
   List<Map<String, dynamic>> _questions = [];
   List<int?> _answers = [];
@@ -35,28 +52,42 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _loadQuiz();
   }
 
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
   Future<void> _loadQuiz() async {
-    if (!_isLoading || _errorMessage != null || _result != null) {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = null;
-        _result = null;
-      });
-    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _result = null;
+    });
     try {
-      final available = await _gamification.getAvailableQuizzes();
-      Map<String, dynamic>? matchingQuiz;
-      for (final quiz in available) {
-        if (quiz['content_id']?.toString() == widget.contentId) {
-          matchingQuiz = quiz;
-          break;
+      // Prefer the catalog entry forwarded by the hub, else look the quiz up
+      // by content_id / TMDB id.
+      var meta = widget.quiz;
+      if (meta == null) {
+        final catalog = await ref.read(quizCatalogProvider.future);
+        meta = catalog.quizForContent(
+          widget.contentId,
+          tmdbId: int.tryParse(widget.contentId),
+        );
+        if (meta == null) {
+          for (final q in catalog.quizzes) {
+            if (q['content_id'] == 'default') {
+              meta = q;
+              break;
+            }
+          }
         }
       }
-      if (matchingQuiz == null) {
+      if (meta == null) {
         throw StateError('Aucun quiz disponible pour ce contenu.');
       }
 
-      final quizId = matchingQuiz['id']?.toString();
+      final quizId = meta['id']?.toString();
       if (quizId == null || quizId.isEmpty) {
         throw StateError('Identifiant de quiz invalide.');
       }
@@ -74,11 +105,17 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       if (!mounted) return;
       setState(() {
         _quizId = quizId;
+        _quizTitle = details['title']?.toString() ?? 'Quiz';
         _questions = questions;
         _answers = List<int?>.filled(questions.length, null);
         _currentQuestion = 0;
         _startedAt = DateTime.now();
+        _elapsedSeconds = 0;
         _isLoading = false;
+      });
+      _ticker?.cancel();
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _elapsedSeconds++);
       });
     } catch (error) {
       if (!mounted) return;
@@ -87,12 +124,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         _errorMessage = error.toString();
       });
     }
-  }
-
-  void _selectAnswer(int answerIndex) {
-    setState(() {
-      _answers[_currentQuestion] = answerIndex;
-    });
   }
 
   Future<void> _nextOrSubmit() async {
@@ -110,16 +141,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
     setState(() => _isSubmitting = true);
     try {
-      final answers = _answers.cast<int>();
-      final timeTaken = _startedAt == null
-          ? 0
-          : DateTime.now().difference(_startedAt!).inSeconds;
       final result = await _gamification.onQuizCompleted(
         quizId: quizId,
-        answers: answers,
-        timeTaken: timeTaken,
+        answers: _answers.cast<int>(),
+        timeTaken: _elapsedSeconds,
       );
-      await ref.read(gamificationProvider.notifier).refresh();
+      _ticker?.cancel();
+      ref.read(gamificationProvider.notifier).refresh();
+      ref.read(quizCatalogProvider.notifier).refresh();
       if (!mounted) return;
       setState(() {
         _result = result;
@@ -134,15 +163,20 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     }
   }
 
+  static String _formatDuration(int seconds) {
+    if (seconds < 60) return '${seconds}s';
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return '${m}m ${s.toString().padLeft(2, '0')}s';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(
-          _result == null && _questions.isNotEmpty
-              ? 'Quiz ${_currentQuestion + 1}/${_questions.length}'
-              : 'Quiz',
-        ),
+        backgroundColor: AppColors.background,
+        title: Text(_result == null ? _quizTitle : 'Résultat'),
       ),
       body: _buildBody(context),
     );
@@ -159,7 +193,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_errorMessage!, textAlign: TextAlign.center),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _loadQuiz,
@@ -171,103 +209,650 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       );
     }
     if (_result != null) {
-      return _buildResult(context);
+      return _QuizResultView(
+        questions: _questions,
+        answers: _answers,
+        result: _result!,
+        quizTitle: _quizTitle,
+        onReplay: _loadQuiz,
+        onOpenCatalog: () => context.go('/quiz'),
+        onFinish: () => Navigator.of(context).maybePop(),
+      );
     }
     if (_questions.isEmpty) {
       return const Center(child: Text('Aucune question disponible.'));
     }
+    return _buildQuestion(context);
+  }
 
+  Widget _buildQuestion(BuildContext context) {
     final question = _questions[_currentQuestion];
     final options = question['options'] is List
-        ? List<String>.from(question['options'] as List)
+        ? List<String>.from((question['options'] as List).map((o) => '$o'))
         : <String>[];
+    final selected = _answers[_currentQuestion];
+    final difficulty = question['difficulty']?.toString() ?? '';
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LinearProgressIndicator(
-            value: (_currentQuestion + 1) / _questions.length,
+          Row(
+            children: [
+              Text(
+                'Question ${_currentQuestion + 1}/${_questions.length}',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              if (difficulty.isNotEmpty) _DifficultyChip(difficulty),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.timer_outlined,
+                size: 15,
+                color: AppColors.textTertiary,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                _formatDuration(_elapsedSeconds),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
-          Text(
-            question['question']?.toString() ?? '',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: ListView.builder(
-              itemCount: options.length,
-              itemBuilder: (context, index) => Card(
-                child: RadioListTile<int>(
-                  value: index,
-                  groupValue: _answers[_currentQuestion],
-                  onChanged: (value) {
-                    if (value != null) _selectAnswer(value);
-                  },
-                  title: Text(options[index]),
+          const SizedBox(height: 10),
+          Row(
+            children: List.generate(
+              _questions.length,
+              (i) => Expanded(
+                child: Container(
+                  height: 4,
+                  margin: EdgeInsets.only(
+                      right: i == _questions.length - 1 ? 0 : 4),
+                  decoration: BoxDecoration(
+                    color: i <= _currentQuestion
+                        ? AppColors.primary
+                        : AppColors.backgroundElevated,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
                 ),
               ),
             ),
           ),
+          const SizedBox(height: 22),
+          Text(
+            question['question']?.toString() ?? '',
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Expanded(
+            child: ListView.separated(
+              itemCount: options.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final isSelected = selected == index;
+                return GestureDetector(
+                  onTap: () =>
+                      setState(() => _answers[_currentQuestion] = index),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primary.withValues(alpha: 0.14)
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.border,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.textTertiary,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check,
+                                  size: 14, color: Colors.white)
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            options[index],
+                            style: TextStyle(
+                              color: isSelected
+                                  ? AppColors.textPrimary
+                                  : AppColors.textSecondary,
+                              fontSize: 15,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
           ElevatedButton(
-            onPressed: _answers[_currentQuestion] == null || _isSubmitting
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: selected == null || _isSubmitting
                 ? null
                 : _nextOrSubmit,
             child: _isSubmitting
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
                   )
                 : Text(
                     _currentQuestion == _questions.length - 1
                         ? 'Valider mes réponses'
                         : 'Question suivante',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildResult(BuildContext context) {
-    final result = _result ?? const <String, dynamic>{};
-    final score = result['score'] ?? 0;
-    final correct = result['correct_answers'] ?? 0;
-    final total = result['total_questions'] ?? _questions.length;
-    final xpEarned = result['xp_earned'] ?? 0;
-    final newBadges = result['new_badges'] is List
-        ? (result['new_badges'] as List).length
-        : 0;
+class _DifficultyChip extends StatelessWidget {
+  const _DifficultyChip(this.difficulty);
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Quiz terminé', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 20),
-            Text(
-              '$score%',
-              style: Theme.of(context).textTheme.displayMedium,
-            ),
-            Text('$correct bonnes réponses sur $total'),
-            const SizedBox(height: 16),
-            Text('+$xpEarned XP attribués par le serveur'),
-            if (newBadges > 0) Text('$newBadges nouveau(x) badge(s)'),
-            if (result['leveled_up'] == true)
-              const Text('Niveau supérieur atteint !'),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Terminer'),
-            ),
-          ],
+  final String difficulty;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (difficulty.toLowerCase()) {
+      'facile' => AppColors.accentGreen,
+      'moyen' || 'intermédiaire' => AppColors.accentGold,
+      'difficile' => AppColors.accentOrange,
+      'expert' => AppColors.primary,
+      _ => AppColors.textTertiary,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        difficulty,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
+}
+
+class _QuizResultView extends StatelessWidget {
+  const _QuizResultView({
+    required this.questions,
+    required this.answers,
+    required this.result,
+    required this.quizTitle,
+    required this.onReplay,
+    required this.onOpenCatalog,
+    required this.onFinish,
+  });
+
+  final List<Map<String, dynamic>> questions;
+  final List<int?> answers;
+  final Map<String, dynamic> result;
+  final String quizTitle;
+  final VoidCallback onReplay;
+  final VoidCallback onOpenCatalog;
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    final score = (result['score'] as num?)?.toInt() ?? 0;
+    final correct = (result['correct_answers'] as num?)?.toInt() ?? 0;
+    final total = (result['total_questions'] as num?)?.toInt() ??
+        questions.length;
+    final xpEarned = (result['xp_earned'] as num?)?.toInt() ?? 0;
+    final timeTaken = (result['time_taken'] as num?)?.toInt() ?? 0;
+    final maxCombo = (result['max_combo'] as num?)?.toInt() ?? 0;
+    final newBadges = result['new_badges'] is List
+        ? result['new_badges'] as List
+        : const [];
+    final leveledUp = result['leveled_up'] == true;
+    final questionResults = result['question_results'] is List
+        ? result['question_results'] as List
+        : const [];
+
+    final grade = switch (score) {
+      100 => 'Score Parfait',
+      >= 80 => 'Niveau Expert',
+      >= 60 => 'Solide Maîtrise',
+      > 0 => 'En progression',
+      _ => 'À retenter',
+    };
+    final ringColor =
+        score >= 80 ? AppColors.accentGreen : (score >= 60 ? AppColors.accentGold : AppColors.primary);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            children: [
+              Text(
+                quizTitle,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 136,
+                height: 136,
+                child: CustomPaint(
+                  painter: _ScoreRingPainter(
+                    progress: score / 100,
+                    color: ringColor,
+                    track: AppColors.backgroundElevated,
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$score%',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          grade,
+                          style: TextStyle(
+                            color: ringColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  _Kpi(label: 'Réponses', value: '$correct/$total'),
+                  _Kpi(
+                      label: 'Temps',
+                      value: _QuizScreenState._formatDuration(timeTaken)),
+                  _Kpi(label: 'Série max', value: 'x$maxCombo'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Récompenses XP',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '+$xpEarned XP',
+                    style: const TextStyle(
+                      color: AppColors.accentGold,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              if (newBadges.isNotEmpty) ...[
+                const Divider(height: 18, color: AppColors.border),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Badge débloqué : '
+                    '${newBadges.map((b) => b is Map ? (b['name'] ?? b['id'] ?? b) : b).join(', ')}',
+                    style: const TextStyle(
+                      color: AppColors.accentGreen,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+              if (leveledUp)
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Passage au niveau supérieur !',
+                      style: TextStyle(
+                        color: AppColors.accentGold,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          'Correction détaillée',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: List.generate(questions.length, (i) {
+              final q = questions[i];
+              final picked = answers.length > i ? answers[i] : null;
+              final qResult = i < questionResults.length &&
+                      questionResults[i] is Map
+                  ? questionResults[i] as Map
+                  : const {};
+              final isCorrect = qResult['correct'] == true;
+              final correctIndex = (qResult['correct_answer'] as num?)?.toInt();
+              final options = q['options'] is List
+                  ? List<String>.from(
+                      (q['options'] as List).map((o) => '$o'))
+                  : <String>[];
+              final correctLabel = correctIndex != null &&
+                      correctIndex < options.length
+                  ? options[correctIndex]
+                  : '';
+              final explanation = q['explanation']?.toString() ?? '';
+              final statusColor =
+                  isCorrect ? AppColors.accentGreen : AppColors.primary;
+
+              return Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusColor,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Q${i + 1} • ${q['difficulty'] ?? ''}',
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      q['question']?.toString() ?? '',
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (isCorrect)
+                      Text(
+                        'Réponse : $correctLabel',
+                        style: const TextStyle(
+                          color: AppColors.accentGreen,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      )
+                    else ...[
+                      Text(
+                        'Ta réponse : '
+                        '${picked != null && picked < options.length ? options[picked] : 'Aucune'}',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 12,
+                        ),
+                      ),
+                      Text(
+                        'Réponse : $correctLabel',
+                        style: const TextStyle(
+                          color: AppColors.accentGreen,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    if (explanation.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.backgroundElevated,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              isCorrect
+                                  ? Icons.lightbulb_outline
+                                  : Icons.bookmark_outline,
+                              size: 14,
+                              color: AppColors.accentGold,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                explanation,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: onReplay,
+                child: const Text('Rejouer'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: onOpenCatalog,
+                child: const Text('Catalogue',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextButton(onPressed: onFinish, child: const Text('Terminer')),
+      ],
+    );
+  }
+}
+
+class _Kpi extends StatelessWidget {
+  const _Kpi({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(
+                color: AppColors.textTertiary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreRingPainter extends CustomPainter {
+  const _ScoreRingPainter({
+    required this.progress,
+    required this.color,
+    required this.track,
+  });
+
+  final double progress;
+  final Color color;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 12.0;
+    final center = size.center(Offset.zero);
+    final radius = (math.min(size.width, size.height) - 16) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const start = -math.pi / 2;
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+
+    paint.color = track;
+    canvas.drawArc(rect, 0, math.pi * 2, false, paint);
+    final sweep = progress.clamp(0.0, 1.0) * math.pi * 2;
+    if (sweep > 0) {
+      paint.color = color;
+      canvas.drawArc(rect, start, sweep, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScoreRingPainter old) =>
+      old.progress != progress || old.color != color;
 }

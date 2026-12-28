@@ -60,6 +60,16 @@ class GamificationEngine {
         .toList(growable: false);
   }
 
+  Future<List<Map<String, dynamic>>> getQuizHistory() async {
+    final response = await _api.getQuizHistory();
+    final raw = response.data?['attempts'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<dynamic, dynamic>>()
+        .map(Map<String, dynamic>.from)
+        .toList(growable: false);
+  }
+
   Future<Map<String, dynamic>> getQuizDetails(String quizId) async {
     final response = await _api.getQuizDetails(quizId);
     return response.data ?? <String, dynamic>{};

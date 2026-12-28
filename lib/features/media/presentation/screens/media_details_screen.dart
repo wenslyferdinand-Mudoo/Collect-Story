@@ -13,6 +13,7 @@ import '../../../../core/utils/tmdb_image.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../features/discovery/presentation/providers/content_details_provider.dart';
+import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
 import '../models/media_details_model.dart';
 import '../providers/media_actions_provider.dart';
 import '../providers/media_details_provider.dart';
@@ -81,6 +82,8 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
                       _HeaderSection(media: media),
                       const SizedBox(height: 20),
                       _PrimaryActions(keyString: _key, media: media),
+                      const SizedBox(height: 16),
+                      _QuizEntry(media: media),
                       const SizedBox(height: 24),
                       _WatchProvidersSection(
                         providers: media.watchProviders,
@@ -500,6 +503,76 @@ class _PrimaryActions extends ConsumerWidget {
             posterPath: media.posterPath,
           );
     }
+  }
+}
+
+/// « Lancer le Quiz » — réf. Kotlin `details_quiz_button`.
+///
+/// Shown only when the quiz catalog contains a quiz for this content
+/// (`content_id` or `tmdb_id` match).
+class _QuizEntry extends ConsumerWidget {
+  const _QuizEntry({required this.media});
+
+  final MediaDetailsModel media;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalogAsync = ref.watch(quizCatalogProvider);
+    final quiz = catalogAsync.valueOrNull?.quizForContent(
+      media.id,
+      tmdbId: int.tryParse(media.id),
+    );
+    if (quiz == null) return const SizedBox.shrink();
+
+    return GestureDetector(
+      onTap: () => context.push(
+        '/quiz/${quiz['content_id'] ?? media.id}',
+        extra: quiz,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF2A1450), Color(0xFF1B1038)],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: AppColors.accentPurple.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.quiz_outlined,
+                color: AppColors.accentPurple, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Lancer le Quiz',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '${quiz['total_questions'] ?? '?'} questions • '
+                    'Jusqu\'à +60 XP',
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                color: AppColors.textTertiary, size: 20),
+          ],
+        ),
+      ),
+    );
   }
 }
 

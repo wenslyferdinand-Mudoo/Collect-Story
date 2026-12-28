@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../providers/quiz_catalog_provider.dart';
+
+/// Quiz Studio — catalogue des quiz avec historique (réf. Kotlin
+/// `QuizHubContent`).
+class QuizHubScreen extends ConsumerStatefulWidget {
+  const QuizHubScreen({super.key});
+
+  @override
+  ConsumerState<QuizHubScreen> createState() => _QuizHubScreenState();
+}
+
+class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
+  static const _filters = [
+    ('Tout', ''),
+    ('Films', 'movie'),
+    ('Séries', 'tv'),
+    ('Anime', 'anime'),
+    ('Manga', 'manga'),
+    ('Comics', 'comic'),
+  ];
+
+  String _selectedType = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final catalogAsync = ref.watch(quizCatalogProvider);
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        title: const Text('Quiz Studio'),
+      ),
+      body: catalogAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Impossible de charger les quiz.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () =>
+                      ref.read(quizCatalogProvider.notifier).refresh(),
+                  child: const Text('Réessayer'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (catalog) {
+          final attempts = catalog.attempts;
+          final avg = attempts.isEmpty
+              ? 0
+              : (attempts
+                          .map((a) => (a['score'] as num?)?.toInt() ?? 0)
+                          .fold<int>(0, (s, v) => s + v) /
+                      attempts.length)
+                  .round();
+          final perfect =
+              attempts.where((a) => a['score'] == 100).length;
+          final totalXp = attempts.fold<int>(
+              0, (s, a) => s + ((a['xp_earned'] as num?)?.toInt() ?? 0));
+          final quizzes = _selectedType.isEmpty
+              ? catalog.quizzes
+              : catalog.quizzes
+                  .where((q) =>
+                      (q['content_type'] as String? ?? '')
+                          .toLowerCase() ==
+                      _selectedType)
+                  .toList();
+
+          return RefreshIndicator(
+            onRefresh: () =>
+                ref.read(quizCatalogProvider.notifier).refresh(),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      _Kpi(label: 'Joués', value: '${attempts.length}'),
+                      _Kpi(
+                          label: 'Précision',
+                          value: attempts.isEmpty ? '--' : '$avg%'),
+                      _Kpi(label: 'Parfaits', value: '$perfect'),
+                      _Kpi(label: 'XP Quiz', value: '+$totalXp'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _filters.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, index) {
+                      final (label, type) = _filters[index];
+                      final active = _selectedType == type;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selectedType = type),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppColors.primary
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(99),
+                            border: active
+                                ? null
+                                : Border.all(color: AppColors.border),
+                          ),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: active
+                                  ? Colors.white
+                                  : AppColors.textSecondary,
+                              fontSize: 13,
+                              fontWeight: active
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (quizzes.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        'Aucun quiz dans cette catégorie.',
+                        style: TextStyle(color: AppColors.textTertiary),
+                      ),
+                    ),
+                  )
+                else
+                  ...quizzes.map(
+                    (quiz) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _QuizCard(
+                        quiz: quiz,
+                        bestScore:
+                            catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
+                        onTap: () => context.push(
+                          '/quiz/${quiz['content_id']}',
+                          extra: quiz,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Kpi extends StatelessWidget {
+  const _Kpi({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(
+                color: AppColors.textTertiary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuizCard extends StatelessWidget {
+  const _QuizCard({
+    required this.quiz,
+    required this.bestScore,
+    required this.onTap,
+  });
+
+  final QuizEntry quiz;
+  final int? bestScore;
+  final VoidCallback onTap;
+
+  static const _typeColors = {
+    'movie': AppColors.primary,
+    'tv': AppColors.accentBlue,
+    'anime': AppColors.accentPurple,
+    'manga': AppColors.accentPink,
+    'comic': AppColors.accentOrange,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final type = (quiz['content_type'] as String? ?? '').toLowerCase();
+    final accent = _typeColors[type] ?? AppColors.accentCyan;
+    final total = quiz['total_questions'] as int? ?? 0;
+    final difficulty = quiz['difficulty_level'] as String? ?? '';
+    final minutes = quiz['estimated_minutes'] as int?;
+    final category = quiz['category_label'] as String? ??
+        type.toUpperCase();
+
+    final (badgeText, badgeColor) = switch (bestScore) {
+      null => ('Nouveau', AppColors.primary),
+      100 => ('100% ★', AppColors.accentGreen),
+      final score => ('Record $score%', AppColors.accentGold),
+    };
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 78,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: accent.withValues(alpha: 0.4)),
+              ),
+              child: Icon(_typeIcon(type), color: accent, size: 26),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textTertiary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        badgeText,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    quiz['title'] as String? ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    quiz['description'] as String? ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$total questions  •  $difficulty'
+                    '${minutes != null ? '  •  ~$minutes min' : ''}',
+                    style: const TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static IconData _typeIcon(String type) => switch (type) {
+        'movie' => Icons.movie_outlined,
+        'tv' => Icons.tv_outlined,
+        'anime' => Icons.animation_outlined,
+        'manga' => Icons.menu_book_outlined,
+        'comic' => Icons.auto_stories_outlined,
+        _ => Icons.quiz_outlined,
+      };
+}

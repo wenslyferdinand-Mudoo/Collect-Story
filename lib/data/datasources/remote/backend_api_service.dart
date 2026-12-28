@@ -526,6 +526,10 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/quiz/available');
   }
 
+  Future<Response<Map<String, dynamic>>> getQuizHistory() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/history');
+  }
+
   Future<Response<Map<String, dynamic>>> getQuizDetails(String quizId) async {
     return _dio.get<Map<String, dynamic>>('/api/v1/quiz/$quizId');
   }

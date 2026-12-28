@@ -18,6 +18,7 @@ import '../../features/discovery/presentation/screens/search_screen.dart';
 import '../../features/media/presentation/screens/media_details_screen.dart';
 import '../../features/gamification/presentation/screens/badges_screen.dart';
 import '../../features/gamification/presentation/screens/gamification_screen.dart';
+import '../../features/gamification/presentation/screens/quiz_hub_screen.dart';
 import '../../features/gamification/presentation/screens/quiz_screen.dart';
 import '../../features/profile/presentation/screens/dashboard_screen.dart';
 import '../../features/profile/presentation/screens/edit_profile_screen.dart';
@@ -222,13 +223,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BadgesScreen(),
       ),
 
-      // Quiz
+      // Quiz Studio (hub) + Quiz
+      GoRoute(
+        path: AppConstants.routeQuiz,
+        name: 'quiz-hub',
+        builder: (context, state) => const QuizHubScreen(),
+      ),
       GoRoute(
         path: '${AppConstants.routeQuiz}/:contentId',
         name: 'quiz',
         builder: (context, state) {
           final contentId = state.pathParameters['contentId']!;
-          return QuizScreen(contentId: contentId);
+          final quiz = state.extra is Map<String, dynamic>
+              ? state.extra as Map<String, dynamic>
+              : null;
+          return QuizScreen(contentId: contentId, quiz: quiz);
         },
       ),
 
@@ -296,8 +305,10 @@ extension GoRouterExtension on BuildContext {
   void goToAddToCollection({Map<String, dynamic>? extra}) =>
       GoRouter.of(this).push(AppConstants.routeAddToCollection, extra: extra);
   void goToBadges() => GoRouter.of(this).push(AppConstants.routeBadges);
-  void goToQuiz(String contentId) =>
-      GoRouter.of(this).push('${AppConstants.routeQuiz}/$contentId');
+  void goToQuizHub() => GoRouter.of(this).push(AppConstants.routeQuiz);
+  void goToQuiz(String contentId, {Map<String, dynamic>? quiz}) =>
+      GoRouter.of(this).push('${AppConstants.routeQuiz}/$contentId',
+          extra: quiz);
   void goToDashboard() => GoRouter.of(this).push(AppConstants.routeDashboard);
   void goToSettings() => GoRouter.of(this).push(AppConstants.routeSettings);
   void goToPremium() => GoRouter.of(this).push(AppConstants.routePremium);

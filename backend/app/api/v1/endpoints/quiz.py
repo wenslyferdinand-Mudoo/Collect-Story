@@ -48,8 +48,36 @@ async def get_available_quizzes(current_user: dict = Depends(get_current_firebas
             "content_id": data.get("content_id"),
             "content_type": data.get("content_type"),
             "total_questions": len(data.get("questions", [])),
+            "category_label": data.get("category_label"),
+            "difficulty_level": data.get("difficulty_level"),
+            "estimated_minutes": data.get("estimated_minutes"),
+            "tmdb_id": data.get("tmdb_id"),
         })
     return {"quizzes": quizzes}
+
+
+@router.get("/history")
+async def get_quiz_history(current_user: dict = Depends(get_current_firebase_user)):
+    docs = (
+        get_firestore_client()
+        .collection("userQuizResults")
+        .document(current_user["id"])
+        .collection("results")
+        .stream()
+    )
+    attempts = []
+    for doc in docs:
+        data = doc.to_dict() or {}
+        attempts.append({
+            "quiz_id": data.get("quizId", doc.id),
+            "score": data.get("score", 0),
+            "correct_answers": data.get("correctAnswers", 0),
+            "total_questions": data.get("totalQuestions", 0),
+            "xp_earned": data.get("xpEarned", 0),
+            "max_combo": data.get("maxCombo", 0),
+            "completed_at": data.get("completedAt"),
+        })
+    return {"attempts": attempts}
 
 
 @router.get("/{quiz_id}")
@@ -72,6 +100,9 @@ async def get_quiz(quiz_id: str, current_user: dict = Depends(get_current_fireba
         "description": data.get("description"),
         "content_id": data.get("content_id"),
         "content_type": data.get("content_type"),
+        "category_label": data.get("category_label"),
+        "difficulty_level": data.get("difficulty_level"),
+        "estimated_minutes": data.get("estimated_minutes"),
         "questions": questions,
         "total_questions": len(questions),
         "time_limit": data.get("time_limit"),

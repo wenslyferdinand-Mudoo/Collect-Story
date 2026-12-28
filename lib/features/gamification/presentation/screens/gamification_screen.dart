@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -231,6 +232,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const _SectionTitle('Résumé général', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
       _StatisticsTopGrid(insights: i),
+      const SizedBox(height: 16),
+      _QuizStudioCard(insights: i),
       const SizedBox(height: 16),
       Row(
         children: [
@@ -2041,6 +2044,126 @@ class _OngoingSeriesRow extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Entrée vers le Quiz Studio — réf. Kotlin `QuizAnalyticsCard`.
+class _QuizStudioCard extends StatelessWidget {
+  const _QuizStudioCard({required this.insights});
+
+  final ProgressionInsights insights;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = insights;
+    return _GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.quiz_outlined,
+                  color: AppColors.accentPurple, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Quiz Studio',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                i.quizAttemptsCount == 0
+                    ? '15 quiz • Jusqu\'à +60 XP'
+                    : '${i.quizAttemptsCount} terminés • '
+                        'Précision ${i.quizAverageScore}%',
+                style: const TextStyle(
+                  color: AppColors.textTertiary,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _QuizMetric(
+                    label: 'Joués', value: '${i.quizAttemptsCount}'),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Moyenne',
+                  value:
+                      i.quizAttemptsCount == 0 ? '--' : '${i.quizAverageScore}%',
+                ),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Record',
+                  value: i.quizAttemptsCount == 0 ? '--' : '${i.quizBestScore}%',
+                ),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                    label: 'Solides', value: '${i.quizSolidCount}'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => context.push('/quiz'),
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: const Text(
+                'Ouvrir le Quiz Studio',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuizMetric extends StatelessWidget {
+  const _QuizMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style:
+              const TextStyle(color: AppColors.textTertiary, fontSize: 11),
+        ),
+      ],
     );
   }
 }
