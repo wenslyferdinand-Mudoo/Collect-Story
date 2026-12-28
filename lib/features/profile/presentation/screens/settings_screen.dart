@@ -1,12 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../presentation/providers/collection_provider.dart';
+import '../../../discovery/presentation/providers/search_history_provider.dart';
 import 'sub/language_settings_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -72,6 +77,23 @@ class SettingsScreen extends ConsumerWidget {
             subtitle:
                 kSupportedLanguages[ref.watch(languageProvider)] ?? 'Français',
             onTap: () => context.push(AppConstants.routeSettingsLanguage),
+          ),
+          const _SectionHeader('Sauvegarde & données'),
+          _SettingsTile(
+            icon: Icons.download_outlined,
+            title: 'Exporter la sauvegarde (JSON)',
+            subtitle: 'Collection, progression et préférences',
+            onTap: () => _shareBackup(context, ref),
+          ),
+          _SettingsTile(
+            icon: Icons.ios_share_outlined,
+            title: 'Partager la sauvegarde',
+            onTap: () => _shareBackup(context, ref),
+          ),
+          _SettingsTile(
+            icon: Icons.history_toggle_off_outlined,
+            title: 'Vider l\'historique de recherche',
+            onTap: () => _confirmClearSearchHistory(context, ref),
           ),
           const _SectionHeader('Support'),
           _SettingsTile(
@@ -453,6 +475,117 @@ Future<void> _confirmDeleteAccount(
   } else {
     final message = ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+// ─── Backup (parité Kotlin onExportJson / share backup) ───────────────────
+
+String _buildBackupJson(WidgetRef ref) {
+  final user = ref.read(authProvider).user;
+  final items = ref.read(collectionProvider).items;
+  final theme = ref.read(themeModeProvider).name;
+  final language = ref.read(languageProvider);
+  final payload = {
+    'app': 'collect-story',
+    'version': AppConstants.version,
+    'exportedAt': DateTime.now().toIso8601String(),
+    'user': {'email': user?.email, 'displayName': user?.displayName},
+    'preferences': {'themeMode': theme, 'language': language},
+    'collection': [
+      for (final i in items)
+        {
+          'contentId': i.contentId,
+          'contentType': i.contentType,
+          'title': i.title,
+          'posterPath': i.posterPath,
+          'rating': i.rating,
+          'memoryTag': i.memoryTag,
+          'review': i.review,
+          'recommendations': i.recommendations,
+          'isFavorite': i.isFavorite,
+          'watchlist': i.watchlist,
+          'isRewatched': i.isRewatched,
+          'rewatchCount': i.rewatchCount,
+          'quizCompleted': i.quizCompleted,
+          'quizScore': i.quizScore,
+          'addedAt': i.addedAt?.toIso8601String(),
+          'watchedDate': i.watchedDate?.toIso8601String(),
+        },
+    ],
+  };
+  return const JsonEncoder.withIndent('  ').convert(payload);
+}
+
+Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
+  try {
+    final json = _buildBackupJson(ref);
+    final stamp = DateTime.now()
+        .toIso8601String()
+        .replaceAll(':', '-')
+        .split('.')
+        .first;
+    final file = XFile.fromData(
+      utf8.encode(json),
+      name: 'collect-story-backup-$stamp.json',
+      mimeType: 'application/json',
+    );
+    final result = await SharePlus.instance.share(
+      ShareParams(files: [file], subject: 'Sauvegarde Collect Story'),
+    );
+    if (context.mounted && result.status == ShareResultStatus.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sauvegarde JSON exportée avec succès.'),
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Échec de l\'export : $e')),
+      );
+    }
+  }
+}
+
+Future<void> _confirmClearSearchHistory(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: const Text(
+        'Historique de recherche',
+        style: TextStyle(color: AppColors.textPrimary),
+      ),
+      content: const Text(
+        'Effacer toutes vos recherches récentes ?',
+        style: TextStyle(color: AppColors.textSecondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => ctx.pop(false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          onPressed: () => ctx.pop(true),
+          child: const Text(
+            'Effacer',
+            style: TextStyle(color: AppColors.error),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) {
+    ref.read(searchHistoryProvider.notifier).clear();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Historique de recherche effacé.')),
+      );
+    }
   }
 }
 

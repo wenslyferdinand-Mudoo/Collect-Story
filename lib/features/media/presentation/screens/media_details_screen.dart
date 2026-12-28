@@ -11,8 +11,10 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/tmdb_image.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../features/discovery/presentation/providers/content_details_provider.dart';
+import '../../../../presentation/providers/collection_provider.dart';
 import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
 import '../models/media_details_model.dart';
 import '../providers/media_actions_provider.dart';
@@ -84,6 +86,11 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
                       _PrimaryActions(keyString: _key, media: media),
                       const SizedBox(height: 16),
                       _QuizEntry(media: media),
+                      _MemoryCard(
+                        contentId: widget.contentId,
+                        contentType: widget.contentType,
+                        media: media,
+                      ),
                       const SizedBox(height: 24),
                       _WatchProvidersSection(
                         providers: media.watchProviders,
@@ -569,6 +576,126 @@ class _QuizEntry extends ConsumerWidget {
             ),
             const Icon(Icons.chevron_right,
                 color: AppColors.textTertiary, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// « Mon souvenir » — réf. Kotlin `MediaDetailsScreen` memory card.
+///
+/// Affichée quand l'élément de collection possède une humeur, un souvenir,
+/// une review ou des recommandations.
+class _MemoryCard extends ConsumerWidget {
+  const _MemoryCard({
+    required this.contentId,
+    required this.contentType,
+    required this.media,
+  });
+
+  final String contentId;
+  final String contentType;
+  final MediaDetailsModel media;
+
+  static const _moodEmoji = <String, String>{
+    'adoré': '😍 Adoré',
+    'aimé': '❤️ Aimé',
+    'bof': '😐 Bof',
+    'détesté': '💔 Détesté',
+  };
+
+  static String _norm(String type) =>
+      type == 'series' ? 'tv' : type.toLowerCase();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(collectionProvider).items;
+    final wanted = _norm(contentType);
+    CollectionItemEntity? item;
+    for (final i in items) {
+      if (i.contentId == contentId && _norm(i.contentType) == wanted) {
+        item = i;
+        break;
+      }
+    }
+    if (item == null) return const SizedBox.shrink();
+    final it = item;
+    final hasData = (it.rating?.isNotEmpty ?? false) ||
+        (it.memoryTag?.isNotEmpty ?? false) ||
+        (it.review?.isNotEmpty ?? false) ||
+        it.recommendations.isNotEmpty;
+    if (!hasData) return const SizedBox.shrink();
+
+    final summary = <String>[
+      if (it.rating != null)
+        _moodEmoji[it.rating!.toLowerCase()] ?? it.rating!,
+      if (it.memoryTag?.isNotEmpty ?? false) it.memoryTag!,
+      if (it.recommendations.isNotEmpty) it.recommendations.join(', '),
+    ].join('  •  ');
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Mon souvenir',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.push(
+                    AppConstants.routeAddToCollection,
+                    extra: {'content': media.content, 'existingItem': it},
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Modifier',
+                    style: TextStyle(fontSize: 12, color: AppColors.primary),
+                  ),
+                ),
+              ],
+            ),
+            if (summary.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                summary,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+            if (it.review?.isNotEmpty ?? false) ...[
+              const SizedBox(height: 8),
+              Text(
+                '« ${it.review} »',
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.45,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -72,8 +72,9 @@ class AppConstants {
 
   // Rating Options
   static const List<String> ratingOptions = [
-    'aimé',
     'adoré',
+    'aimé',
+    'bof',
     'détesté',
   ];
 
