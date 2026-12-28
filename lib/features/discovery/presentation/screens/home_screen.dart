@@ -54,8 +54,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SliverToBoxAdapter(child: _ProgressionStrip()),
             const SliverToBoxAdapter(child: _PersonalRail()),
             SliverToBoxAdapter(
-              child: _ContentRail(
-                title: 'Tendances',
+              child: _RankedRail(
+                title: 'Top tendances',
                 items: state.trending,
                 isLoading: state.isLoading,
               ),
@@ -427,6 +427,153 @@ class _CollectionPosterCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Ranked rail — réf. Kotlin RankedContentRail (numéros 1…N + poster)
+// ============================================================================
+
+class _RankedRail extends StatelessWidget {
+  const _RankedRail({
+    required this.title,
+    required this.items,
+    required this.isLoading,
+  });
+
+  final String title;
+  final List<ContentEntity> items;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final showSkeleton = items.isEmpty && isLoading;
+    if (items.isEmpty && !isLoading) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => context.go(AppConstants.routeSearch),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Tout voir'),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 250,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: showSkeleton ? 6 : items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (_, i) => showSkeleton
+                ? const _PosterSkeleton()
+                : _RankedPosterCard(rank: i + 1, item: items[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RankedPosterCard extends StatelessWidget {
+  const _RankedPosterCard({required this.rank, required this.item});
+
+  final int rank;
+  final ContentEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = TmdbImage.poster(item.posterPath);
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${_routeType(item.type)}/${item.id}',
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Text(
+              '$rank',
+              style: const TextStyle(
+                color: Color(0xFF343440),
+                fontSize: 72,
+                fontWeight: FontWeight.w800,
+                height: 0.95,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 120,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 120,
+                    height: 174,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF121A29),
+                      border: Border.all(
+                        color: AppColors.surfaceVariant,
+                        width: 0.5,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: url == null
+                        ? const SizedBox.expand()
+                        : CachedNetworkImage(
+                            imageUrl: url,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) =>
+                                const SizedBox.expand(),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

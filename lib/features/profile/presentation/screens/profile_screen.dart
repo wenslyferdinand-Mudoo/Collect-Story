@@ -1,216 +1,315 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/constants/app_constants.dart';
-import '../../../../core/constants/ui_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../gamification/presentation/models/progression_insights.dart';
+import '../../../../presentation/providers/collection_provider.dart';
+import '../../../../presentation/providers/gamification_provider.dart';
 
+/// Parité Kotlin `ProfileScreen` : identité, XP, résumé, premium,
+/// activité récente réelle, menu compte et déconnexion confirmée.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
+    final cState = ref.watch(collectionProvider);
+    final gState = ref.watch(gamificationProvider);
+
+    final insights = ProgressionInsights.from(
+      items: cState.items,
+      gamificationState: gState,
+      allBadges: gState.allBadges,
+      unlockedBadges: gState.unlockedBadges,
+      displayName: user?.displayName,
+    );
+
     final displayName = user?.displayName ?? 'Novice Cinéphile';
-    final totalXp = user?.totalXp ?? 0;
-    final level = user?.currentLevel ?? 1;
+    final levelTitle = user?.levelTitle.isNotEmpty == true
+        ? user!.levelTitle
+        : _titleForLevel(insights.currentLevel);
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        slivers: [
-          // Profile Header
-          SliverToBoxAdapter(
-            child: _buildProfileHeader(context, user?.photoUrl, displayName),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          // 1. En-tête identité
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + 10,
+              16,
+              10,
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Profil',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -0.4,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Paramètres',
+                      onPressed: () =>
+                          context.push(AppConstants.routeSettings),
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _Avatar(
+                      photoUrl: user?.photoUrl,
+                      initial: displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'C',
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (user?.isPremium == true) ...[
+                                const SizedBox(width: 8),
+                                _TagChip(
+                                  'PRO',
+                                  background: AppColors.accentGold,
+                                  foreground: Colors.white,
+                                ),
+                              ],
+                            ],
+                          ),
+                          if ((user?.email ?? '').isNotEmpty)
+                            Text(
+                              user!.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Niveau ${insights.currentLevel}  •  $levelTitle',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _FlatButton(
+                  label: 'Modifier le profil',
+                  onTap: () => context.push(AppConstants.routeEditProfile),
+                ),
+                const SizedBox(height: 14),
+                _XpCard(insights: insights),
+              ],
+            ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+
+          // 2. En résumé
+          _Section(
+            title: 'En résumé',
+            actionLabel: 'Tableau de bord',
+            onAction: () => context.push(AppConstants.routeDashboard),
+            child: _FlatBlock(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Level Info
-                  Center(
-                    child: Text(
-                      'Niveau $level',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
+                  _SummaryMetric('${insights.totalItems}', 'Œuvres'),
+                  _SummaryMetric(
+                    '${insights.unlockedBadges.length}',
+                    'Badges',
                   ),
-                  const SizedBox(height: 4),
-                  Center(
-                    child: Text(
-                      '$totalXp XP',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-
-                  // Recent Activity Section
-                  _buildSectionHeader('Activité récente', 'Voir tout'),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.surfaceVariant,
-                      ),
-                    ),
-                    child: const Center(
-                      child: Text(
-                        'Aucune activité récente',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-
-                  // Summary Section
-                  const Text(
-                    'En résumé',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSummaryCard(
-                          icon: Icons.favorite,
-                          iconColor: Colors.redAccent,
-                          title: 'Film',
-                          subtitle: 'Préféré',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildSummaryCard(
-                          icon: Icons.sentiment_satisfied,
-                          iconColor: AppColors.accentGold,
-                          title: '😕',
-                          subtitle: 'Humeur',
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 28),
-
-                  // Settings Section
-                  const Text(
-                    'Paramètres',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildSettingsSection(context, ref),
-                  const SizedBox(height: kBottomNavSpace),
+                  _SummaryMetric(insights.totalTimeText, 'Temps vu'),
                 ],
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildProfileHeader(
-    BuildContext context,
-    String? photoUrl,
-    String displayName,
-  ) {
-    final hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.only(top: 60, bottom: 20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            AppColors.primary.withValues(alpha: 0.3),
-            Colors.transparent,
-          ],
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              gradient: hasPhoto
-                  ? null
-                  : LinearGradient(
-                      colors: [
-                        AppColors.accentOrange.withValues(alpha: 0.8),
-                        AppColors.accentOrange.withValues(alpha: 0.4),
+          // 3. Carte Premium
+          if (user?.isPremium != true)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => context.push(AppConstants.routePremium),
+                child: _FlatBlock(
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Collect Story Premium',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.accentGold,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Collection illimitée, statistiques avancées '
+                              'et badges exclusifs.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Icon(
+                        Icons.arrow_forward_ios,
+                        size: 14,
+                        color: AppColors.textTertiary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // 4. Activité récente
+          _Section(
+            title: 'Activité récente',
+            child: _FlatBlock(
+              padding: EdgeInsets.zero,
+              child: insights.recentActivities.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Text(
+                        'Aucune activité récente. Ajoute une œuvre pour '
+                        'commencer.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0;
+                            i < insights.recentActivities.take(5).length;
+                            i++) ...[
+                          _ActivityRow(
+                            event: insights.recentActivities[i],
+                          ),
+                          if (i <
+                              insights.recentActivities
+                                      .take(5)
+                                      .length -
+                                  1)
+                            const Divider(
+                              height: 0.5,
+                              thickness: 0.5,
+                              color: AppColors.surfaceVariant,
+                            ),
+                        ],
                       ],
                     ),
-              shape: BoxShape.circle,
-              image: hasPhoto
-                  ? DecorationImage(
-                      image: NetworkImage(photoUrl),
-                      fit: BoxFit.cover,
-                    )
-                  : null,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.accentOrange.withValues(alpha: 0.4),
-                  blurRadius: 20,
-                  spreadRadius: 5,
-                ),
-              ],
             ),
-            child: hasPhoto
-                ? null
-                : Center(
-                    child: Text(
-                      displayName.isNotEmpty
-                          ? displayName[0].toUpperCase()
-                          : 'C',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 40,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+          ),
+
+          // 5. Compte & Préférences
+          _Section(
+            title: 'Compte & Préférences',
+            child: _FlatBlock(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _MenuRow(
+                    'Tableau de bord détaillé',
+                    onTap: () => context.push(AppConstants.routeDashboard),
                   ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            displayName,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+                  const _RowDivider(),
+                  _MenuRow(
+                    'Notifications',
+                    onTap: () => context
+                        .push(AppConstants.routeSettingsNotifications),
+                  ),
+                  const _RowDivider(),
+                  _MenuRow(
+                    'Confidentialité',
+                    onTap: () =>
+                        context.push(AppConstants.routeSettingsPrivacy),
+                  ),
+                  const _RowDivider(),
+                  _MenuRow(
+                    'Aide & Support',
+                    onTap: () => context.push(AppConstants.routeSettings),
+                  ),
+                  const _RowDivider(),
+                  _MenuRow(
+                    'À propos',
+                    onTap: () => _showAbout(context),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => context.push(AppConstants.routeEditProfile),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Modifier le profil'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.surfaceVariant),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+
+          // 6. Déconnexion
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+            child: SizedBox(
+              height: 48,
+              child: OutlinedButton(
+                onPressed: () => _confirmLogout(context, ref),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.surfaceVariant),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'Se déconnecter',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ),
           ),
@@ -219,194 +318,441 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSectionHeader(String title, String action) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        GestureDetector(
-          onTap: () {},
-          child: Text(
-            action,
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppColors.primary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
-    );
+  static String _titleForLevel(int level) {
+    final titles = AppConstants.levelTitles.entries
+        .where((e) => level >= e.key)
+        .toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+    return titles.isEmpty ? 'Beginner Watcher' : titles.first.value;
   }
 
-  Widget _buildSummaryCard({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.surfaceVariant,
+  void _showAbout(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'À propos de Collect Story',
+          style: TextStyle(color: AppColors.textPrimary),
         ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: iconColor,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ],
+        content: const Text(
+          'Collect Story\n\nVotre journal de bord cinéphile : collectionnez, '
+          'souvenez-vous, progressez.',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Fermer'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSettingsSection(BuildContext context, WidgetRef ref) {
-    // Each tile now has a real `action` callback. Tapping any of the four
-    // entries opens the central Settings screen — sub-screens (notifications,
-    // privacy, help, about) will be added in P2 and routed from there.
-    void openSettings() => context.push(AppConstants.routeSettings);
-    final settings = <Map<String, Object>>[
-      {
-        'icon': Icons.notifications_outlined,
-        'title': 'Notifications',
-        'color': Colors.blueAccent,
-        'action': openSettings,
-      },
-      {
-        'icon': Icons.lock_outline,
-        'title': 'Confidentialité',
-        'color': Colors.green,
-        'action': openSettings,
-      },
-      {
-        'icon': Icons.help_outline,
-        'title': 'Aide & Support',
-        'color': AppColors.accentOrange,
-        'action': openSettings,
-      },
-      {
-        'icon': Icons.info_outline,
-        'title': 'À propos',
-        'color': Colors.purple,
-        'action': openSettings,
-      },
-    ];
-
-    return Column(
-      children: [
-        ...settings.map((setting) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: AppColors.surfaceVariant,
-              ),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: (setting['color'] as Color).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  setting['icon'] as IconData,
-                  color: setting['color'] as Color,
-                  size: 20,
-                ),
-              ),
-              title: Text(
-                setting['title'] as String,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 15,
-                ),
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-                color: AppColors.textTertiary,
-              ),
-              onTap: setting['action'] as VoidCallback?,
-            ),
-          );
-        }),
-        const SizedBox(height: 8),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.error.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.error.withValues(alpha: 0.3),
-            ),
+  void _confirmLogout(BuildContext context, WidgetRef ref) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Déconnexion',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
+        content: const Text(
+          'Souhaites-tu vraiment te déconnecter ?',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Annuler'),
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.logout,
-                color: AppColors.error,
-                size: 20,
-              ),
-            ),
-            title: const Text(
-              'Se déconnecter',
-              style: TextStyle(
-                color: AppColors.error,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            onTap: () async {
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
               await ref.read(authProvider.notifier).signOut();
               if (context.mounted) {
                 context.go(AppConstants.routeLogin);
               }
             },
+            child: const Text(
+              'Se déconnecter',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({this.photoUrl, required this.initial});
+
+  final String? photoUrl;
+  final String initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
+    return Container(
+      width: 68,
+      height: 68,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.surfaceVariant,
+        border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+        image: hasPhoto
+            ? DecorationImage(
+                image: NetworkImage(photoUrl!),
+                fit: BoxFit.cover,
+              )
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: hasPhoto
+          ? null
+          : Text(
+              initial,
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+    );
+  }
+}
+
+class _TagChip extends StatelessWidget {
+  const _TagChip(this.label, {required this.background, required this.foreground});
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: foreground,
+        ),
+      ),
+    );
+  }
+}
+
+class _FlatButton extends StatelessWidget {
+  const _FlatButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
           ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _XpCard extends StatelessWidget {
+  const _XpCard({required this.insights});
+
+  final ProgressionInsights insights;
+
+  @override
+  Widget build(BuildContext context) {
+    return _FlatBlock(
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${insights.totalXp} XP',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                'Série ${insights.currentStreak} j',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: insights.levelProgress.clamp(0.0, 1.0),
+              minHeight: 4,
+              color: AppColors.primary,
+              backgroundColor: AppColors.surfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Encore ${insights.xpToNextLevel} XP avant le niveau '
+              '${insights.currentLevel + 1}',
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textTertiary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.actionLabel, this.onAction});
+
+  final String title;
+  final Widget child;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              if (actionLabel != null)
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    actionLabel!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _FlatBlock extends StatelessWidget {
+  const _FlatBlock({required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding ?? const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textTertiary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.event});
+
+  final ActivityEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = DateFormat('dd MMM • HH:mm', 'fr').format(event.date);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  event.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Text(
+                  event.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            date,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textTertiary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow(this.label, {required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: AppColors.textTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RowDivider extends StatelessWidget {
+  const _RowDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Divider(
+      height: 0.5,
+      thickness: 0.5,
+      color: AppColors.surfaceVariant,
     );
   }
 }

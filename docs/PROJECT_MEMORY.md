@@ -342,3 +342,17 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 #### BLOQUÉ / décisions attendues
 - Inchangé : PR #24 bloquée ; toute fusion nécessite l'autorisation du propriétaire (#33 candidate, checks verts).
 - Clé TMDB absente du `.env` backend → `/content/trending` et `/content/top-rated` en 503 (attendu).
+
+### 2026-12-28 (suite) — Profil réel et rail classé accueil
+
+- `ProfileScreen` réécrit en parité Kotlin : identité (avatar, PRO/PRIVÉ, email,
+  « Niveau X • titre »), bouton « Modifier le profil », carte XP (« X XP » /
+  « Série N j » + « Encore N XP avant le niveau X+1 »), résumé 3 métriques
+  (Œuvres/Badges/Temps vu), carte Premium, **activité récente réelle**
+  (`insights.recentActivities`), menu Compte (Tableau de bord, Notifications,
+  Confidentialité, Aide, À propos → dialogue), déconnexion avec confirmation.
+  Remplace les cartes factices « Film préféré » / « 😕 Humeur ».
+- Accueil : rail « Tendances » → **`_RankedRail` « Top tendances »** (numéros
+  1…N + poster, parité `RankedContentRail` Kotlin).
+- `AppConstants.levelTitles` : ajout du titre niveau 50 « Immortel du Cinéma ».
+- APK rebuild + install + relance sur S9+ : auth → `/home`, zéro erreur au lancement.
