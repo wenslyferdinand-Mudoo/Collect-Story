@@ -25,14 +25,27 @@ class AddToCollectionScreen extends ConsumerStatefulWidget {
 }
 
 class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
-  late String? _selectedRating = widget.existingItem?.rating;
-  late String? _selectedMemoryTag = widget.existingItem?.memoryTag;
+  // A title already in the collection is edited: the server keeps the stored
+  // values when the same content is added a second time.
+  late final CollectionItemEntity? _existing = widget.existingItem ??
+      ref
+          .read(collectionProvider)
+          .items
+          .where(
+            (i) =>
+                i.contentId == widget.content.id &&
+                _normalizeType(i.contentType) ==
+                    _normalizeType(widget.content.type),
+          )
+          .firstOrNull;
+  late String? _selectedRating = _existing?.rating;
+  late String? _selectedMemoryTag = _existing?.memoryTag;
   late final TextEditingController _reviewController =
-      TextEditingController(text: widget.existingItem?.review ?? '');
-  late bool _isFavorite = widget.existingItem?.isFavorite ?? false;
-  late bool _watchlist = widget.existingItem?.watchlist ?? false;
+      TextEditingController(text: _existing?.review ?? '');
+  late bool _isFavorite = _existing?.isFavorite ?? false;
+  late bool _watchlist = _existing?.watchlist ?? false;
   late final Set<String> _selectedRecommendations = {
-    ...?widget.existingItem?.recommendations,
+    ...?_existing?.recommendations,
   };
   bool _isSaving = false;
 
@@ -60,7 +73,9 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
     'privé',
   ];
 
-  bool get _isEdit => widget.existingItem != null;
+  bool get _isEdit => _existing != null;
+
+  static String _normalizeType(String type) => type == 'series' ? 'tv' : type;
 
   @override
   void dispose() {
@@ -74,7 +89,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
       final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
       if (uid.isEmpty) throw StateError('Utilisateur non authentifié');
       final review = _reviewController.text.trim();
-      final existing = widget.existingItem;
+      final existing = _existing;
       final item = CollectionItemEntity(
         id: existing?.id ?? '',
         userId: uid,
@@ -82,13 +97,16 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
         contentType: widget.content.type,
         title: widget.content.title,
         posterPath: widget.content.posterPath,
+        content: existing?.content,
         rating: _selectedRating,
         memoryTag: _selectedMemoryTag,
         review: review.isEmpty ? null : review,
         recommendations: _selectedRecommendations.toList(),
         isFavorite: _isFavorite,
         watchlist: _watchlist,
-        watchedDate: existing?.watchedDate,
+        watchedDate: _watchlist
+            ? existing?.watchedDate
+            : existing?.watchedDate ?? DateTime.now(),
         isRewatched: existing?.isRewatched ?? false,
         rewatchCount: existing?.rewatchCount ?? 0,
         xpEarned: existing?.xpEarned ?? 0,

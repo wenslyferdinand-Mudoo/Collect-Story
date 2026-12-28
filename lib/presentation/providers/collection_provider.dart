@@ -341,7 +341,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       await _persistCache(syncedItems);
       await refreshStats();
     } catch (_) {
-      // Keep optimistic update on failure
+      await loadCollection(silent: true);
+      rethrow;
     }
   }
 

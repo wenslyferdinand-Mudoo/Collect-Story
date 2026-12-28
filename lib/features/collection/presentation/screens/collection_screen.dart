@@ -8,7 +8,10 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/tmdb_image.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
+import '../../../../domain/entities/content_entity.dart';
 import '../../../../presentation/providers/collection_provider.dart';
+import '../models/collection_view.dart';
+import '../widgets/collection_item_tiles.dart';
 
 class CollectionScreen extends ConsumerStatefulWidget {
   const CollectionScreen({super.key});
@@ -18,6 +21,86 @@ class CollectionScreen extends ConsumerStatefulWidget {
 }
 
 class _CollectionScreenState extends ConsumerState<CollectionScreen> {
+  final _queryController = TextEditingController();
+  SmartFilter _smartFilter = SmartFilter.all;
+  CollectionSort _sort = CollectionSort.recent;
+  bool _compact = false;
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  void _resetFilters() {
+    ref.read(collectionProvider.notifier)
+      ..setTypeFilter(null)
+      ..setMemoryTagFilter(null);
+    setState(() {
+      _smartFilter = SmartFilter.all;
+      _queryController.clear();
+    });
+  }
+
+  void _openDetails(CollectionItemEntity item) {
+    final type = item.contentType == 'series' ? 'tv' : item.contentType;
+    context.push('${AppConstants.routeMedia}/$type/${item.contentId}');
+  }
+
+  void _editItem(CollectionItemEntity item) {
+    context.push(
+      AppConstants.routeAddToCollection,
+      extra: {
+        'content': item.content ??
+            ContentEntity(
+              id: item.contentId,
+              title: item.title,
+              posterPath: item.posterPath,
+              type: item.contentType,
+            ),
+        'existingItem': item,
+      },
+    );
+  }
+
+  void _toggleFavorite(CollectionItemEntity item) {
+    HapticFeedback.selectionClick();
+    ref.read(collectionProvider.notifier).toggleFavorite(item.id);
+  }
+
+  Future<void> _confirmDelete(CollectionItemEntity item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Retirer de ma liste',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
+        content: Text(
+          'Retirer « ${itemTitle(item)} » de votre collection ?',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Retirer',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await ref.read(collectionProvider.notifier).removeFromCollection(item.id);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -29,8 +112,17 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(collectionProvider);
-    final items = state.filteredItems;
     final all = state.items;
+    final filtered = applyCollectionView(
+      state.filteredItems,
+      query: _queryController.text,
+      filter: _smartFilter,
+      sort: _sort,
+    );
+    final hasActiveFilter = state.selectedType != null ||
+        state.selectedMemoryTag != null ||
+        _smartFilter != SmartFilter.all ||
+        _queryController.text.trim().isNotEmpty;
     final smart = _smartCollections(all);
     final genres = _topGenres(all);
 
@@ -59,6 +151,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     var watched = 0;
     var abandoned = 0;
     var customList = 0;
+    var watchlisted = 0;
 
     for (final item in all) {
       if (item.isFavorite) favorites++;
@@ -66,30 +159,23 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       if (added != null) {
         activeDaySet.add(added.year * 10000 + added.month * 100 + added.day);
       }
-      final r = _numericRating(item);
+      final r = numericRating(item);
       if (r != null) {
         ratingSum += r;
         ratingCount++;
       }
       totalWatchMinutes +=
           item.content?.runtime ?? _defaultRuntimeByType(item.contentType);
-      if (item.watchedDate != null) watched++;
+      if (item.watchedDate != null && !item.watchlist) watched++;
+      if (item.watchlist) watchlisted++;
       if (_isAbandoned(item)) abandoned++;
       if (item.hasMemoryTag || item.hasReview) customList++;
     }
 
     final activeDays = activeDaySet.length;
     final avgRating = ratingCount == 0 ? 0.0 : ratingSum / ratingCount;
-    final toWatch = (total - watched - abandoned).clamp(0, total);
-
-    final recent = [...items]..sort((a, b) {
-        final ad = a.addedAt;
-        final bd = b.addedAt;
-        if (ad == null && bd == null) return 0;
-        if (ad == null) return 1;
-        if (bd == null) return -1;
-        return bd.compareTo(ad);
-      });
+    final remaining = (total - watched - abandoned).clamp(0, total);
+    final toWatch = remaining > watchlisted ? remaining : watchlisted;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -138,6 +224,47 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               ),
             ),
+            if (all.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: TextField(
+                    controller: _queryController,
+                    onChanged: (_) => setState(() {}),
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Filtrer par titre, genre, souvenir…',
+                      hintStyle: const TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 13,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        size: 18,
+                        color: AppColors.textTertiary,
+                      ),
+                      suffixIcon: _queryController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Effacer',
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => setState(_queryController.clear),
+                            ),
+                      filled: true,
+                      fillColor: const Color(0xFF0E131D),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 14)),
             SliverToBoxAdapter(
               child: SizedBox(
@@ -164,6 +291,54 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               ),
             ),
+            if (hasActiveFilter)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (state.selectedType != null)
+                        InputChip(
+                          label: Text(
+                            tabs
+                                    .where(
+                                      (t) => t.filterType == state.selectedType,
+                                    )
+                                    .firstOrNull
+                                    ?.label ??
+                                state.selectedType!,
+                          ),
+                          onDeleted: () => ref
+                              .read(collectionProvider.notifier)
+                              .setTypeFilter(null),
+                        ),
+                      if (_smartFilter != SmartFilter.all)
+                        InputChip(
+                          label: Text(_smartFilter.label),
+                          onDeleted: () =>
+                              setState(() => _smartFilter = SmartFilter.all),
+                        ),
+                      if (state.selectedMemoryTag != null)
+                        InputChip(
+                          label: Text('Souvenir : ${state.selectedMemoryTag}'),
+                          onDeleted: () => ref
+                              .read(collectionProvider.notifier)
+                              .setMemoryTagFilter(null),
+                        ),
+                      TextButton(
+                        onPressed: _resetFilters,
+                        child: const Text(
+                          'Réinitialiser',
+                          style: TextStyle(color: AppColors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 18)),
             _SectionTitleSliver(
               title: 'Vue d\'ensemble',
@@ -280,47 +455,104 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   scrollDirection: Axis.horizontal,
                   itemCount: smart.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) => _SmartCollectionCard(data: smart[i]),
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 20)),
-            _SectionTitleSliver(
-              title: _recentSectionTitle(state.selectedType),
-              cta: 'Voir tout',
-              onTap: () =>
-                  ref.read(collectionProvider.notifier).setTypeFilter(null),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 230,
-                child: recent.isEmpty
-                    ? _RecentEmptyState(
-                        hasFilter: state.selectedType != null,
-                        onReset: () => ref
-                            .read(collectionProvider.notifier)
-                            .setTypeFilter(null),
-                      )
-                    : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: recent.take(12).length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
                   itemBuilder: (_, i) {
-                    final item = recent[i];
-                    return _RecentCard(
-                      item: item,
-                      onFavoriteTap: () {
-                        HapticFeedback.selectionClick();
-                        ref
-                            .read(collectionProvider.notifier)
-                            .toggleFavorite(item.id);
-                      },
+                    final filter = smart[i].filter;
+                    final selected = filter == _smartFilter;
+                    return _SmartCollectionCard(
+                      data: smart[i],
+                      selected: selected,
+                      onTap: () => setState(
+                        () => _smartFilter =
+                            selected ? SmartFilter.all : filter,
+                      ),
                     );
                   },
                 ),
               ),
             ),
+            if (all.isNotEmpty) ...[
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Titres (${filtered.length})',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Changer l\'affichage',
+                        onPressed: () => setState(() => _compact = !_compact),
+                        icon: Icon(
+                          _compact
+                              ? Icons.view_agenda_outlined
+                              : Icons.grid_view_outlined,
+                          color: AppColors.textSecondary,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final sort in CollectionSort.values)
+                        _FilterChoice(
+                          label: sort.label,
+                          selected: _sort == sort,
+                          onTap: () => setState(() => _sort = sort),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (filtered.isEmpty)
+                SliverToBoxAdapter(
+                  child: _NoMatchState(onReset: _resetFilters),
+                )
+              else if (_compact)
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 230,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) => CollectionItemCard(
+                        item: filtered[i],
+                        onTap: () => _openDetails(filtered[i]),
+                        onFavorite: () => _toggleFavorite(filtered[i]),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => CollectionItemRow(
+                      item: filtered[i],
+                      onTap: () => _openDetails(filtered[i]),
+                      onFavorite: () => _toggleFavorite(filtered[i]),
+                      onEdit: () => _editItem(filtered[i]),
+                      onDelete: () => _confirmDelete(filtered[i]),
+                    ),
+                    childCount: filtered.length,
+                  ),
+                ),
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
             _SectionTitleSliver(
               title: 'Genres les plus présents',
@@ -373,24 +605,6 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     return review.contains('aband');
   }
 
-  String _recentSectionTitle(String? type) {
-    switch (type) {
-      case 'movie':
-        return 'Films récemment ajoutés';
-      case 'tv':
-      case 'series':
-        return 'Séries récemment ajoutées';
-      case 'anime':
-        return 'Animes récemment ajoutés';
-      case 'manga':
-        return 'Mangas récemment ajoutés';
-      case 'comic':
-        return 'Comics récemment ajoutés';
-      default:
-        return 'Récemment ajoutés';
-    }
-  }
-
   int _defaultRuntimeByType(String type) {
     switch (type) {
       case 'tv':
@@ -406,89 +620,31 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     }
   }
 
-  double? _numericRating(CollectionItemEntity item) {
-    final direct = item.content?.rating;
-    if (direct != null) return direct;
-    switch (item.rating) {
-      case 'adoré':
-        return 9.2;
-      case 'aimé':
-        return 7.8;
-      case 'bof':
-        return 5.4;
-      case 'détesté':
-        return 3.0;
-      default:
-        return null;
-    }
-  }
-
   List<_SmartCollectionData> _smartCollections(
     List<CollectionItemEntity> items,
   ) {
-    List<CollectionItemEntity> sortByRecent(
-      Iterable<CollectionItemEntity> list,
-    ) {
-      return list.toList(growable: false)
-        ..sort((a, b) {
-          final ad = a.addedAt;
-          final bd = b.addedAt;
-          if (ad == null && bd == null) return 0;
-          if (ad == null) return 1;
-          if (bd == null) return -1;
-          return bd.compareTo(ad);
-        });
-    }
-
-    final chefs = sortByRecent(
-      items
-          .where((e) => (_numericRating(e) ?? 0) >= 8.8 || e.rating == 'adoré'),
-    );
-    final top =
-        sortByRecent(items.where((e) => (_numericRating(e) ?? 0) >= 8.0));
-    final recents = sortByRecent(items).take(40).toList(growable: false);
-    final rewatches = sortByRecent(
-      items.where((e) => e.isRewatched || (e.rewatchCount ?? 0) > 0),
-    );
-
-    return [
-      _SmartCollectionData(
-        title: 'Chef-d\'œuvre',
-        subtitle: 'Les meilleurs films',
-        count: chefs.length,
-        coverUrl: TmdbImage.poster(
-          chefs.isEmpty ? null : chefs.first.content?.posterPath,
-        ),
-        accent: const Color(0xFFB366FF),
-      ),
-      _SmartCollectionData(
-        title: 'Mieux notés',
-        subtitle: 'Note ≥ 8.0',
-        count: top.length,
-        coverUrl: TmdbImage.poster(
-          top.isEmpty ? null : top.first.content?.posterPath,
-        ),
-        accent: const Color(0xFFFCC419),
-      ),
-      _SmartCollectionData(
-        title: 'Récents',
-        subtitle: 'Ajoutés récemment',
-        count: recents.length,
-        coverUrl: TmdbImage.poster(
-          recents.isEmpty ? null : recents.first.content?.posterPath,
-        ),
-        accent: const Color(0xFFFF3B30),
-      ),
-      _SmartCollectionData(
-        title: 'À revoir',
-        subtitle: 'Mes rewatches',
-        count: rewatches.length,
-        coverUrl: TmdbImage.poster(
-          rewatches.isEmpty ? null : rewatches.first.content?.posterPath,
-        ),
-        accent: const Color(0xFF00C2FF),
-      ),
+    const cards = [
+      (SmartFilter.masterpiece, 'Les meilleurs films', Color(0xFFB366FF)),
+      (SmartFilter.topRated, 'Note ≥ 8.0', Color(0xFFFCC419)),
+      (SmartFilter.watchlist, 'À voir bientôt', Color(0xFFFF9F0A)),
+      (SmartFilter.favorites, 'Mes favoris', Color(0xFFFF445A)),
+      (SmartFilter.rewatch, 'Mes rewatches', Color(0xFF00C2FF)),
     ];
+    return cards.map((card) {
+      final (filter, subtitle, accent) = card;
+      final list = applyCollectionView(items, filter: filter);
+      return _SmartCollectionData(
+        filter: filter,
+        subtitle: subtitle,
+        count: list.length,
+        coverUrl: TmdbImage.poster(
+          list.isEmpty
+              ? null
+              : list.first.content?.posterPath ?? list.first.posterPath,
+        ),
+        accent: accent,
+      );
+    }).toList(growable: false);
   }
 
   List<_GenreData> _topGenres(List<CollectionItemEntity> items) {
@@ -663,9 +819,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   width: double.infinity,
                   child: TextButton(
                     onPressed: () {
-                      notifier
-                        ..setTypeFilter(null)
-                        ..setMemoryTagFilter(null);
+                      _resetFilters();
                       Navigator.of(sheetCtx).pop();
                     },
                     child: const Text(
@@ -1131,13 +1285,13 @@ class _ProgressRow extends StatelessWidget {
 
 class _SmartCollectionData {
   const _SmartCollectionData({
-    required this.title,
+    required this.filter,
     required this.subtitle,
     required this.count,
     required this.coverUrl,
     required this.accent,
   });
-  final String title;
+  final SmartFilter filter;
   final String subtitle;
   final int count;
   final String? coverUrl;
@@ -1145,14 +1299,28 @@ class _SmartCollectionData {
 }
 
 class _SmartCollectionCard extends StatelessWidget {
-  const _SmartCollectionCard({required this.data});
+  const _SmartCollectionCard({
+    required this.data,
+    required this.selected,
+    required this.onTap,
+  });
   final _SmartCollectionData data;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 168,
-      child: ClipRRect(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 168,
+        foregroundDecoration: selected
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: data.accent, width: 2),
+              )
+            : null,
+        child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Stack(
           fit: StackFit.expand,
@@ -1201,7 +1369,7 @@ class _SmartCollectionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    data.title,
+                    data.filter.label,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,
@@ -1225,113 +1393,6 @@ class _SmartCollectionCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _RecentCard extends StatelessWidget {
-  const _RecentCard({required this.item, required this.onFavoriteTap});
-  final CollectionItemEntity item;
-  final VoidCallback onFavoriteTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final poster = TmdbImage.poster(
-      item.content?.posterPath ?? item.posterPath,
-      size: 'w500',
-    );
-    final rating = item.content?.rating;
-    return GestureDetector(
-      onTap: () => context.push(
-        '${AppConstants.routeMedia}/${item.contentType}/${item.contentId}',
-      ),
-      child: SizedBox(
-        width: 132,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 170,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: poster != null
-                          ? CachedNetworkImage(
-                              imageUrl: poster,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => const ColoredBox(
-                                color: Color(0xFF121A29),
-                              ),
-                            )
-                          : const ColoredBox(color: Color(0xFF121A29)),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: InkWell(
-                      onTap: onFavoriteTap,
-                      borderRadius: BorderRadius.circular(99),
-                      child: Ink(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: const Color(0x99000000),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Icon(
-                          item.isFavorite
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          size: 14,
-                          color: item.isFavorite
-                              ? const Color(0xFFFF445A)
-                              : Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.title.isNotEmpty
-                  ? item.title
-                  : item.content?.title ?? 'Sans titre',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Row(
-              children: [
-                const Icon(Icons.star, size: 11, color: Color(0xFFFCC419)),
-                const SizedBox(width: 2),
-                Text(
-                  rating?.toStringAsFixed(1) ?? '-',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  item.content?.releaseYear?.toString() ?? '-',
-                  style: const TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1434,46 +1495,38 @@ class _CollectionEmpty extends StatelessWidget {
   }
 }
 
-class _RecentEmptyState extends StatelessWidget {
-  const _RecentEmptyState({required this.hasFilter, required this.onReset});
-  final bool hasFilter;
+class _NoMatchState extends StatelessWidget {
+  const _NoMatchState({required this.onReset});
   final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: _GlassCard(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.inbox_outlined,
-                color: AppColors.textTertiary,
-                size: 36,
+        child: Column(
+          children: [
+            const Icon(
+              Icons.inbox_outlined,
+              color: AppColors.textTertiary,
+              size: 36,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Aucun titre trouvé',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 8),
-              Text(
-                hasFilter
-                    ? 'Aucun contenu dans cette catégorie'
-                    : 'Aucun ajout récent',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+            ),
+            TextButton(
+              onPressed: onReset,
+              child: const Text(
+                'Réinitialiser les filtres',
+                style: TextStyle(color: AppColors.primary),
               ),
-              if (hasFilter)
-                TextButton(
-                  onPressed: onReset,
-                  child: const Text(
-                    'Afficher tout',
-                    style: TextStyle(color: AppColors.primary),
-                  ),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

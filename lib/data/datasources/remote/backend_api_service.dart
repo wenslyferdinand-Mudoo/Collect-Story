@@ -397,6 +397,7 @@ class BackendApiService {
       'isRewatched': body['isRewatched'] ?? false,
       'rewatchCount': body['rewatchCount'] ?? 0,
       'watchedDate': body['watchedDate'],
+      'recommendations': body['recommendations'] ?? const <String>[],
     };
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/collections/items',
@@ -412,9 +413,10 @@ class BackendApiService {
     String itemId,
     Map<String, dynamic> body,
   ) async {
+    // The API rejects an empty title, which legacy items still have.
     return _dio.put<Map<String, dynamic>>(
       '/api/v1/collections/items/$itemId',
-      data: body,
+      data: body['title'] == '' ? ({...body}..remove('title')) : body,
     );
   }
 

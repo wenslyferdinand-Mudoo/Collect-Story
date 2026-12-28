@@ -81,7 +81,7 @@ void main() {
 
     expect(
       insights.aiRecommendations
-          .any((r) => r.title.contains('Relance ton rythme')),
+          .any((r) => r.title.contains('Relance ta série')),
       isTrue,
     );
   });
@@ -103,6 +103,37 @@ void main() {
     );
 
     expect(insights.activeGoals.isNotEmpty, isTrue);
-    expect(insights.completedGoals.length + insights.activeGoals.length, 3);
+    expect(insights.completedGoals.length + insights.activeGoals.length, 4);
+  });
+
+  test('streak badge progress follows the current streak', () {
+    final insights = ProgressionInsights.from(
+      items: const [],
+      gamificationState: const GamificationState(currentStreak: 3),
+      allBadges: BadgeEntity.predefinedBadges,
+      unlockedBadges: const [],
+    );
+    final streak =
+        BadgeEntity.predefinedBadges.firstWhere((b) => b.id == 'streak_7');
+
+    expect(insights.progressForBadge(streak), closeTo(3 / 7, 0.001));
+  });
+
+  test('collection score is the sum of its four pillars', () {
+    final insights = ProgressionInsights.from(
+      items: [
+        makeItem(id: '1', type: 'movie', genre: 'Action', favorite: false),
+        makeItem(id: '2', type: 'anime', genre: 'Drama', favorite: false),
+      ],
+      gamificationState: const GamificationState(currentStreak: 2),
+      allBadges: BadgeEntity.predefinedBadges,
+      unlockedBadges: const [],
+    );
+
+    expect(insights.scorePillars.length, 4);
+    expect(
+      insights.collectionScore,
+      insights.scorePillars.fold<int>(0, (sum, p) => sum + p.score),
+    );
   });
 }

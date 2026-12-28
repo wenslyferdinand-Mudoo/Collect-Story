@@ -12,7 +12,9 @@ class EnvConfig {
 
   static const String _fastApiBaseUrl = String.fromEnvironment(
     'FASTAPI_BASE_URL',
-    defaultValue: 'https://api.collectstory.app',
+    defaultValue: kDebugMode
+        ? 'http://localhost:8000'
+        : 'https://api.collectstory.app',
   );
 
   /// Firestore database ID used by all client Firestore instances.
