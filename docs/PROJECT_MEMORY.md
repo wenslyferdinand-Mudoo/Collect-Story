@@ -249,3 +249,96 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 - Le commit de ce registre `9c83dd359401b3377fcca17084d8707b3ef7c301` a été contrôlé par le run [#244](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465228059) : 5/5 jobs PASS.
 - Le commit du plan de perfectionnement `512eb668a9de6e44d6d33504b04150c266dda704` a été contrôlé par le run [#243](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465224115) : 5/5 jobs PASS.
 - Cette réussite CI porte sur les commits documentaires et ne démontre pas le déploiement en production des règles Firestore.
+
+
+---
+
+### 2026-12-27 — QA sur Samsung S9+ et début de parité avec `collect-story-android`
+
+- **Type :** journal de correction et d'alignement fonctionnel.
+- **Acteur :** Devin (agent CLI), à la demande du propriétaire.
+- **Branche :** `local/integration` (locale, **non poussée**). Elle intègre les PR #30, #31, #32 et #24 pour test ; aucune n'est fusionnée dans `main`.
+- **Référence fonctionnelle :** dépôt `collect-story-android` (Kotlin/Compose).
+
+#### CONFIRMÉ — corrections commitées
+- `2804f06` : retry après 401 Firebase, réinitialisation du filtre de collection, titre et état vide des ajouts récents, `/videos` en 503.
+- `6fa4163` : outillage local, heap Gradle ramené à 4 Go.
+- `9f0dc01` : écran d'ajout (édition, recommandations, favori, « À regarder ») ; insights (Collection Score à 4 piliers, 4 objectifs, progression des badges, `streak_7`).
+
+#### Vérifications exécutées
+- Backend `pytest` : 58 réussis, 3 ignorés (avant les commits du jour, code backend inchangé depuis).
+- Règles Firestore (émulateur) : 21/21.
+- `flutter analyze` sur `9f0dc01` : aucune erreur ni warning, remarques de niveau info uniquement.
+
+#### NON VÉRIFIÉ / EN COURS
+- Build APK debug et essai sur appareil de `9f0dc01` : **EN COURS**.
+- Le mode édition est branché sur la route, mais aucun écran ne l'ouvre encore.
+
+#### Écarts restants avec la référence
+Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badges réels ; accueil (progression, watchlist, filtre genre) ; profil et tableau de bord ; catalogue hors ligne.
+
+#### BLOQUÉ / décisions attendues
+- PR #24 : signature release non configurée, `pip-audit` et validation du workflow en échec.
+- Fusion de toute PR : autorisation explicite du propriétaire requise (#33 est la première candidate, checks verts).
+
+---
+
+### 2026-12-28 — Premier APK debug construit et lancé sur S9+ ; parité liste Collection
+
+- **Type :** journal d'avancement et de validation appareil.
+- **Acteur :** Devin (agent CLI), à la demande du propriétaire.
+- **Branche :** `local/integration` (locale, **non poussée**).
+
+#### CONFIRMÉ — commits du jour
+- `e68c6d5` : backend — `recommendation` conservé dans `CollectionItemUpdate`/`CollectionItemIn` (les recommandations n'étaient plus perdues à la mise à jour ; 5 tests backend ajoutés).
+- `8ae45ea` : liste de collection en parité Kotlin — section « Titres », bascule grille/éditorial, cartes collections intelligentes filtrantes, modifier/supprimer par tuile ; correction `copyWith` (filtre réinitialisable), normalisation `updateCollection` ; `EnvConfig.fastApiBaseUrl` = `http://localhost:8000` en debug (prod inchangée).
+
+#### Vérifications exécutées
+- `flutter build apk --debug` : **réussi** (~11:40) après résolution des blocages hôte — verrous Gradle corrompus, daemon Kotlin tué sous le build, saturation du commit mémoire (daemons Java de l'IDE ~5,6 Go), disque plein (0 → 12 puis 4 Go libres), panne DNS transitoire.
+- `adb install -r` + lancement sur Samsung S9+ (`4845304e564f3098`) : auth OK → `/home`, zéro crash.
+- `flutter analyze` sur les fichiers parité : aucune erreur ni warning.
+- Backend `pytest` : 63 réussis, 3 ignorés.
+
+#### CORRIGÉ EN VOL (dans le même build)
+- APK sans `dart-define` appelait `api.collectstory.app` (DNS échoué) → défaut debug `localhost` + flag `PHYSICAL_DEVICE` conservé ; rebuild lancé avec `--dart-define=PHYSICAL_DEVICE=true`.
+
+#### NON VÉRIFIÉ / EN COURS
+- Validation visuelle de la liste Collection par le propriétaire (grille/liste, filtres smart, suppression).
+- Analyse des écarts restants (quiz, media, search, profil, home, premium) — inventaire sous-agent en cours.
+
+#### BLOQUÉ / décisions attendues
+- Inchangé : PR #24 bloquée (signature release, pip-audit, workflow) ; fusion de toute PR soumise à autorisation explicite.
+
+---
+
+### 2026-12-28 (soir) — Quiz Studio, badges réels, rail personnel et filtres Collection
+
+- **Type :** journal d'avancement et d'alignement fonctionnel.
+- **Acteur :** Devin (agent CLI), à la demande du propriétaire.
+- **Branche :** `local/integration` (locale, **non poussée**).
+
+#### CONFIRMÉ — commits du jour
+- `f36875b` : **Quiz Studio complet** en parité Kotlin —
+  - Backend : `GET /quiz/available` enrichi (catégorie, difficulté, durée, poster), nouveau `GET /quiz/history`, `complete_verified_quiz` retourne `question_results` + `max_combo` persistés dans `userQuizResults`.
+  - Seed : `backend/scripts/seed_quizzes.py` — **15 quiz / 75 questions importés dans Firestore** (catalogue Kotlin converti, `correct_answer` conservé côté serveur uniquement).
+  - Flutter : `/quiz` hub (KPIs Joués/Précision/Parfaits/XP, filtres par type, badges de record), `QuizScreen` réécrit (barre segmentée, chip difficulté, chrono, anneau de score, grades Kotlin, correction détaillée, rejouer), bouton « Lancer le Quiz » sur la fiche média, carte « Quiz Studio » dans l'onglet Statistiques.
+
+#### En cours de validation (APK en test sur S9+)
+- `BadgesScreen` réelle : grille 2 colonnes connectée aux badges backend (remplace les 12 tuiles factices), filtres de l'onglet Badges fonctionnels, « Voir tous » / « Vue grille » → `/badges`.
+- Accueil : `_ProgressionStrip` (niveau, XP restant, CTA Quiz) et `_PersonalRail` (« À voir bientôt » watchlist ou « Récemment ajoutés ») — parité `ProgressionEditorialStrip` + rail personnel Kotlin.
+- Collection : sheet d'actions par item (`⋮` → watchlist, rewatch +5 XP serveur, favori, modifier, quiz, partage, supprimer).
+- Collection : filtres Kotlin complets — SmartFilter `watched`/`custom`/`abandoned` ajoutés, lignes de progression cliquables, filtre par genre (cartes genre tapables), tri `Année`, `isAbandoned`/`isWatched`/`isToWatch` et `numericRating` (note utilisateur prioritaire) en parité.
+- Backend : `+5 XP` par rewatch incrémenté (idempotent, événement `collection_rewatch:{item}:{n}`).
+
+#### Vérifications exécutées
+- Backend `pytest` : 63 réussis, 3 ignorés.
+- `flutter analyze` (collection + gamification + discovery) : 0 erreur.
+- APK rebuild + install + relance sur S9+ : OK, backend joignable (200 sur les endpoints collection/gamification/quiz).
+
+#### NON VÉRIFIÉ / EN COURS
+- Validation visuelle du Quiz (hub → gameplay → résultat → correction) sur le S9+.
+- Écarts restants : profil données réelles, paramètres (sauvegarde/export), rails classés accueil, catalogue hors ligne.
+
+#### BLOQUÉ / décisions attendues
+- Inchangé : PR #24 bloquée ; toute fusion nécessite l'autorisation du propriétaire (#33 candidate, checks verts).
+- Clé TMDB absente du `.env` backend → `/content/trending` et `/content/top-rated` en 503 (attendu).

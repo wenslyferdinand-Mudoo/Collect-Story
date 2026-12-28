@@ -11,6 +11,7 @@ import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../models/collection_view.dart';
+import '../widgets/collection_item_sheet.dart';
 import '../widgets/collection_item_tiles.dart';
 
 class CollectionScreen extends ConsumerStatefulWidget {
@@ -24,6 +25,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   final _queryController = TextEditingController();
   SmartFilter _smartFilter = SmartFilter.all;
   CollectionSort _sort = CollectionSort.recent;
+  String? _genre;
   bool _compact = false;
 
   @override
@@ -38,6 +40,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       ..setMemoryTagFilter(null);
     setState(() {
       _smartFilter = SmartFilter.all;
+      _genre = null;
       _queryController.clear();
     });
   }
@@ -66,6 +69,26 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   void _toggleFavorite(CollectionItemEntity item) {
     HapticFeedback.selectionClick();
     ref.read(collectionProvider.notifier).toggleFavorite(item.id);
+  }
+
+  void _openItemActions(CollectionItemEntity item) {
+    showCollectionItemActions(
+      context,
+      item,
+      CollectionItemActions(
+        onToggleWatchlist: () =>
+            ref.read(collectionProvider.notifier).toggleWatchlist(item.id),
+        onLogRewatch: () => ref
+            .read(collectionProvider.notifier)
+            .updateItem(item.copyWith(
+              isRewatched: true,
+              rewatchCount: (item.rewatchCount ?? 0) + 1,
+            )),
+        onToggleFavorite: () => _toggleFavorite(item),
+        onEdit: () => _editItem(item),
+        onDelete: () => _confirmDelete(item),
+      ),
+    );
   }
 
   Future<void> _confirmDelete(CollectionItemEntity item) async {
@@ -118,10 +141,12 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       query: _queryController.text,
       filter: _smartFilter,
       sort: _sort,
+      genre: _genre,
     );
     final hasActiveFilter = state.selectedType != null ||
         state.selectedMemoryTag != null ||
         _smartFilter != SmartFilter.all ||
+        _genre != null ||
         _queryController.text.trim().isNotEmpty;
     final smart = _smartCollections(all);
     final genres = _topGenres(all);
@@ -166,16 +191,15 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       }
       totalWatchMinutes +=
           item.content?.runtime ?? _defaultRuntimeByType(item.contentType);
-      if (item.watchedDate != null && !item.watchlist) watched++;
-      if (item.watchlist) watchlisted++;
-      if (_isAbandoned(item)) abandoned++;
+      if (isWatched(item)) watched++;
+      if (isToWatch(item)) watchlisted++;
+      if (isAbandoned(item)) abandoned++;
       if (item.hasMemoryTag || item.hasReview) customList++;
     }
 
     final activeDays = activeDaySet.length;
     final avgRating = ratingCount == 0 ? 0.0 : ratingSum / ratingCount;
-    final remaining = (total - watched - abandoned).clamp(0, total);
-    final toWatch = remaining > watchlisted ? remaining : watchlisted;
+    final toWatch = watchlisted;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -328,6 +352,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                               .read(collectionProvider.notifier)
                               .setMemoryTagFilter(null),
                         ),
+                      if (_genre != null)
+                        InputChip(
+                          label: Text('Genre : $_genre'),
+                          onDeleted: () => setState(() => _genre = null),
+                        ),
                       TextButton(
                         onPressed: _resetFilters,
                         child: const Text(
@@ -413,13 +442,17 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         color: const Color(0xFFFF2B2B),
                         value: watched,
                         total: total,
+                        selected: _smartFilter == SmartFilter.watched,
+                        onTap: () => _toggleSmartFilter(SmartFilter.watched),
                       ),
                       _ProgressRow(
                         icon: Icons.schedule,
-                        title: 'À regarder',
+                        title: 'À voir',
                         color: const Color(0xFFFF9F0A),
                         value: toWatch,
                         total: total,
+                        selected: _smartFilter == SmartFilter.watchlist,
+                        onTap: () => _toggleSmartFilter(SmartFilter.watchlist),
                       ),
                       _ProgressRow(
                         icon: Icons.cancel_outlined,
@@ -427,14 +460,18 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         color: const Color(0xFF9AA5B1),
                         value: abandoned,
                         total: total,
+                        selected: _smartFilter == SmartFilter.abandoned,
+                        onTap: () => _toggleSmartFilter(SmartFilter.abandoned),
                       ),
                       _ProgressRow(
                         icon: Icons.view_list_outlined,
-                        title: 'Liste perso',
+                        title: 'Personnalisés',
                         color: const Color(0xFF2B9CFF),
                         value: customList,
                         total: total,
                         isLast: true,
+                        selected: _smartFilter == SmartFilter.custom,
+                        onTap: () => _toggleSmartFilter(SmartFilter.custom),
                       ),
                     ],
                   ),
@@ -457,14 +494,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
                   itemBuilder: (_, i) {
                     final filter = smart[i].filter;
-                    final selected = filter == _smartFilter;
                     return _SmartCollectionCard(
                       data: smart[i],
-                      selected: selected,
-                      onTap: () => setState(
-                        () => _smartFilter =
-                            selected ? SmartFilter.all : filter,
-                      ),
+                      selected: filter == _smartFilter,
+                      onTap: () => _toggleSmartFilter(filter),
                     );
                   },
                 ),
@@ -535,6 +568,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         item: filtered[i],
                         onTap: () => _openDetails(filtered[i]),
                         onFavorite: () => _toggleFavorite(filtered[i]),
+                        onActions: () => _openItemActions(filtered[i]),
                       ),
                     ),
                   ),
@@ -546,8 +580,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       item: filtered[i],
                       onTap: () => _openDetails(filtered[i]),
                       onFavorite: () => _toggleFavorite(filtered[i]),
-                      onEdit: () => _editItem(filtered[i]),
-                      onDelete: () => _confirmDelete(filtered[i]),
+                      onActions: () => _openItemActions(filtered[i]),
                     ),
                     childCount: filtered.length,
                   ),
@@ -567,7 +600,16 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   scrollDirection: Axis.horizontal,
                   itemCount: genres.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) => _GenreCard(data: genres[i]),
+                  itemBuilder: (_, i) {
+                    final g = genres[i];
+                    return _GenreCard(
+                      data: g,
+                      selected: _genre == g.label,
+                      onTap: () => setState(
+                        () => _genre = _genre == g.label ? null : g.label,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -599,10 +641,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     );
   }
 
-  bool _isAbandoned(CollectionItemEntity item) {
-    if (item.rating == 'détesté') return true;
-    final review = item.review?.toLowerCase() ?? '';
-    return review.contains('aband');
+  void _toggleSmartFilter(SmartFilter filter) {
+    setState(
+      () =>
+          _smartFilter = _smartFilter == filter ? SmartFilter.all : filter,
+    );
   }
 
   int _defaultRuntimeByType(String type) {
@@ -624,11 +667,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     List<CollectionItemEntity> items,
   ) {
     const cards = [
-      (SmartFilter.masterpiece, 'Les meilleurs films', Color(0xFFB366FF)),
+      (SmartFilter.masterpiece, 'Coups de cœur absolus', Color(0xFFB366FF)),
       (SmartFilter.topRated, 'Note ≥ 8.0', Color(0xFFFCC419)),
       (SmartFilter.watchlist, 'À voir bientôt', Color(0xFFFF9F0A)),
-      (SmartFilter.favorites, 'Mes favoris', Color(0xFFFF445A)),
-      (SmartFilter.rewatch, 'Mes rewatches', Color(0xFF00C2FF)),
+      (SmartFilter.favorites, 'Favoris', Color(0xFFFF445A)),
+      (SmartFilter.rewatch, 'Revisionnages', Color(0xFF00C2FF)),
     ];
     return cards.map((card) {
       final (filter, subtitle, accent) = card;
@@ -1213,6 +1256,8 @@ class _ProgressRow extends StatelessWidget {
     required this.value,
     required this.total,
     this.isLast = false,
+    this.selected = false,
+    this.onTap,
   });
   final IconData icon;
   final String title;
@@ -1220,6 +1265,8 @@ class _ProgressRow extends StatelessWidget {
   final int value;
   final int total;
   final bool isLast;
+  final bool selected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1227,7 +1274,19 @@ class _ProgressRow extends StatelessWidget {
     final pct = (ratio * 100).round();
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
-      child: Row(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          decoration: selected
+              ? BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: color.withValues(alpha: 0.5)),
+                )
+              : null,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
         children: [
           Icon(icon, size: 17, color: color),
           const SizedBox(width: 8),
@@ -1278,6 +1337,8 @@ class _ProgressRow extends StatelessWidget {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -1406,14 +1467,29 @@ class _GenreData {
 }
 
 class _GenreCard extends StatelessWidget {
-  const _GenreCard({required this.data});
+  const _GenreCard({required this.data, this.selected = false, this.onTap});
   final _GenreData data;
+  final bool selected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: 120,
-      child: _GlassCard(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          decoration: selected
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: data.color.withValues(alpha: 0.7),
+                    width: 1.4,
+                  ),
+                )
+              : null,
+          child: _GlassCard(
         child: Row(
           children: [
             Expanded(
@@ -1453,6 +1529,8 @@ class _GenreCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     );

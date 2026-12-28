@@ -17,6 +17,7 @@ from app.services.authoritative_gamification import (
     MEMORY_TAG_XP,
     record_activity,
     REVIEW_XP,
+    REWATCH_XP,
 )
 
 router = APIRouter()
@@ -54,6 +55,25 @@ def _award_collection_metadata(
     if marker_updates:
         db.update_collection(user_id, item_id, marker_updates)
     return marker_updates
+
+
+def _award_rewatch_increments(
+    user_id: str,
+    item_id: str,
+    previous_count: int,
+    new_count: int,
+):
+    """Award +REWATCH_XP per new rewatch, idempotent per rewatch index."""
+    markers = {}
+    for index in range(previous_count + 1, new_count + 1):
+        award_verified_event(
+            user_id,
+            "collection_rewatch",
+            f"{item_id}:{index}",
+            REWATCH_XP,
+        )
+        markers[f"rewatch{index}XpAwarded"] = True
+    return markers
 
 
 def _validate_tags(value):
@@ -296,6 +316,14 @@ async def update_collection_item(
         merged_data.get("memoryTag"),
         merged_data,
         db,
+    )
+    metadata_markers.update(
+        _award_rewatch_increments(
+            current_user["id"],
+            item_id,
+            existing.get("rewatchCount") or 0,
+            merged_data.get("rewatchCount") or 0,
+        )
     )
     record_activity(current_user["id"])
     badges = check_and_unlock_badges(current_user["id"])

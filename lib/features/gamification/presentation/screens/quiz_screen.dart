@@ -39,7 +39,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   String? _errorMessage;
   String? _quizId;
   String _quizTitle = 'Quiz';
-  DateTime? _startedAt;
   int _elapsedSeconds = 0;
   int _currentQuestion = 0;
   List<Map<String, dynamic>> _questions = [];
@@ -109,7 +108,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         _questions = questions;
         _answers = List<int?>.filled(questions.length, null);
         _currentQuestion = 0;
-        _startedAt = DateTime.now();
         _elapsedSeconds = 0;
         _isLoading = false;
       });

@@ -43,22 +43,21 @@ class _Poster extends StatelessWidget {
   }
 }
 
-/// Full-width row with favorite, edit and remove actions.
+/// Full-width row with favorite and actions (⋮) — réf. Kotlin
+/// `CollectionItemRow` (`onOpenActions` sur MoreVert).
 class CollectionItemRow extends StatelessWidget {
   const CollectionItemRow({
     super.key,
     required this.item,
     required this.onTap,
     required this.onFavorite,
-    required this.onEdit,
-    required this.onDelete,
+    required this.onActions,
   });
 
   final CollectionItemEntity item;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -131,16 +130,10 @@ class CollectionItemRow extends StatelessWidget {
               onPressed: onFavorite,
             ),
             _RowAction(
-              tooltip: 'Modifier',
-              icon: Icons.edit_outlined,
+              tooltip: 'Actions',
+              icon: Icons.more_vert,
               color: AppColors.textSecondary,
-              onPressed: onEdit,
-            ),
-            _RowAction(
-              tooltip: 'Retirer',
-              icon: Icons.delete_outline,
-              color: AppColors.textSecondary,
-              onPressed: onDelete,
+              onPressed: onActions,
             ),
           ],
         ),
@@ -182,11 +175,13 @@ class CollectionItemCard extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onFavorite,
+    required this.onActions,
   });
 
   final CollectionItemEntity item;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
+  final VoidCallback onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +223,23 @@ class CollectionItemCard extends StatelessWidget {
                             : Colors.white,
                       ),
                       onPressed: onFavorite,
+                    ),
+                  ),
+                  Positioned(
+                    top: 2,
+                    left: 2,
+                    child: IconButton.filled(
+                      tooltip: 'Actions',
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0x99000000),
+                      ),
+                      icon: const Icon(
+                        Icons.more_vert,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      onPressed: onActions,
                     ),
                   ),
                 ],

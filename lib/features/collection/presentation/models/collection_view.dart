@@ -1,12 +1,16 @@
 import '../../../../domain/entities/collection_item_entity.dart';
 
+/// Parité Kotlin `SmartCollectionFilter` (CollectionModels.kt).
 enum SmartFilter {
   all('Tout'),
   masterpiece('Chef-d\'œuvre'),
   topRated('Mieux notés'),
-  watchlist('À regarder'),
+  watchlist('À voir'),
+  watched('Visionnés'),
+  custom('Personnalisés'),
+  abandoned('Abandonnés'),
   favorites('Favoris'),
-  rewatch('À revoir');
+  rewatch('Rewatches');
 
   const SmartFilter(this.label);
   final String label;
@@ -16,11 +20,18 @@ enum SmartFilter {
       case SmartFilter.all:
         return true;
       case SmartFilter.masterpiece:
-        return (numericRating(item) ?? 0) >= 8.8 || item.rating == 'adoré';
+        return (numericRating(item) ?? 0) >= 8.8 ||
+            item.rating?.toLowerCase() == 'adoré';
       case SmartFilter.topRated:
         return (numericRating(item) ?? 0) >= 8.0;
       case SmartFilter.watchlist:
-        return item.watchlist;
+        return isToWatch(item);
+      case SmartFilter.watched:
+        return isWatched(item);
+      case SmartFilter.custom:
+        return item.hasMemoryTag || item.hasReview;
+      case SmartFilter.abandoned:
+        return isAbandoned(item);
       case SmartFilter.favorites:
         return item.isFavorite;
       case SmartFilter.rewatch:
@@ -32,39 +43,71 @@ enum SmartFilter {
 enum CollectionSort {
   recent('Récents'),
   rating('Note'),
-  title('A-Z');
+  title('A-Z'),
+  year('Année');
 
   const CollectionSort(this.label);
   final String label;
 }
 
-/// Catalog rating when known, otherwise a score derived from the user's mood.
-double? numericRating(CollectionItemEntity item) {
-  final catalog = item.content?.rating;
-  if (catalog != null && catalog > 0) return catalog;
-  switch (item.rating) {
+/// Kotlin `CollectionItem.isAbandoned` : rating « détesté » ou review
+/// contenant « aband ».
+bool isAbandoned(CollectionItemEntity item) =>
+    item.rating?.toLowerCase() == 'détesté' ||
+    (item.review?.toLowerCase().contains('aband') ?? false);
+
+/// Kotlin `isToWatch` : watchlist et non abandonné.
+bool isToWatch(CollectionItemEntity item) =>
+    item.watchlist && !isAbandoned(item);
+
+/// Kotlin `isWatched` : ni watchlist ni abandonné.
+bool isWatched(CollectionItemEntity item) =>
+    !item.watchlist && !isAbandoned(item);
+
+/// Kotlin `CollectionItem.userNumericRating`.
+double? userNumericRating(CollectionItemEntity item) {
+  switch (item.rating?.toLowerCase().trim()) {
     case 'adoré':
+    case 'adore':
+    case 'loved':
       return 9.2;
     case 'aimé':
+    case 'aime':
+    case 'liked':
       return 7.8;
     case 'bof':
+    case 'neutre':
+    case 'ok':
       return 5.4;
     case 'détesté':
+    case 'deteste':
+    case 'disliked':
       return 3.0;
     default:
       return null;
   }
 }
 
+/// Kotlin `numericRating` : la note utilisateur prime sur la note catalogue.
+double? numericRating(CollectionItemEntity item) {
+  final user = userNumericRating(item);
+  if (user != null) return user;
+  final catalog = item.content?.rating;
+  return (catalog != null && catalog > 0) ? catalog : null;
+}
+
 String itemTitle(CollectionItemEntity item) =>
     item.title.isNotEmpty ? item.title : item.content?.title ?? 'Sans titre';
 
-/// Applies the inline search, smart selection and sort order to [items].
+/// Kotlin `filterAndSortCollection` : recherche, filtre type/tag/genre,
+/// filtre intelligent puis tri.
 List<CollectionItemEntity> applyCollectionView(
   List<CollectionItemEntity> items, {
   String query = '',
   SmartFilter filter = SmartFilter.all,
   CollectionSort sort = CollectionSort.recent,
+  String? genre,
+  String? memoryTag,
 }) {
   final q = query.trim().toLowerCase();
   bool contains(String? value) => value?.toLowerCase().contains(q) ?? false;
@@ -74,6 +117,13 @@ List<CollectionItemEntity> applyCollectionView(
       .where(
         (item) =>
             filter.matches(item) &&
+            (memoryTag == null ||
+                item.memoryTag?.toLowerCase() == memoryTag.toLowerCase()) &&
+            (genre == null ||
+                (item.content?.genres.any(
+                      (g) => g.toLowerCase() == genre.toLowerCase(),
+                    ) ??
+                    false)) &&
             (q.isEmpty ||
                 contains(itemTitle(item)) ||
                 contains(item.memoryTag) ||
@@ -84,13 +134,18 @@ List<CollectionItemEntity> applyCollectionView(
     ..sort((a, b) {
       switch (sort) {
         case CollectionSort.recent:
-          return (b.addedAt ?? epoch).compareTo(a.addedAt ?? epoch);
+          final ta = a.updatedAt ?? a.addedAt ?? epoch;
+          final tb = b.updatedAt ?? b.addedAt ?? epoch;
+          return tb.compareTo(ta);
         case CollectionSort.rating:
           return (numericRating(b) ?? 0).compareTo(numericRating(a) ?? 0);
         case CollectionSort.title:
           return itemTitle(a)
               .toLowerCase()
               .compareTo(itemTitle(b).toLowerCase());
+        case CollectionSort.year:
+          return (b.content?.releaseYear ?? 0)
+              .compareTo(a.content?.releaseYear ?? 0);
       }
     });
 }

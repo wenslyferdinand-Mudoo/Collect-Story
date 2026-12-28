@@ -22,6 +22,7 @@ class GamificationScreen extends ConsumerStatefulWidget {
 
 class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   _ProgressionTab _tab = _ProgressionTab.overview;
+  String _badgeFilter = 'Tous';
 
   @override
   void initState() {
@@ -322,8 +323,25 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   }
 
   List<Widget> _buildBadges(ProgressionInsights i) {
+    final unlockedIds = i.unlockedBadges.map((b) => b.id).toSet();
+    final filtered = i.badges.where((badge) {
+      final unlocked = unlockedIds.contains(badge.id);
+      return switch (_badgeFilter) {
+        'Débloqués' => unlocked,
+        'En cours' => !unlocked && i.progressForBadge(badge) > 0,
+        'Rares+' => badge.rarity == BadgeRarity.rare ||
+            badge.rarity == BadgeRarity.epic ||
+            badge.rarity == BadgeRarity.legendary,
+        _ => true,
+      };
+    }).toList();
+
     return [
-      const _SectionTitle('Aperçu des badges', actionLabel: 'Voir tous'),
+      _SectionTitle(
+        'Aperçu des badges',
+        actionLabel: 'Voir tous',
+        onAction: () => context.push('/badges'),
+      ),
       const SizedBox(height: 10),
       _BadgesTopGrid(insights: i),
       const SizedBox(height: 16),
@@ -342,19 +360,38 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      const _BadgesFilterChips(),
+      _BadgesFilterChips(
+        value: _badgeFilter,
+        onChanged: (chip) => setState(() => _badgeFilter = chip),
+      ),
       const SizedBox(height: 12),
-      const _SectionTitle('Tous les badges'),
-      ...i.badges.map(
-        (badge) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: _BadgeProgressCard(
-            badge: badge,
-            progress: i.progressForBadge(badge),
-            unlocked: i.unlockedBadges.any((b) => b.id == badge.id),
+      _SectionTitle(
+        'Tous les badges',
+        actionLabel: 'Vue grille',
+        onAction: () => context.push('/badges'),
+      ),
+      if (filtered.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: Text(
+              'Aucun badge dans ce filtre.',
+              style:
+                  TextStyle(color: AppColors.textTertiary, fontSize: 13),
+            ),
+          ),
+        )
+      else
+        ...filtered.map(
+          (badge) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _BadgeProgressCard(
+              badge: badge,
+              progress: i.progressForBadge(badge),
+              unlocked: unlockedIds.contains(badge.id),
+            ),
           ),
         ),
-      ),
     ];
   }
 
@@ -455,9 +492,10 @@ class _ProgressionTabs extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, {this.actionLabel});
+  const _SectionTitle(this.title, {this.actionLabel, this.onAction});
   final String title;
   final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -475,13 +513,21 @@ class _SectionTitle extends StatelessWidget {
           ),
         ),
         if (actionLabel != null)
-          Text(
-            actionLabel!,
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-              height: 1.2,
+          GestureDetector(
+            onTap: onAction,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 4, vertical: 2),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                  height: 1.2,
+                ),
+              ),
             ),
           ),
       ],
@@ -1680,12 +1726,21 @@ class _BadgeTile extends StatelessWidget {
   }
 }
 
+/// Filtres de badges fonctionnels — réf. Kotlin `BadgeFilter`
+/// (Tous / Débloqués / En cours / Rares+).
 class _BadgesFilterChips extends StatelessWidget {
-  const _BadgesFilterChips();
+  const _BadgesFilterChips({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const chips = ['Tous', 'Débloqués', 'En cours', 'Rares+'];
 
   @override
   Widget build(BuildContext context) {
-    const chips = ['Tous', 'Communs', 'Rares', 'Épiques', 'Légendaires'];
     return SizedBox(
       height: 38,
       child: ListView.separated(
@@ -1694,23 +1749,30 @@ class _BadgesFilterChips extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
           final chip = chips[index];
-          final selected = chip == 'Tous';
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.primary.withValues(alpha: 0.16)
-                  : const Color(0xFF171A20),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: selected ? AppColors.primary : const Color(0xFF2A2A2F),
+          final selected = chip == value;
+          return GestureDetector(
+            onTap: () => onChanged(chip),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              decoration: BoxDecoration(
+                color: selected
+                    ? AppColors.primary.withValues(alpha: 0.16)
+                    : const Color(0xFF171A20),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color:
+                      selected ? AppColors.primary : const Color(0xFF2A2A2F),
+                ),
               ),
-            ),
-            child: Text(
-              chip,
-              style: TextStyle(
-                color: selected ? AppColors.primary : AppColors.textSecondary,
-                fontWeight: FontWeight.w500,
+              child: Text(
+                chip,
+                style: TextStyle(
+                  color: selected
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           );

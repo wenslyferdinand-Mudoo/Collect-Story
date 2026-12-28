@@ -8,9 +8,13 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/ui_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/tmdb_image.dart';
+import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../gamification/presentation/models/progression_insights.dart';
+import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
+import '../../../../presentation/providers/gamification_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -25,6 +29,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(discoveryProvider.notifier).loadHomeData();
+      ref.read(collectionProvider.notifier).initialize();
     });
   }
 
@@ -46,6 +51,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: _HeroSection(items: hero, isLoading: state.isLoading),
             ),
             const SliverToBoxAdapter(child: _Categories()),
+            const SliverToBoxAdapter(child: _ProgressionStrip()),
+            const SliverToBoxAdapter(child: _PersonalRail()),
             SliverToBoxAdapter(
               child: _ContentRail(
                 title: 'Tendances',
@@ -199,6 +206,227 @@ class _XpBadge extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Bandeau de progression — réf. Kotlin `ProgressionEditorialStrip`
+/// (« Niveau X • N titres • Score/100 », barre de niveau, CTA Quiz).
+class _ProgressionStrip extends ConsumerWidget {
+  const _ProgressionStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final gState = ref.watch(gamificationProvider);
+    final cState = ref.watch(collectionProvider);
+    final insights = ProgressionInsights.from(
+      items: cState.items,
+      gamificationState: gState,
+      allBadges: gState.allBadges,
+      unlockedBadges: gState.unlockedBadges,
+      displayName: ref.watch(authProvider).user?.displayName,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => context.go(AppConstants.routeGamification),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Niveau ${insights.currentLevel}  •  '
+                      '${insights.totalItems} titres  •  '
+                      'Score ${insights.collectionScore}/100',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: insights.levelProgress.clamp(0.0, 1.0),
+                        minHeight: 4,
+                        backgroundColor: AppColors.backgroundElevated,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppColors.primary),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '${insights.xpToNextLevel} XP avant le niveau '
+                      '${insights.currentLevel + 1}',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            GestureDetector(
+              onTap: () => context.push(AppConstants.routeQuiz),
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'Quiz',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Rail personnel — réf. Kotlin : « À voir bientôt » (watchlist) ou
+/// « Récemment ajoutés » selon l'état de la collection.
+class _PersonalRail extends ConsumerWidget {
+  const _PersonalRail();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(collectionProvider).items;
+    final watchlist =
+        items.where((i) => i.watchlist).take(12).toList(growable: false);
+    final recent = [...items]..sort((a, b) =>
+        (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
+
+    final String title;
+    final List<CollectionItemEntity> rail;
+    if (watchlist.isNotEmpty) {
+      title = 'À voir bientôt';
+      rail = watchlist;
+    } else if (recent.isNotEmpty) {
+      title = 'Récemment ajoutés';
+      rail = recent.take(12).toList(growable: false);
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              TextButton(
+                onPressed: () => context.go(AppConstants.routeCollection),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Voir tout'),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 230,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: rail.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _CollectionPosterCard(item: rail[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CollectionPosterCard extends StatelessWidget {
+  const _CollectionPosterCard({required this.item});
+
+  final CollectionItemEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = item.content;
+    final url = TmdbImage.poster(content?.posterPath ?? item.posterPath);
+    final title =
+        (content != null && content.title.isNotEmpty) ? content.title : item.title;
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${item.contentType}/${item.contentId}',
+      ),
+      child: SizedBox(
+        width: 140,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 140,
+                height: 190,
+                child: url == null
+                    ? const ColoredBox(color: Color(0xFF121A29))
+                    : CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) =>
+                            const ColoredBox(color: Color(0xFF121A29)),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
