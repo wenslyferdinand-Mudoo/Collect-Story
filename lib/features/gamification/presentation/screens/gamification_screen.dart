@@ -2041,7 +2041,10 @@ class _OngoingSeriesRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item.content?.title ?? 'Série #${item.contentId}',
+                            item.title.isNotEmpty
+                                ? item.title
+                                : item.content?.title ??
+                                    'Série #${item.contentId}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

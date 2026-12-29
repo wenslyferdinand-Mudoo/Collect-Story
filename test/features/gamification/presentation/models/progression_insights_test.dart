@@ -119,6 +119,26 @@ void main() {
     expect(insights.progressForBadge(streak), closeTo(3 / 7, 0.001));
   });
 
+  test('activity events keep the stored item title when the catalog misses it',
+      () {
+    final noCatalog = CollectionItemEntity(
+      id: 's1',
+      userId: 'u1',
+      contentId: 'c-legacy',
+      contentType: 'movie',
+      title: 'Mon film sauvegardé',
+      addedAt: DateTime(2026, 12, 20),
+    );
+    final insights = ProgressionInsights.from(
+      items: [noCatalog],
+      gamificationState: const GamificationState(),
+      allBadges: BadgeEntity.predefinedBadges,
+      unlockedBadges: const [],
+    );
+
+    expect(insights.recentActivities.first.title, 'Mon film sauvegardé');
+  });
+
   test('collection score is the sum of its four pillars', () {
     final insights = ProgressionInsights.from(
       items: [

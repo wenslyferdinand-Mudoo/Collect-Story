@@ -1238,12 +1238,12 @@ class _KpiCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
+            maxLines: 1,
             style: TextStyle(
               color: context.palette.textSecondary,
-              fontSize: 10,
+              fontSize: 9,
               height: 1.1,
             ),
-            maxLines: 2,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
           ),

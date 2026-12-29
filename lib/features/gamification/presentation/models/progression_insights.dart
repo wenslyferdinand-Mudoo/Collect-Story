@@ -961,7 +961,9 @@ class ProgressionInsights {
     return sorted.take(8).map((item) {
       final date =
           item.updatedAt ?? item.addedAt ?? item.watchedDate ?? DateTime.now();
-      final title = item.content?.title ?? 'Contenu #${item.contentId}';
+      final title = item.title.isNotEmpty
+          ? item.title
+          : item.content?.title ?? 'Contenu #${item.contentId}';
       final subtitle = item.hasReview
           ? 'Review ajoutée'
           : item.isFavorite
