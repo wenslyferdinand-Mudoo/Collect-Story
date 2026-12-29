@@ -418,3 +418,18 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
   appbar, nav, dialogs, boutons) mais le rendu clair complet des écrans
   nécessite la migration progressive AppColors → `context.palette`.
 - Commit `2fcf51e`.
+
+### 2026-12-29 12:20 UTC−05:00 — Clés fournisseurs, checklist et inventaire de la référence
+- **Type :** correction / audit.
+- **Acteur :** Devin (session Devin Desktop).
+- **Issue / PR :** consultées : #21, #25, #29, #30, #33 (CLEAN, 5 checks verts), #31 (CLEAN, aucun check car elle cible #30), #24 (UNSTABLE, 6 échecs). Aucune PR créée ni fusionnée.
+- **Branche / commit :** `local/integration` (non poussée), `d6cd53d`.
+- **Fichiers concernés :** `backend/app/services/{tmdb,youtube}_service.py`, `backend/test_secret_redaction.py`, `SECURITY_CHECKLIST.md`.
+- **Constats CONFIRMÉS :** sans jeton de lecture, l'erreur httpx TMDb (URL avec `api_key`) partait au client via `detail=str(e)` ; l'échec de `videos.list` journalisait la clé YouTube. Référence Kotlin avancée de 7 commits (`9c55ab1`) : vérification d'e-mail, corbeille de collection avec restauration et photo de profil depuis la galerie manquent côté Flutter ; conflits de synchronisation et stockage chiffré local sont propres au natif ; palette inchangée.
+- **Validations VALIDÉES :** deux tests rouges puis verts ; suite backend `65 passed, 3 skipped`.
+- **Problèmes détectés :** des réponses renvoient encore `str(e)` au client (non audité).
+- **Éléments NON VÉRIFIÉS / BLOQUÉS :** rotation des clés ; fusion des PR en attente d'autorisation (plan §33.3).
+- **Décision :** corrections acceptées localement ; push et fusion en attente.
+- **Actions réalisées :** correction, tests, 4 points de la checklist développeur cochés avec preuve.
+- **Actions restantes :** auditer `str(e)`, porter les 3 écarts de la référence, finaliser les PR.
+- **Impact :** aucune donnée ni schéma modifiés ; les erreurs TMDb n'exposent plus l'URL amont.
