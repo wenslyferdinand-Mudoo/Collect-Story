@@ -19,6 +19,67 @@ tmdb_service = TmdbService()
 anilist_service = AniListService()
 
 
+def _normalize_anilist_for_catalog(item: dict) -> dict:
+    """Map an AniList-transformed media to the TMDB-like shape the app parses."""
+    score = item.get("average_score")
+    start = item.get("start_date") or {}
+    year = start.get("year")
+    media_type = item.get("type") or "anime"
+    return {
+        **item,
+        "media_type": media_type,
+        "overview": item.get("description"),
+        "vote_average": (score / 10) if isinstance(score, (int, float)) else None,
+        "backdrop_path": item.get("banner_image"),
+        "release_date": f"{year}-01-01" if year else None,
+    }
+
+
+async def _catalog_fallback_results(media_type: str = "all") -> list:
+    """Serve a fallback catalog while TMDb is unreachable.
+
+    Sources: every Firestore contentCache document (stale entries are fine for
+    browsing) plus AniList popular anime, which needs no API key.
+    """
+    results: list = []
+    seen: set = set()
+
+    try:
+        db = get_db_service()
+        for doc in db.db.collection("contentCache").stream():
+            data = doc.to_dict() or {}
+            content = data.get("content") or {}
+            if not content:
+                continue
+            ctype = data.get("contentType") or "movie"
+            if media_type != "all" and ctype != media_type:
+                continue
+            key = (ctype, content.get("id"))
+            if key in seen:
+                continue
+            seen.add(key)
+            content.setdefault("media_type", ctype)
+            results.append(content)
+    except Exception:
+        pass
+
+    if media_type in ("all", "anime"):
+        try:
+            anime = await anilist_service.get_popular_anime(1, 20)
+            for item in anime:
+                normalized = _normalize_anilist_for_catalog(item)
+                key = ("anime", normalized.get("id"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                results.append(normalized)
+        except Exception:
+            pass
+
+    results.sort(key=lambda c: (c.get("popularity") or 0), reverse=True)
+    return results
+
+
 @router.get("/trending")
 async def get_trending(
     media_type: str = Query(default="all", enum=["all", "movie", "tv"]),
@@ -37,11 +98,15 @@ async def get_trending(
             "total_pages": data.get("total_pages", 1),
             "total_results": data.get("total_results", 0),
         }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch trending content: {str(e)}"
-        )
+    except Exception:
+        results = await _catalog_fallback_results(media_type)
+        return {
+            "results": results,
+            "page": 1,
+            "total_pages": 1,
+            "total_results": len(results),
+            "fallback": True,
+        }
 
 
 @router.get("/search")
@@ -449,8 +514,14 @@ async def get_popular_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+    except Exception:
+        results = await _catalog_fallback_results(media_type)
+        return {
+            "results": results,
+            "page": 1,
+            "total_pages": 1,
+            "fallback": True,
+        }
 
 
 @router.get("/top-rated")
@@ -467,8 +538,17 @@ async def get_top_rated_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+    except Exception:
+        results = await _catalog_fallback_results(media_type)
+        results.sort(
+            key=lambda c: (c.get("vote_average") or 0), reverse=True
+        )
+        return {
+            "results": results,
+            "page": 1,
+            "total_pages": 1,
+            "fallback": True,
+        }
 
 
 @router.get("/discover")
@@ -500,11 +580,14 @@ async def discover_content(
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to discover content: {str(e)}"
-        )
+    except Exception:
+        results = await _catalog_fallback_results(media_type)
+        return {
+            "results": results,
+            "page": 1,
+            "total_pages": 1,
+            "fallback": True,
+        }
 
 
 # ====================
