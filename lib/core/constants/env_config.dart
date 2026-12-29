@@ -15,6 +15,15 @@ class EnvConfig {
     defaultValue: 'https://api.collectstory.app',
   );
 
+  /// Firestore database ID used by all client Firestore instances.
+  ///
+  /// The project does not have a `(default)` database; the production
+  /// database is the named Enterprise database `default`.
+  static const String firestoreDatabaseId = String.fromEnvironment(
+    'FIRESTORE_DATABASE_ID',
+    defaultValue: 'default',
+  );
+
   static const String firebaseWebApiKey =
       String.fromEnvironment('FIREBASE_WEB_API_KEY');
   static const String firebaseWebAppId =
@@ -78,9 +87,14 @@ class EnvConfig {
       String.fromEnvironment('FIREBASE_MACOS_BUNDLE_ID',
           defaultValue: 'com.collectstory.collectStory');
 
+  /// Set `--dart-define=PHYSICAL_DEVICE=true` when running a debug build on
+  /// a physical device reaching the backend through `adb reverse` instead of
+  /// the emulator's `10.0.2.2` host alias.
+  static const bool _physicalDevice = bool.fromEnvironment('PHYSICAL_DEVICE');
+
   static String get fastApiBaseUrl {
     final base = _fastApiBaseUrl.trim();
-    if (kDebugMode && !kIsWeb) {
+    if (kDebugMode && !kIsWeb && !_physicalDevice) {
       try {
         if (Platform.isAndroid &&
             (base.contains('localhost') || base.contains('127.0.0.1'))) {

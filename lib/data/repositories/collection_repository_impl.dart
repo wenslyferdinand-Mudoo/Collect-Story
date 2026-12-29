@@ -1,13 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dartz/dartz.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:logger/logger.dart';
 
+import '../../core/constants/env_config.dart';
 import '../../core/errors/failures.dart';
 import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/repositories/collection_repository.dart';
-import '../models/collection_item_model.dart';
 import '../datasources/remote/backend_api_service.dart';
+import '../models/collection_item_model.dart';
 
 /// Implementation of [CollectionRepository] using Firestore
 class CollectionRepositoryImpl implements CollectionRepository {
@@ -15,7 +17,11 @@ class CollectionRepositoryImpl implements CollectionRepository {
     FirebaseFirestore? firestore,
     Logger? logger,
     BackendApiService? backendApi,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+  })  : _firestore = firestore ??
+            FirebaseFirestore.instanceFor(
+              app: Firebase.app(),
+              databaseId: EnvConfig.firestoreDatabaseId,
+            ),
         _api = backendApi ?? BackendApiService(),
         _logger = logger ?? Logger();
   final FirebaseFirestore _firestore;

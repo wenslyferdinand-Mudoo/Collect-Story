@@ -59,9 +59,24 @@ def is_firebase_initialized() -> bool:
 
 
 def get_firestore_client():
-    """Get Firestore client"""
+    """Get Firestore client bound to the configured database.
+
+    The production database is the named Enterprise database `default`;
+    `(default)` does not exist in this project. firebase-admin 6.2.0 does
+    not accept a `database` argument on `firestore.client()` (added as
+    `database_id` in 6.6.0), so the client is built directly on the
+    already-installed google-cloud-firestore library with the app's
+    service-account credentials.
+    """
     initialize_firebase()
-    return firestore.client()
+    from google.cloud import firestore as google_firestore
+
+    app = firebase_admin.get_app()
+    return google_firestore.Client(
+        project=settings.FIREBASE_PROJECT_ID,
+        credentials=app.credential.get_credential(),
+        database=settings.FIRESTORE_DATABASE_ID,
+    )
 
 
 # ====================
