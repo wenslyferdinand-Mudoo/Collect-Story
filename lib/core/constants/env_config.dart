@@ -26,6 +26,15 @@ class EnvConfig {
     defaultValue: 'default',
   );
 
+  /// Firestore database ID used by all client Firestore instances.
+  ///
+  /// The project does not have a `(default)` database; the production
+  /// database is the named Enterprise database `default`.
+  static const String firestoreDatabaseId = String.fromEnvironment(
+    'FIRESTORE_DATABASE_ID',
+    defaultValue: 'default',
+  );
+
   static const String firebaseWebApiKey =
       String.fromEnvironment('FIREBASE_WEB_API_KEY');
   static const String firebaseWebAppId =
