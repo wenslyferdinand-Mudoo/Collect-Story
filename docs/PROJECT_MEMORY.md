@@ -384,3 +384,17 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
   63/63 tests backend ; TmdbService direct OK (clés `.env` valides).
 - **Attention** : ne plus démarrer uvicorn avec le Python système — toujours
   via `backend/venv/Scripts/python`.
+
+### 2026-12-29 (suite) — Parité Confidentialité / Paramètres Kotlin
+
+- `privacy_settings_screen` : nouveau toggle **« Profil privé »** (pref
+  `privacy_private_profile`, badge « PRIVÉ » affiché sur le profil à côté de
+  « PRO »), note sur la conservation locale des données, bouton « Effacer
+  l'historique de recherche (N) » avec dialogue de confirmation — parité
+  `PrivacySettingsScreen` Kotlin.
+- `settings_screen` : sous-titres dynamiques — Notifications liste les alertes
+  actives (« Streak • Badges • Recommandations » ou « Désactivées »),
+  Confidentialité affiche « Profil privé »/« Profil standard » ; nouvelle
+  ligne **« Réinitialiser les préférences »** (thème→sombre, langue→fr,
+  notifications & confidentialité→défauts) — parité `SettingsScreen` Kotlin.
+- Commit `b6c783e`. À valider au prochain build S9+.
