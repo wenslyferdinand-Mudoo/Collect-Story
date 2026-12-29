@@ -125,11 +125,11 @@ Les proxys TMDb, AniList, YouTube et recherche exigent `Authorization: Bearer <f
 
 ### For Developers
 
-- [ ] `backend/.env` exists locally (not committed)
-- [ ] `firebase.defines.example.json` contains public Firebase config only
-- [ ] No secrets in console.log / print statements
-- [ ] No secrets in error messages
-- [ ] API keys only used in backend
+- [x] `backend/.env` exists locally (not committed) — vérifié le 2026-12-29 : ignoré (`.gitignore:13`), non suivi
+- [x] `firebase.defines.example.json` contains public Firebase config only — vérifié le 2026-12-29 : valeurs à remplacer et identifiants publics du projet
+- [x] No secrets in console.log / print statements — vérifié le 2026-12-29 par recherche de motifs (`lib/`, `backend/app/`) ; fuite de la clé YouTube dans les journaux corrigée (`backend/test_secret_redaction.py`)
+- [ ] No secrets in error messages — clés TMDb/YouTube masquées (testé) ; il reste des réponses qui renvoient `str(e)` au client, à auditer
+- [x] API keys only used in backend — vérifié le 2026-12-29 : aucune clé fournisseur dans `lib/` (seule la configuration cliente Firebase, publique)
 
 ### For DevOps
 

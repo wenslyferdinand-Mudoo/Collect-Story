@@ -239,6 +239,9 @@ class YouTubeService:
                 )
                 response.raise_for_status()
                 data = response.json()
+        except httpx.HTTPStatusError as e:
+            logger.error(f"YouTube videos.list HTTP error: {e.response.status_code} — {e.response.text}")
+            return {}
         except Exception as e:
             logger.error(f"YouTube videos.list error: {e}")
             return {}

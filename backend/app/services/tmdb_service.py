@@ -34,7 +34,14 @@ class TmdbService:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(url, headers=self.headers, params=params)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                raise httpx.HTTPStatusError(
+                    f"TMDb HTTP {response.status_code} for {endpoint}",
+                    request=e.request,
+                    response=e.response,
+                ) from None
             return response.json()
 
     async def get_trending(self, media_type: str = "all", time_window: str = "week", page: int = 1) -> Dict[str, Any]:
