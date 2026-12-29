@@ -32,11 +32,12 @@ class GlassContainer extends StatelessWidget {
           child: Container(
             padding: padding ?? const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: backgroundColor ?? AppColors.glassSurface,
+              color: backgroundColor ??
+                  context.palette.surface.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(borderRadius),
               border: border ??
                   Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: context.palette.hairline,
                   ),
             ),
             child: child,

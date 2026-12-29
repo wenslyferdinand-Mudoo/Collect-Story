@@ -10,13 +10,16 @@ import '../../../../presentation/providers/gamification_provider.dart';
 class BadgesScreen extends ConsumerWidget {
   const BadgesScreen({super.key});
 
-  static Color _rarityColor(BuildContext context, BadgeRarity rarity) => switch (rarity) {
-        BadgeRarity.common => const Color(0xFF9E9E9E),
-        BadgeRarity.uncommon => const Color(0xFF4CAF50),
-        BadgeRarity.rare => const Color(0xFF2196F3),
-        BadgeRarity.epic => const Color(0xFF9C27B0),
-        BadgeRarity.legendary => context.palette.accentGold,
-      };
+  static Color _rarityColor(BuildContext context, BadgeRarity rarity) {
+    final p = context.palette;
+    return switch (rarity) {
+      BadgeRarity.common => p.statSlate,
+      BadgeRarity.uncommon => p.accentGreen,
+      BadgeRarity.rare => p.accentBlue,
+      BadgeRarity.epic => p.accentPurple,
+      BadgeRarity.legendary => p.accentGold,
+    };
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

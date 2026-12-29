@@ -204,7 +204,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               body: Center(
                 child: Text(
                   'Contenu introuvable',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
               ),
             );
@@ -285,7 +285,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       body: Center(
         child: Text(
           'Page introuvable: ${state.uri.path}',
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
       ),
     ),

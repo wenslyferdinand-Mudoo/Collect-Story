@@ -178,6 +178,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen> {
           size: 140,
           duration: const Duration(milliseconds: 1800),
           onAnimationComplete: _onAnimationComplete,
+          color: Colors.white,
         ),
       ),
     );

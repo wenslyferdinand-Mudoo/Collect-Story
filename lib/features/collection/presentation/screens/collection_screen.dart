@@ -280,7 +280,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                               onPressed: () => setState(_queryController.clear),
                             ),
                       filled: true,
-                      fillColor: const Color(0xFF0E131D),
+                      fillColor: context.palette.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide.none,
@@ -387,35 +387,35 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   [
                     _KpiCard(
                       icon: Icons.movie_filter,
-                      color: const Color(0xFFFF2B2B),
+                      color: context.palette.statRed,
                       value: total.toDouble(),
                       label: 'Contenus',
                       formatter: (v) => v.toInt().toString(),
                     ),
                     _KpiCard(
                       icon: Icons.star_border,
-                      color: const Color(0xFFFCC419),
+                      color: context.palette.statYellow,
                       value: avgRating,
                       label: 'Note moyenne',
                       formatter: (v) => v.toStringAsFixed(1),
                     ),
                     _KpiCard(
                       icon: Icons.schedule,
-                      color: const Color(0xFFFF3B30),
+                      color: context.palette.statRed,
                       value: totalWatchMinutes / 60,
                       label: 'Temps total',
                       formatter: (v) => '${v.toInt()}h',
                     ),
                     _KpiCard(
                       icon: Icons.calendar_month,
-                      color: const Color(0xFF2CD05E),
+                      color: context.palette.statGreen,
                       value: activeDays.toDouble(),
                       label: 'Jours actifs',
                       formatter: (v) => v.toInt().toString(),
                     ),
                     _KpiCard(
                       icon: Icons.favorite_border,
-                      color: const Color(0xFFFF445A),
+                      color: context.palette.statPink,
                       value: favorites.toDouble(),
                       label: 'Favoris',
                       formatter: (v) => v.toInt().toString(),
@@ -439,7 +439,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       _ProgressRow(
                         icon: Icons.visibility,
                         title: 'Visionnés',
-                        color: const Color(0xFFFF2B2B),
+                        color: context.palette.statRed,
                         value: watched,
                         total: total,
                         selected: _smartFilter == SmartFilter.watched,
@@ -448,7 +448,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       _ProgressRow(
                         icon: Icons.schedule,
                         title: 'À voir',
-                        color: const Color(0xFFFF9F0A),
+                        color: context.palette.statOrange,
                         value: toWatch,
                         total: total,
                         selected: _smartFilter == SmartFilter.watchlist,
@@ -457,7 +457,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       _ProgressRow(
                         icon: Icons.cancel_outlined,
                         title: 'Abandonnés',
-                        color: const Color(0xFF9AA5B1),
+                        color: context.palette.statSlate,
                         value: abandoned,
                         total: total,
                         selected: _smartFilter == SmartFilter.abandoned,
@@ -466,7 +466,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       _ProgressRow(
                         icon: Icons.view_list_outlined,
                         title: 'Personnalisés',
-                        color: const Color(0xFF2B9CFF),
+                        color: context.palette.statBlue,
                         value: customList,
                         total: total,
                         isLast: true,
@@ -666,12 +666,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   List<_SmartCollectionData> _smartCollections(
     List<CollectionItemEntity> items,
   ) {
-    const cards = [
-      (SmartFilter.masterpiece, 'Coups de cœur absolus', Color(0xFFB366FF)),
-      (SmartFilter.topRated, 'Note ≥ 8.0', Color(0xFFFCC419)),
-      (SmartFilter.watchlist, 'À voir bientôt', Color(0xFFFF9F0A)),
-      (SmartFilter.favorites, 'Favoris', Color(0xFFFF445A)),
-      (SmartFilter.rewatch, 'Revisionnages', Color(0xFF00C2FF)),
+    final p = context.palette;
+    final cards = [
+      (SmartFilter.masterpiece, 'Coups de cœur absolus', p.statPurple),
+      (SmartFilter.topRated, 'Note ≥ 8.0', p.statYellow),
+      (SmartFilter.watchlist, 'À voir bientôt', p.statOrange),
+      (SmartFilter.favorites, 'Favoris', p.statPink),
+      (SmartFilter.rewatch, 'Revisionnages', p.statCyan),
     ];
     return cards.map((card) {
       final (filter, subtitle, accent) = card;
@@ -699,24 +700,25 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         counts[key] = (counts[key] ?? 0) + 1;
       }
     }
+    final p = context.palette;
     if (counts.isEmpty) {
-      return const [
-        _GenreData('Action', 0.0, Color(0xFFFF375F)),
-        _GenreData('Thriller', 0.0, Color(0xFFFF9F0A)),
-        _GenreData('Science-fiction', 0.0, Color(0xFF32D74B)),
-        _GenreData('Aventure', 0.0, Color(0xFF0A84FF)),
-        _GenreData('Drame', 0.0, Color(0xFFBF5AF2)),
+      return [
+        _GenreData('Action', 0.0, p.statPink),
+        _GenreData('Thriller', 0.0, p.statOrange),
+        _GenreData('Science-fiction', 0.0, p.statGreen),
+        _GenreData('Aventure', 0.0, p.statBlue),
+        _GenreData('Drame', 0.0, p.statPurple),
       ];
     }
     final total = counts.values.fold<int>(0, (a, b) => a + b);
     final sorted = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final palette = [
-      const Color(0xFFFF375F),
-      const Color(0xFFFF9F0A),
-      const Color(0xFF32D74B),
-      const Color(0xFF0A84FF),
-      const Color(0xFFBF5AF2),
+      p.statPink,
+      p.statOrange,
+      p.statGreen,
+      p.statBlue,
+      p.statPurple,
     ];
     return List.generate(
       sorted.take(5).length,
@@ -751,7 +753,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF0E131D),
+      backgroundColor: context.palette.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -770,7 +772,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF2A2E35),
+                      color: context.palette.border,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -882,7 +884,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   Future<void> _showOptionsMenu(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF0E131D),
+      backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -897,7 +899,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 height: 4,
                 margin: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2A2E35),
+                  color: context.palette.border,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -992,17 +994,17 @@ class _FilterChoice extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? const Color(0xFFFF2A2A).withValues(alpha: 0.15)
-              : const Color(0xFF161A22),
+              ? context.palette.primary.withValues(alpha: 0.15)
+              : context.palette.surface,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? const Color(0xFFFF6666) : const Color(0xFF2A2E35),
+            color: selected ? context.palette.primary : context.palette.border,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : context.palette.textSecondary,
+            color: selected ? context.palette.primary : context.palette.textSecondary,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             fontSize: 12,
           ),
@@ -1026,9 +1028,9 @@ class _HeaderAction extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: const Color(0xFF0E131D),
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF1B2332)),
+          border: Border.all(color: context.palette.border),
         ),
         child: Icon(icon, color: context.palette.textPrimary, size: 20),
       ),
@@ -1071,18 +1073,21 @@ class _CategoryPill extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         gradient: selected
-            ? const LinearGradient(
-                colors: [Color(0xFFFF2A2A), Color(0xFF9C1D1D)],
+            ? LinearGradient(
+                colors: [
+                  context.palette.primary,
+                  context.palette.primaryDark,
+                ],
               )
             : null,
-        color: selected ? null : const Color(0xFF0E131D),
+        color: selected ? null : context.palette.surface,
         border: Border.all(
-          color: selected ? const Color(0xFFFF6666) : const Color(0xFF1A2232),
+          color: selected ? context.palette.primary : context.palette.border,
         ),
         boxShadow: selected
             ? [
                 BoxShadow(
-                  color: const Color(0xFFFF1F1F).withValues(alpha: 0.3),
+                  color: context.palette.primary.withValues(alpha: 0.3),
                   blurRadius: 16,
                 ),
               ]
@@ -1161,8 +1166,8 @@ class _SectionTitleSliver extends StatelessWidget {
               onTap: onTap,
               child: Text(
                 cta,
-                style: const TextStyle(
-                  color: Color(0xFFFF3B30),
+                style: TextStyle(
+                  color: context.palette.primary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1183,9 +1188,9 @@ class _GlassCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E131D),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF1A2232)),
+        border: Border.all(color: context.palette.border),
       ),
       child: child,
     );
@@ -1306,7 +1311,7 @@ class _ProgressRow extends StatelessWidget {
               child: LinearProgressIndicator(
                 minHeight: 7,
                 value: ratio,
-                backgroundColor: const Color(0xFF1A2232),
+                backgroundColor: context.palette.surfaceVariant,
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
@@ -1391,10 +1396,10 @@ class _SmartCollectionCard extends StatelessWidget {
                 imageUrl: data.coverUrl!,
                 fit: BoxFit.cover,
                 errorWidget: (_, __, ___) =>
-                    const ColoredBox(color: Color(0xFF121A29)),
+                    ColoredBox(color: context.palette.surfaceVariant),
               )
             else
-              const ColoredBox(color: Color(0xFF121A29)),
+              ColoredBox(color: context.palette.surfaceVariant),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -1524,7 +1529,7 @@ class _GenreCard extends StatelessWidget {
               child: CircularProgressIndicator(
                 value: data.value,
                 strokeWidth: 4,
-                backgroundColor: const Color(0xFF1A2232),
+                backgroundColor: context.palette.surfaceVariant,
                 valueColor: AlwaysStoppedAnimation<Color>(data.color),
               ),
             ),

@@ -300,11 +300,11 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('Très faible',
-                              style: AppTextStyles.bodySmall
-                                  .copyWith(color: context.palette.textTertiary)),
+                              style: context.textStyle(AppTextStyles.bodySmall
+                                  .copyWith(color: context.palette.textTertiary))),
                           Text('Très fort',
-                              style: AppTextStyles.bodySmall
-                                  .copyWith(color: context.palette.textTertiary)),
+                              style: context.textStyle(AppTextStyles.bodySmall
+                                  .copyWith(color: context.palette.textTertiary))),
                         ],
                       ),
                       const SizedBox(height: 24),

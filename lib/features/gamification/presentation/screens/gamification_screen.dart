@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/xp_pill.dart';
 import '../../../../domain/entities/badge_entity.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../presentation/providers/collection_provider.dart';
@@ -56,11 +57,15 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
           await ref.read(collectionProvider.notifier).refresh();
         },
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF0A0B0E), Color(0xFF090C12), Color(0xFF090A0D)],
+              colors: [
+                context.palette.background,
+                context.palette.backgroundSecondary,
+                context.palette.backgroundTertiary,
+              ],
             ),
           ),
           child: SafeArea(
@@ -90,8 +95,6 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   }
 
   Widget _buildHeader(ProgressionInsights insights) {
-    final xp = NumberFormat.decimalPattern('fr_FR').format(insights.totalXp);
-
     return Row(
       children: [
         Expanded(
@@ -110,9 +113,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF2D3138)),
+              border: Border.all(color: context.palette.border),
             ),
             child: Icon(
               Icons.notifications_none,
@@ -121,21 +124,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             ),
           )
         else
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              color: context.palette.accentGold,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              '★ $xp XP',
-              style: const TextStyle(
-                color: Colors.black,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
+          XpPill(xp: insights.totalXp),
       ],
     );
   }
@@ -161,7 +150,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 10),
       _OverviewStatsGrid(insights: i),
       const SizedBox(height: 16),
-      const _SectionTitle('Évolution annuelle', actionLabel: 'Année 2024'),
+      _SectionTitle('Évolution annuelle',
+          actionLabel: 'Année ${DateTime.now().year}'),
       _LineCard(values: i.monthlyCounts),
       const SizedBox(height: 16),
       const _SectionTitle('Objectifs du mois', actionLabel: 'Voir tout'),
@@ -192,7 +182,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                     child: LinearProgressIndicator(
                       value: i.collectionScore / 100,
                       minHeight: 9,
-                      backgroundColor: const Color(0xFF2A2A2F),
+                      backgroundColor: context.palette.surfaceVariant,
                       valueColor: AlwaysStoppedAnimation<Color>(
                         context.palette.primary,
                       ),
@@ -243,9 +233,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionTitle(
+                _SectionTitle(
                   'Évolution mensuelle',
-                  actionLabel: 'Année 2024',
+                  actionLabel: 'Année ${DateTime.now().year}',
                 ),
                 _LineCard(values: i.monthlyCounts),
               ],
@@ -437,32 +427,29 @@ class _ProgressionTabs extends StatelessWidget {
     ];
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF15181E),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFF2A2E35)),
+        color: context.palette.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: context.palette.isDark
+            ? Border.all(color: context.palette.border, width: 0.75)
+            : null,
       ),
       child: Row(
         children: tabs
             .map(
               (tab) => Expanded(
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => onChanged(tab.$1),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
-                      gradient: tab.$1 == value
-                          ? const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x6637181D), Color(0x66301015)],
-                            )
-                          : null,
-                      color: tab.$1 == value ? null : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
+                      color: tab.$1 == value
+                          ? context.palette.ctaContainer
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -471,10 +458,10 @@ class _ProgressionTabs extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: tab.$1 == value
-                              ? context.palette.primary
+                              ? context.palette.ctaContent
                               : context.palette.textSecondary,
                           fontWeight: tab.$1 == value
-                              ? FontWeight.w700
+                              ? FontWeight.w600
                               : FontWeight.w500,
                           fontSize: 11,
                           height: 1.1,
@@ -549,13 +536,9 @@ class _GlassCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF161A22), Color(0xFF13161D)],
-        ),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2A2E35)),
+        border: Border.all(color: context.palette.border),
         boxShadow: const [
           BoxShadow(
             color: Color(0x26000000),
@@ -576,7 +559,6 @@ class _IdentityHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final xp = NumberFormat.decimalPattern('fr_FR').format(insights.totalXp);
     final nextXp =
         NumberFormat.decimalPattern('fr_FR').format(insights.xpToNextLevel);
 
@@ -589,9 +571,7 @@ class _IdentityHeader extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2D313A), Color(0xFF181C24)],
-                  ),
+                  color: context.palette.surfaceVariant,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Icon(
@@ -641,22 +621,7 @@ class _IdentityHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: context.palette.accentGold,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '★ $xp XP',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
+              XpPill(xp: insights.totalXp),
             ],
           ),
           const SizedBox(height: 9),
@@ -668,7 +633,7 @@ class _IdentityHeader extends StatelessWidget {
                   child: LinearProgressIndicator(
                     minHeight: 4,
                     value: insights.levelProgress,
-                    backgroundColor: const Color(0xFF2A2A2F),
+                    backgroundColor: context.palette.surfaceVariant,
                     valueColor:
                         AlwaysStoppedAnimation<Color>(context.palette.primary),
                   ),
@@ -762,6 +727,7 @@ class _OverviewStatsGrid extends StatelessWidget {
     return GridView.count(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       crossAxisCount: 4,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
@@ -776,31 +742,31 @@ class _OverviewStatsGrid extends StatelessWidget {
           label: 'Séries',
           value: '${insights.series}',
           icon: Icons.live_tv_outlined,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
           label: 'Animes',
           value: '${insights.anime}',
           icon: Icons.animation_outlined,
-          iconColor: const Color(0xFFB0BEC5),
+          iconColor: context.palette.statSlate,
         ),
         _MetricCard(
           label: 'Mangas',
           value: '${insights.manga}',
           icon: Icons.menu_book_outlined,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Comics',
           value: '${insights.comics}',
           icon: Icons.book_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Temps',
           value: insights.totalTimeText,
           icon: Icons.schedule,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
         _MetricCard(
           label: 'Note',
@@ -812,7 +778,7 @@ class _OverviewStatsGrid extends StatelessWidget {
           label: 'Favoris',
           value: '${insights.favorites}',
           icon: Icons.favorite_border,
-          iconColor: const Color(0xFFFF2B4B),
+          iconColor: context.palette.statPink,
         ),
       ],
     );
@@ -828,6 +794,7 @@ class _StatisticsTopGrid extends StatelessWidget {
     return GridView.count(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       crossAxisCount: 5,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
@@ -842,25 +809,25 @@ class _StatisticsTopGrid extends StatelessWidget {
           label: 'Jours actifs',
           value: '${insights.activeDays}',
           icon: Icons.calendar_today,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
           label: 'Contenus vus',
           value: '${insights.totalItems}',
           icon: Icons.play_circle_outline,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Note moyenne',
           value: insights.avgRatingText,
           icon: Icons.auto_graph,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Favoris',
           value: '${insights.favorites}',
           icon: Icons.favorite_border,
-          iconColor: const Color(0xFFFF2B4B),
+          iconColor: context.palette.statPink,
         ),
       ],
     );
@@ -876,6 +843,7 @@ class _GoalsTopGrid extends StatelessWidget {
     return GridView.count(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       crossAxisCount: 4,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
@@ -885,19 +853,19 @@ class _GoalsTopGrid extends StatelessWidget {
           label: 'En cours',
           value: '${insights.activeGoals.length}',
           icon: Icons.gps_fixed,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Terminés',
           value: '${insights.completedGoals.length}',
           icon: Icons.check_circle_outline,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Récompenses',
           value: '${insights.completedGoals.length}',
           icon: Icons.emoji_events_outlined,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
         _MetricCard(
           label: 'XP gagnés',
@@ -919,6 +887,7 @@ class _BadgesTopGrid extends StatelessWidget {
     return GridView.count(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       crossAxisCount: 4,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
@@ -934,19 +903,19 @@ class _BadgesTopGrid extends StatelessWidget {
           label: 'En cours',
           value: '${insights.inProgressBadges.length}',
           icon: Icons.workspace_premium_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Rares',
           value: '${insights.rareCount}',
           icon: Icons.diamond_outlined,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
         _MetricCard(
           label: 'Légendaires',
           value: '${insights.legendaryCount}',
           icon: Icons.emoji_events_outlined,
-          iconColor: const Color(0xFFF44336),
+          iconColor: context.palette.statRed,
         ),
       ],
     );
@@ -962,6 +931,7 @@ class _ActivityTimeGrid extends StatelessWidget {
     return GridView.count(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       crossAxisCount: 4,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
@@ -976,19 +946,19 @@ class _ActivityTimeGrid extends StatelessWidget {
           label: 'Ce mois',
           value: insights.monthTimeText,
           icon: Icons.calendar_month,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
           label: 'Semaine',
           value: insights.weekTimeText,
           icon: Icons.insights,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Aujourd\'hui',
           value: insights.todayTimeText,
           icon: Icons.timer_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
       ],
     );
@@ -1005,7 +975,12 @@ class _LineCard extends StatelessWidget {
       child: SizedBox(
         height: 180,
         child: CustomPaint(
-          painter: _LineChartPainter(values, context.palette.primary),
+          painter: _LineChartPainter(
+            values,
+            context.palette.primary,
+            context.palette.border,
+            context.palette.textPrimary,
+          ),
           child: const SizedBox.expand(),
         ),
       ),
@@ -1014,10 +989,12 @@ class _LineCard extends StatelessWidget {
 }
 
 class _LineChartPainter extends CustomPainter {
-  _LineChartPainter(this.values, this.accent);
+  _LineChartPainter(this.values, this.accent, this.gridColor, this.ringColor);
 
   final List<int> values;
   final Color accent;
+  final Color gridColor;
+  final Color ringColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1033,7 +1010,7 @@ class _LineChartPainter extends CustomPainter {
     });
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF2A2A2F)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i < 5; i++) {
       final y = i * (size.height / 4);
@@ -1051,10 +1028,13 @@ class _LineChartPainter extends CustomPainter {
     canvas.drawPath(
       area,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x66E50914), Color(0x00E50914)],
+          colors: [
+            accent.withValues(alpha: 0.4),
+            accent.withValues(alpha: 0),
+          ],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
@@ -1069,18 +1049,21 @@ class _LineChartPainter extends CustomPainter {
     }
     canvas.drawPath(line, linePaint);
 
-    final white = Paint()..color = Colors.white;
+    final ring = Paint()..color = ringColor;
     final red = Paint()..color = accent;
     for (final point in points) {
       canvas
-        ..drawCircle(point, 3.2, white)
+        ..drawCircle(point, 3.2, ring)
         ..drawCircle(point, 2.3, red);
     }
   }
 
   @override
   bool shouldRepaint(covariant _LineChartPainter oldDelegate) {
-    return oldDelegate.values != values || oldDelegate.accent != accent;
+    return oldDelegate.values != values ||
+        oldDelegate.accent != accent ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.ringColor != ringColor;
   }
 }
 
@@ -1088,17 +1071,9 @@ class _DonutLegendCard extends StatelessWidget {
   const _DonutLegendCard({required this.data});
   final List<RankValue> data;
 
-  static const _colors = [
-    Color(0xFFE53935),
-    Color(0xFFFB8C00),
-    Color(0xFF43A047),
-    Color(0xFF1E88E5),
-    Color(0xFF8E24AA),
-    Color(0xFF78909C),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette.chartPalette;
     return _GlassCard(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1109,7 +1084,8 @@ class _DonutLegendCard extends StatelessWidget {
             child: CustomPaint(
               painter: _DonutPainter(
                 data.map((e) => e.value).toList(growable: false),
-                _colors,
+                colors,
+                context.palette.surfaceVariant,
               ),
               child: const SizedBox.expand(),
             ),
@@ -1127,7 +1103,7 @@ class _DonutLegendCard extends StatelessWidget {
                         width: 8,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: _colors[index % _colors.length],
+                          color: colors[index % colors.length],
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),
@@ -1161,9 +1137,10 @@ class _DonutLegendCard extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.values, this.colors);
+  _DonutPainter(this.values, this.colors, this.trackColor);
   final List<double> values;
   final List<Color> colors;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1182,7 +1159,7 @@ class _DonutPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 20
-          ..color = const Color(0xFF2A2A2F),
+          ..color = trackColor,
       );
       return;
     }
@@ -1206,7 +1183,9 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) {
-    return oldDelegate.values != values || oldDelegate.colors != colors;
+    return oldDelegate.values != values ||
+        oldDelegate.colors != colors ||
+        oldDelegate.trackColor != trackColor;
   }
 }
 
@@ -1221,10 +1200,10 @@ class _YearCard extends StatelessWidget {
       width: 96,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: selected ? context.palette.primary : const Color(0xFF2A2A2F),
+          color: selected ? context.palette.primary : context.palette.border,
         ),
       ),
       child: Column(
@@ -1301,7 +1280,7 @@ class _BarsCard extends StatelessWidget {
                     child: LinearProgressIndicator(
                       minHeight: 6,
                       value: (entry.value / 100).clamp(0.0, 1.0),
-                      backgroundColor: const Color(0xFF2A2A2F),
+                      backgroundColor: context.palette.surfaceVariant,
                       valueColor: AlwaysStoppedAnimation<Color>(
                         context.palette.primary,
                       ),
@@ -1370,16 +1349,9 @@ class _HeatmapCard extends StatelessWidget {
   const _HeatmapCard({required this.weeks});
   final List<List<int>> weeks;
 
-  static const _palette = [
-    Color(0xFF1E2127),
-    Color(0xFF5A1A1A),
-    Color(0xFF822020),
-    Color(0xFFB42B2B),
-    Color(0xFFE50914),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final heatmapColors = context.palette.heatmapPalette;
     return _GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1400,7 +1372,7 @@ class _HeatmapCard extends StatelessWidget {
                                     margin:
                                         const EdgeInsets.symmetric(vertical: 1),
                                     decoration: BoxDecoration(
-                                      color: _palette[intensity.clamp(0, 4)],
+                                      color: heatmapColors[intensity.clamp(0, 4)],
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
@@ -1435,9 +1407,9 @@ class _GoalMiniCard extends StatelessWidget {
       width: 230,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2A2A2F)),
+        border: Border.all(color: context.palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1463,7 +1435,7 @@ class _GoalMiniCard extends StatelessWidget {
             child: LinearProgressIndicator(
               minHeight: 6,
               value: goal.progress,
-              backgroundColor: const Color(0xFF2A2A2F),
+              backgroundColor: context.palette.surfaceVariant,
               valueColor:
                   AlwaysStoppedAnimation<Color>(context.palette.primary),
             ),
@@ -1479,12 +1451,13 @@ class _GoalCard extends StatelessWidget {
   final GoalProgress goal;
 
   Color _goalColor(BuildContext context, String title) {
+    final p = context.palette;
     final lower = title.toLowerCase();
-    if (lower.contains('anime')) return const Color(0xFFFF9800);
-    if (lower.contains('manga')) return const Color(0xFF4CD964);
-    if (lower.contains('série')) return const Color(0xFF2D8CFF);
-    if (lower.contains('note')) return const Color(0xFF9C27FF);
-    return context.palette.primary;
+    if (lower.contains('anime')) return p.statOrange;
+    if (lower.contains('manga')) return p.statGreen;
+    if (lower.contains('série')) return p.statBlue;
+    if (lower.contains('note')) return p.statPurple;
+    return p.primary;
   }
 
   IconData _goalIcon(String title) {
@@ -1538,7 +1511,7 @@ class _GoalCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     minHeight: 6,
                     value: goal.progress,
-                    backgroundColor: const Color(0xFF2A2A2F),
+                    backgroundColor: context.palette.surfaceVariant,
                     valueColor: AlwaysStoppedAnimation<Color>(accent),
                   ),
                 ),
@@ -1625,9 +1598,9 @@ class _RewardShopRow extends StatelessWidget {
             width: 150,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2A2A2F)),
+              border: Border.all(color: context.palette.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1657,9 +1630,9 @@ class _RewardShopRow extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0E1015),
+                    color: context.palette.surface,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0xFF2A2E35)),
+                    border: Border.all(color: context.palette.border),
                   ),
                   child: Text(
                     '★ ${item.$4} XP',
@@ -1691,10 +1664,10 @@ class _BadgeTile extends StatelessWidget {
       width: 130,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: unlocked ? context.palette.primary : const Color(0xFF2A2A2F),
+          color: unlocked ? context.palette.primary : context.palette.border,
         ),
       ),
       child: Column(
@@ -1760,11 +1733,11 @@ class _BadgesFilterChips extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? context.palette.primary.withValues(alpha: 0.16)
-                    : const Color(0xFF171A20),
+                    : context.palette.surface,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color:
-                      selected ? context.palette.primary : const Color(0xFF2A2A2F),
+                      selected ? context.palette.primary : context.palette.border,
                 ),
               ),
               child: Text(
@@ -1830,7 +1803,7 @@ class _BadgeProgressCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     minHeight: 6,
                     value: progress,
-                    backgroundColor: const Color(0xFF2A2A2F),
+                    backgroundColor: context.palette.surfaceVariant,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       unlocked ? context.palette.accentGreen : context.palette.primary,
                     ),
@@ -1916,20 +1889,21 @@ class _ActivityCard extends StatelessWidget {
   }
 
   (Color, IconData) _accentForSubtitle(BuildContext context, String subtitle) {
+    final p = context.palette;
     final value = subtitle.toLowerCase();
     if (value.contains('review') || value.contains('comment')) {
-      return (const Color(0xFFFF9800), Icons.chat_bubble_outline);
+      return (p.statOrange, Icons.chat_bubble_outline);
     }
     if (value.contains('termin')) {
-      return (const Color(0xFF27D34D), Icons.check);
+      return (p.statGreen, Icons.check);
     }
     if (value.contains('favoris')) {
-      return (const Color(0xFF9C27FF), Icons.favorite_outline);
+      return (p.statPurple, Icons.favorite_outline);
     }
     if (value.contains('liste')) {
-      return (const Color(0xFF2D8CFF), Icons.add);
+      return (p.statBlue, Icons.add);
     }
-    return (context.palette.primary, Icons.play_arrow);
+    return (p.primary, Icons.play_arrow);
   }
 
   @override
@@ -1944,10 +1918,13 @@ class _ActivityCard extends StatelessWidget {
             height: 60,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF2A2F39), Color(0xFF171B22)],
+                colors: [
+                  context.palette.surfaceVariant,
+                  context.palette.surface,
+                ],
               ),
             ),
             alignment: Alignment.center,
@@ -2033,9 +2010,9 @@ class _OngoingSeriesRow extends StatelessWidget {
             width: 186,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2A2A2F)),
+              border: Border.all(color: context.palette.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2048,10 +2025,13 @@ class _OngoingSeriesRow extends StatelessWidget {
                       height: 36,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(6),
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xFF2B313A), Color(0xFF161A20)],
+                          colors: [
+                            context.palette.surfaceVariant,
+                            context.palette.surface,
+                          ],
                         ),
                       ),
                     ),
@@ -2089,7 +2069,7 @@ class _OngoingSeriesRow extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 5,
-                    backgroundColor: const Color(0xFF2A2A2F),
+                    backgroundColor: context.palette.surfaceVariant,
                     valueColor:
                         AlwaysStoppedAnimation<Color>(context.palette.primary),
                   ),

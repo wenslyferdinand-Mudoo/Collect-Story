@@ -223,6 +223,19 @@ abstract final class CollectTheme {
 extension CollectPaletteContext on BuildContext {
   /// Palette active selon le thème courant (dark/light).
   CollectPalette get palette => CollectTheme.of(this);
+
+  /// [AppTextStyles] recoloré pour la palette active.
+  TextStyle textStyle(TextStyle base) {
+    final p = palette;
+    final color = base.color == AppColors.textPrimary
+        ? p.textPrimary
+        : base.color == AppColors.textSecondary
+            ? p.textSecondary
+            : base.color == AppColors.textTertiary
+                ? p.textTertiary
+                : base.color;
+    return base.copyWith(color: color);
+  }
 }
 
 /// Constantes de la palette sombre — doivent rester synchronisées avec

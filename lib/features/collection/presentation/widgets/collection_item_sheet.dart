@@ -65,13 +65,12 @@ Future<void> showCollectionItemActions(
                       final url = TmdbImage.poster(
                           item.content?.posterPath ?? item.posterPath);
                       return url == null
-                          ? const ColoredBox(color: Color(0xFF121A29))
+                          ? ColoredBox(color: context.palette.surfaceVariant)
                           : CachedNetworkImage(
                               imageUrl: url,
                               fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) =>
-                                  const ColoredBox(
-                                      color: Color(0xFF121A29)),
+                              errorWidget: (_, __, ___) => ColoredBox(
+                                  color: context.palette.surfaceVariant),
                             );
                     }(),
                   ),
@@ -144,7 +143,7 @@ Future<void> showCollectionItemActions(
                   ? 'Retirer des favoris'
                   : 'Ajouter aux favoris',
               accent: item.isFavorite
-                  ? const Color(0xFFFF445A)
+                  ? context.palette.statPink
                   : context.palette.textPrimary,
               onTap: () {
                 Navigator.of(sheetContext).pop();

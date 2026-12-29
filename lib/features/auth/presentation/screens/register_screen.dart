@@ -76,16 +76,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Créer un compte',
-                  style: AppTextStyles.displaySmall,
+                  style: context.textStyle(AppTextStyles.displaySmall),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Commence à collectionner tes histoires',
-                  style: AppTextStyles.bodyLarge.copyWith(
+                  style: context.textStyle(AppTextStyles.bodyLarge.copyWith(
                     color: context.palette.textSecondary,
-                  ),
+                  )),
                 ),
                 const SizedBox(height: 40),
                 TextFormField(

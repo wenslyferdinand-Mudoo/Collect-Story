@@ -29,7 +29,7 @@ class _Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = TmdbImage.poster(item.content?.posterPath ?? item.posterPath);
-    const fallback = ColoredBox(color: Color(0xFF121A29));
+    final fallback = ColoredBox(color: context.palette.surfaceVariant);
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: url == null
@@ -125,7 +125,7 @@ class CollectionItemRow extends StatelessWidget {
               tooltip: 'Favori',
               icon: item.isFavorite ? Icons.favorite : Icons.favorite_border,
               color: item.isFavorite
-                  ? const Color(0xFFFF445A)
+                  ? context.palette.statPink
                   : context.palette.textSecondary,
               onPressed: onFavorite,
             ),
@@ -219,7 +219,7 @@ class CollectionItemCard extends StatelessWidget {
                             : Icons.favorite_border,
                         size: 16,
                         color: item.isFavorite
-                            ? const Color(0xFFFF445A)
+                            ? context.palette.statPink
                             : Colors.white,
                       ),
                       onPressed: onFavorite,

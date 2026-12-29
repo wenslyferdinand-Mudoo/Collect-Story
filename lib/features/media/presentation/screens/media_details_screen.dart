@@ -252,14 +252,15 @@ class _HeaderSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(media.title, style: AppTextStyles.headlineMedium),
+              Text(media.title,
+                  style: context.textStyle(AppTextStyles.headlineMedium)),
               if (media.content.originalTitle != null &&
                   media.content.originalTitle != media.title) ...[
                 const SizedBox(height: 4),
                 Text(
                   media.content.originalTitle!,
-                  style: AppTextStyles.bodySmall
-                      .copyWith(color: context.palette.textSecondary),
+                  style: context.textStyle(AppTextStyles.bodySmall
+                      .copyWith(color: context.palette.textSecondary)),
                 ),
               ],
               const SizedBox(height: 10),
@@ -317,8 +318,8 @@ class _MetaChip extends StatelessWidget {
           ],
           Text(
             label,
-            style: AppTextStyles.bodySmall.copyWith(
-                color: context.palette.textSecondary, fontWeight: FontWeight.w600),
+            style: context.textStyle(AppTextStyles.bodySmall.copyWith(
+                color: context.palette.textSecondary, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -359,8 +360,8 @@ class _GenreChip extends StatelessWidget {
       ),
       child: Text(
         genre,
-        style: AppTextStyles.bodySmall
-            .copyWith(color: context.palette.primary, fontWeight: FontWeight.w600),
+        style: context.textStyle(AppTextStyles.bodySmall
+            .copyWith(color: context.palette.primary, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -528,12 +529,11 @@ class _QuizEntry extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF2A1450), Color(0xFF1B1038)],
-          ),
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-              color: context.palette.accentPurple.withValues(alpha: 0.5)),
+          border: context.palette.isDark
+              ? Border.all(color: context.palette.border)
+              : null,
         ),
         child: Row(
           children: [
@@ -756,20 +756,21 @@ class _OverviewSectionState extends State<_OverviewSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Synopsis', style: AppTextStyles.titleMedium),
+        Text('Synopsis',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 10),
         AnimatedCrossFade(
           firstChild: Text(
             widget.overview,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           secondChild: Text(
             widget.overview,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           crossFadeState:
               _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
@@ -801,7 +802,8 @@ class _CastSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Casting', style: AppTextStyles.titleMedium),
+        Text('Casting',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 132,
@@ -882,8 +884,8 @@ class _TrailersSectionState extends State<_TrailersSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Bandes-annonces & vidéos',
-            style: AppTextStyles.titleMedium),
+        Text('Bandes-annonces & vidéos',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -998,7 +1000,8 @@ class _RecommendationsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Recommandations', style: AppTextStyles.titleMedium),
+        Text('Recommandations',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 200,
@@ -1038,7 +1041,8 @@ class _InsightsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Ton ressenti', style: AppTextStyles.titleMedium),
+        Text('Ton ressenti',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         ...insights.map((text) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -1051,8 +1055,8 @@ class _InsightsSection extends StatelessWidget {
                   Expanded(
                     child: Text(
                       text,
-                      style: AppTextStyles.bodyMedium
-                          .copyWith(color: context.palette.textSecondary),
+                      style: context.textStyle(AppTextStyles.bodyMedium
+                          .copyWith(color: context.palette.textSecondary)),
                     ),
                   ),
                 ],
@@ -1082,8 +1086,8 @@ class _ViewingHistorySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Historique de visionnage',
-            style: AppTextStyles.titleMedium),
+        Text('Historique de visionnage',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         ...state.entries
             .map((entry) => _HistoryCard(entry: entry, keyString: keyString)),
@@ -1127,7 +1131,8 @@ class _HistoryCard extends ConsumerWidget {
                   if (entry.score != null) ...[
                     Icon(Icons.star,
                         color: context.palette.accentGold, size: 16),
-                    Text(' ${entry.score}', style: AppTextStyles.bodyMedium),
+                    Text(' ${entry.score}',
+                        style: context.textStyle(AppTextStyles.bodyMedium)),
                   ],
                   IconButton(
                     onPressed: () => _onEdit(context, ref),
@@ -1147,8 +1152,8 @@ class _HistoryCard extends ConsumerWidget {
             const SizedBox(height: 6),
             Text(
               'Contexte : ${entry.viewingContext}',
-              style: AppTextStyles.bodySmall
-                  .copyWith(color: context.palette.textSecondary),
+              style: context.textStyle(AppTextStyles.bodySmall
+                  .copyWith(color: context.palette.textSecondary)),
             ),
           ],
           if (entry.emotionalReactions.isNotEmpty) ...[
@@ -1165,8 +1170,8 @@ class _HistoryCard extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               entry.personalNote!,
-              style: AppTextStyles.bodySmall
-                  .copyWith(color: context.palette.textSecondary),
+              style: context.textStyle(AppTextStyles.bodySmall
+                  .copyWith(color: context.palette.textSecondary)),
             ),
           ],
         ],
@@ -1251,12 +1256,13 @@ class _WatchProvidersSection extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Où regarder', style: AppTextStyles.titleMedium),
+          Text('Où regarder',
+              style: context.textStyle(AppTextStyles.titleMedium)),
           const SizedBox(height: 8),
           Text(
             'Non disponible en streaming pour le moment.',
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textTertiary),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textTertiary)),
           ),
         ],
       );
@@ -1268,7 +1274,8 @@ class _WatchProvidersSection extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Où regarder', style: AppTextStyles.titleMedium),
+            Text('Où regarder',
+                style: context.textStyle(AppTextStyles.titleMedium)),
             if (link != null)
               TextButton(
                 onPressed: () => _openLink(link!),
@@ -1390,7 +1397,7 @@ class _MediaDetailsSkeleton extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(height: 300, color: Colors.white),
+              Container(height: 300, color: context.palette.surface),
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -1398,20 +1405,20 @@ class _MediaDetailsSkeleton extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Container(width: 110, height: 165, color: Colors.white),
+                        Container(width: 110, height: 165, color: context.palette.surface),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                  height: 24, width: 200, color: Colors.white),
+                                  height: 24, width: 200, color: context.palette.surface),
                               const SizedBox(height: 8),
                               Container(
-                                  height: 16, width: 150, color: Colors.white),
+                                  height: 16, width: 150, color: context.palette.surface),
                               const SizedBox(height: 16),
                               Container(
-                                  height: 32, width: 100, color: Colors.white),
+                                  height: 32, width: 100, color: context.palette.surface),
                             ],
                           ),
                         ),
@@ -1421,14 +1428,14 @@ class _MediaDetailsSkeleton extends StatelessWidget {
                     Container(
                         height: 40,
                         width: double.infinity,
-                        color: Colors.white),
+                        color: context.palette.surface),
                     const SizedBox(height: 24),
-                    Container(height: 20, width: 100, color: Colors.white),
+                    Container(height: 20, width: 100, color: context.palette.surface),
                     const SizedBox(height: 12),
                     Container(
                         height: 100,
                         width: double.infinity,
-                        color: Colors.white),
+                        color: context.palette.surface),
                   ],
                 ),
               ),
@@ -1494,7 +1501,7 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 24),
             Text(
               'Oups ! Quelque chose s\'est mal passé',
-              style: AppTextStyles.titleLarge,
+              style: context.textStyle(AppTextStyles.titleLarge),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),

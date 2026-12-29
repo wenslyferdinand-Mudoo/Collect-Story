@@ -71,8 +71,8 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                 Text(
                   state.error!,
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.bodyMedium
-                      .copyWith(color: context.palette.textSecondary),
+                  style: context.textStyle(AppTextStyles.bodyMedium
+                      .copyWith(color: context.palette.textSecondary)),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
@@ -264,47 +264,48 @@ class _HeaderSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(details.title, style: AppTextStyles.headlineMedium),
+              Text(details.title,
+                  style: context.textStyle(AppTextStyles.headlineMedium)),
               if (details.originalTitle != null &&
                   details.originalTitle != details.title) ...[
                 const SizedBox(height: 4),
                 Text(
                   details.originalTitle!,
-                  style: AppTextStyles.bodySmall
-                      .copyWith(color: context.palette.textSecondary),
+                  style: context.textStyle(AppTextStyles.bodySmall
+                      .copyWith(color: context.palette.textSecondary)),
                 ),
               ],
               const SizedBox(height: 8),
               Row(
                 children: [
                   if (details.rating != null) ...[
-                    const Icon(
+                    Icon(
                       Icons.star_rounded,
-                      color: Color(0xFFFFC107),
+                      color: context.palette.accentGold,
                       size: 18,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       details.rating!.toStringAsFixed(1),
-                      style: AppTextStyles.bodyMedium.copyWith(
+                      style: context.textStyle(AppTextStyles.bodyMedium.copyWith(
                         fontWeight: FontWeight.bold,
                         color: context.palette.textPrimary,
-                      ),
+                      )),
                     ),
                     const SizedBox(width: 12),
                   ],
                   if (details.releaseYear != null)
                     Text(
                       '${details.releaseYear}',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(color: context.palette.textSecondary),
+                      style: context.textStyle(AppTextStyles.bodySmall
+                          .copyWith(color: context.palette.textSecondary)),
                     ),
                   if (details.runtime != null) ...[
                     const SizedBox(width: 8),
                     Text(
                       '• ${details.runtime}min',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(color: context.palette.textSecondary),
+                      style: context.textStyle(AppTextStyles.bodySmall
+                          .copyWith(color: context.palette.textSecondary)),
                     ),
                   ],
                 ],
@@ -313,10 +314,10 @@ class _HeaderSection extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   '"${details.tagline}"',
-                  style: AppTextStyles.bodySmall.copyWith(
+                  style: context.textStyle(AppTextStyles.bodySmall.copyWith(
                     color: context.palette.primary,
                     fontStyle: FontStyle.italic,
-                  ),
+                  )),
                 ),
               ],
               if (details.status != null) ...[
@@ -419,8 +420,8 @@ class _GenreChips extends StatelessWidget {
               ),
               child: Text(
                 g,
-                style: AppTextStyles.bodySmall
-                    .copyWith(color: context.palette.textSecondary),
+                style: context.textStyle(AppTextStyles.bodySmall
+                    .copyWith(color: context.palette.textSecondary)),
               ),
             ),
           )
@@ -445,20 +446,21 @@ class _OverviewSectionState extends State<_OverviewSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Synopsis', style: AppTextStyles.titleMedium),
+        Text('Synopsis',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 8),
         AnimatedCrossFade(
           firstChild: Text(
             widget.overview,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           secondChild: Text(
             widget.overview,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           crossFadeState:
               _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
@@ -522,7 +524,8 @@ class _VideoSectionState extends State<_VideoSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Vidéos', style: AppTextStyles.titleMedium),
+        Text('Vidéos',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -750,7 +753,8 @@ class _CastSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Casting', style: AppTextStyles.titleMedium),
+        Text('Casting',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 120,
@@ -824,7 +828,8 @@ class _SimilarSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Dans le même style', style: AppTextStyles.titleMedium),
+        Text('Dans le même style',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 200,

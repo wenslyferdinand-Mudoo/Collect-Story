@@ -15,6 +15,7 @@ import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
+import '../../../../core/widgets/xp_pill.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -183,31 +184,7 @@ class _XpBadge extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
-    final xp = user?.totalXp ?? 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.star, size: 16, color: Colors.black),
-          const SizedBox(width: 4),
-          Text(
-            '$xp XP',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
-        ],
-      ),
-    );
+    return XpPill(xp: user?.totalXp ?? 0);
   }
 }
 
@@ -405,12 +382,12 @@ class _CollectionPosterCard extends StatelessWidget {
                 width: 140,
                 height: 190,
                 child: url == null
-                    ? const ColoredBox(color: Color(0xFF121A29))
+                    ? ColoredBox(color: context.palette.surfaceVariant)
                     : CachedNetworkImage(
                         imageUrl: url,
                         fit: BoxFit.cover,
                         errorWidget: (_, __, ___) =>
-                            const ColoredBox(color: Color(0xFF121A29)),
+                            ColoredBox(color: context.palette.surfaceVariant),
                       ),
               ),
             ),
@@ -521,8 +498,10 @@ class _RankedPosterCard extends StatelessWidget {
             padding: const EdgeInsets.only(right: 2),
             child: Text(
               '$rank',
-              style: const TextStyle(
-                color: Color(0xFF343440),
+              style: TextStyle(
+                color: context.palette.isDark
+                    ? const Color(0xFF343440)
+                    : context.palette.backgroundElevated,
                 fontSize: 72,
                 fontWeight: FontWeight.w800,
                 height: 0.95,
@@ -541,11 +520,13 @@ class _RankedPosterCard extends StatelessWidget {
                     width: 120,
                     height: 174,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF121A29),
-                      border: Border.all(
-                        color: context.palette.surfaceVariant,
-                        width: 0.5,
-                      ),
+                      color: context.palette.surfaceVariant,
+                      border: context.palette.isDark
+                          ? Border.all(
+                              color: context.palette.surfaceVariant,
+                              width: 0.5,
+                            )
+                          : null,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     clipBehavior: Clip.antiAlias,
