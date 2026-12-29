@@ -398,3 +398,23 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
   ligne **« Réinitialiser les préférences »** (thème→sombre, langue→fr,
   notifications & confidentialité→défauts) — parité `SettingsScreen` Kotlin.
 - Commit `b6c783e`. À valider au prochain build S9+.
+
+### 2026-12-29 (suite) — Thèmes dark/light en parité Kotlin
+
+- `CollectPalette` (39 champs : fonds, surfaces, hairline, CTA, accents iOS,
+  stat*, chartPalette, heatmapPalette) + `kDarkCollectPalette` /
+  `kLightCollectPalette` = valeurs exactes `Color.kt` Kotlin.
+  Accès : `CollectTheme.of(context)` / `context.palette`.
+- `AppColors` resynchronisé sur la palette sombre Kotlin (#08080A fond,
+  #121216 surface, accents #F5C518/#9E7BFF/#409CFF…) — const-compatibles.
+- `AppTheme._buildTheme(palette)` unique → darkTheme + lightTheme
+  (colorScheme complet : containers, outline=border, outlineVariant=hairline,
+  tertiary gold dark / orange light). Remplace l'ancien seed M3 light.
+- Barre de navigation = `FlatCinemaBottomBar` Kotlin : plate, fond bottomBar,
+  hairline supérieure, icônes 21dp, sélection textPrimary (plus de pill glass
+  flottant ni teinte rouge). Barres système suivent le thème.
+- **Limite connue** : les écrans gardent leurs `AppColors` sombres codés en
+  dur ; le mode clair affiche correctement le cadre Material (scaffold,
+  appbar, nav, dialogs, boutons) mais le rendu clair complet des écrans
+  nécessite la migration progressive AppColors → `context.palette`.
+- Commit `2fcf51e`.
