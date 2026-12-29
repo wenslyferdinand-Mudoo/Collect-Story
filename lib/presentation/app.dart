@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/router/app_router.dart';
@@ -25,14 +26,23 @@ class CollectStoryApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) {
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          body: Column(
+        final palette = context.palette;
+        final overlay = palette.isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlay.copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: palette.bottomBar,
+          ),
+          child: Scaffold(
+            backgroundColor: palette.background,
+            body: Column(
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
                 height: isOnline ? 0 : 28,
-                color: AppColors.error,
+                color: palette.error,
                 child: isOnline
                     ? const SizedBox.shrink()
                     : const Center(
@@ -52,6 +62,7 @@ class CollectStoryApp extends ConsumerWidget {
                 ),
               ),
             ],
+            ),
           ),
         );
       },
