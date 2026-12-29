@@ -215,7 +215,6 @@ async def get_popular_anime(
         )
 
 
-
 @router.get("/anime/{anime_id}")
 async def get_anime_details(
     anime_id: int,

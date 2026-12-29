@@ -14,7 +14,6 @@ from app.core.security import (
     get_current_user,
     is_refresh_jti_revoked,
     revoke_refresh_jti,
-    verify_internal_api_key,
 )
 from app.core.firebase import verify_firebase_token, get_user_by_uid
 from app.schemas.auth import TokenResponse, FirebaseAuthRequest, RefreshTokenRequest
@@ -44,7 +43,7 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
     email = firebase_user.get("email")
 
     # Get additional user info from Firebase
-    user_info = await get_user_by_uid(uid)
+    await get_user_by_uid(uid)
 
     # Create custom JWT tokens
     token_data = {

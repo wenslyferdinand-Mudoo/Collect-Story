@@ -5,7 +5,7 @@ Rate limiting, CORS, security headers, and request logging
 
 import time
 import uuid
-from typing import Callable, Optional
+from typing import Callable
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
