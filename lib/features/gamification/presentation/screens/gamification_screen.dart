@@ -48,9 +48,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: context.palette.primary,
         onRefresh: () async {
           await ref.read(gamificationProvider.notifier).refresh();
           await ref.read(collectionProvider.notifier).refresh();
@@ -94,11 +94,11 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
 
     return Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Text(
             'Ma Progression',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
               fontSize: 24,
               fontWeight: FontWeight.w800,
               height: 1.0,
@@ -114,9 +114,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFF2D3138)),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.notifications_none,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               size: 17,
             ),
           )
@@ -124,7 +124,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.accentGold,
+              color: context.palette.accentGold,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
@@ -193,8 +193,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                       value: i.collectionScore / 100,
                       minHeight: 9,
                       backgroundColor: const Color(0xFF2A2A2F),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primary,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        context.palette.primary,
                       ),
                     ),
                   ),
@@ -202,8 +202,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                 const SizedBox(width: 10),
                 Text(
                   '${i.collectionScore}%',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -212,7 +212,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             const SizedBox(height: 8),
             Text(
               i.collectionScoreSummary,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: context.palette.textSecondary),
             ),
           ],
         ),
@@ -371,13 +371,13 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         onAction: () => context.push('/badges'),
       ),
       if (filtered.isEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Center(
             child: Text(
               'Aucun badge dans ce filtre.',
               style:
-                  TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                  TextStyle(color: context.palette.textTertiary, fontSize: 13),
             ),
           ),
         )
@@ -471,8 +471,8 @@ class _ProgressionTabs extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: tab.$1 == value
-                              ? AppColors.primary
-                              : AppColors.textSecondary,
+                              ? context.palette.primary
+                              : context.palette.textSecondary,
                           fontWeight: tab.$1 == value
                               ? FontWeight.w700
                               : FontWeight.w500,
@@ -504,8 +504,8 @@ class _SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
               fontSize: 16,
               height: 1.15,
@@ -521,8 +521,8 @@ class _SectionTitle extends StatelessWidget {
                   horizontal: 4, vertical: 2),
               child: Text(
                 actionLabel!,
-                style: const TextStyle(
-                  color: AppColors.primary,
+                style: TextStyle(
+                  color: context.palette.primary,
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
                   height: 1.2,
@@ -594,9 +594,9 @@ class _IdentityHeader extends StatelessWidget {
                   ),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.person,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                   size: 22,
                 ),
               ),
@@ -612,8 +612,8 @@ class _IdentityHeader extends StatelessWidget {
                             insights.username,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: context.palette.textPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
                               height: 1.1,
@@ -621,9 +621,9 @@ class _IdentityHeader extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.verified,
-                          color: AppColors.primary,
+                          color: context.palette.primary,
                           size: 13,
                         ),
                       ],
@@ -631,8 +631,8 @@ class _IdentityHeader extends StatelessWidget {
                     const SizedBox(height: 1),
                     Text(
                       'Niveau ${insights.currentLevel}',
-                      style: const TextStyle(
-                        color: AppColors.primary,
+                      style: TextStyle(
+                        color: context.palette.primary,
                         fontWeight: FontWeight.w600,
                         fontSize: 11,
                         height: 1.1,
@@ -645,7 +645,7 @@ class _IdentityHeader extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.accentGold,
+                  color: context.palette.accentGold,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -670,15 +670,15 @@ class _IdentityHeader extends StatelessWidget {
                     value: insights.levelProgress,
                     backgroundColor: const Color(0xFF2A2A2F),
                     valueColor:
-                        const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        AlwaysStoppedAnimation<Color>(context.palette.primary),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 'Prochain : $nextXp XP',
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
                   fontSize: 10,
                   height: 1.1,
                 ),
@@ -696,16 +696,17 @@ class _MetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
-    this.iconColor = AppColors.primary,
+    this.iconColor,
   });
 
   final String label;
   final String value;
   final IconData icon;
-  final Color iconColor;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = this.iconColor ?? context.palette.primary;
     return _GlassCard(
       padding: const EdgeInsets.all(9),
       child: LayoutBuilder(
@@ -724,7 +725,7 @@ class _MetricCard extends StatelessWidget {
                 child: Text(
                   value,
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: compact ? 15 : 18,
                     height: 1.05,
@@ -737,7 +738,7 @@ class _MetricCard extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: AppColors.textTertiary,
+                  color: context.palette.textTertiary,
                   fontSize: compact ? 9 : 10,
                   height: 1.1,
                 ),
@@ -805,7 +806,7 @@ class _OverviewStatsGrid extends StatelessWidget {
           label: 'Note',
           value: insights.avgRatingText,
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
         _MetricCard(
           label: 'Favoris',
@@ -902,7 +903,7 @@ class _GoalsTopGrid extends StatelessWidget {
           label: 'XP gagnés',
           value: insights.totalXpText,
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
       ],
     );
@@ -927,7 +928,7 @@ class _BadgesTopGrid extends StatelessWidget {
           label: 'Obtenus',
           value: '${insights.unlockedBadges.length}',
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
         _MetricCard(
           label: 'En cours',
@@ -1004,7 +1005,7 @@ class _LineCard extends StatelessWidget {
       child: SizedBox(
         height: 180,
         child: CustomPaint(
-          painter: _LineChartPainter(values),
+          painter: _LineChartPainter(values, context.palette.primary),
           child: const SizedBox.expand(),
         ),
       ),
@@ -1013,9 +1014,10 @@ class _LineCard extends StatelessWidget {
 }
 
 class _LineChartPainter extends CustomPainter {
-  _LineChartPainter(this.values);
+  _LineChartPainter(this.values, this.accent);
 
   final List<int> values;
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1057,7 +1059,7 @@ class _LineChartPainter extends CustomPainter {
     );
 
     final linePaint = Paint()
-      ..color = AppColors.primary
+      ..color = accent
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
 
@@ -1068,7 +1070,7 @@ class _LineChartPainter extends CustomPainter {
     canvas.drawPath(line, linePaint);
 
     final white = Paint()..color = Colors.white;
-    final red = Paint()..color = AppColors.primary;
+    final red = Paint()..color = accent;
     for (final point in points) {
       canvas
         ..drawCircle(point, 3.2, white)
@@ -1078,7 +1080,7 @@ class _LineChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LineChartPainter oldDelegate) {
-    return oldDelegate.values != values;
+    return oldDelegate.values != values || oldDelegate.accent != accent;
   }
 }
 
@@ -1133,8 +1135,8 @@ class _DonutLegendCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           value.label,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
                             fontSize: 11,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -1142,8 +1144,8 @@ class _DonutLegendCard extends StatelessWidget {
                       ),
                       Text(
                         '${value.value.round()}%',
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 11,
                         ),
                       ),
@@ -1222,7 +1224,7 @@ class _YearCard extends StatelessWidget {
         color: const Color(0xFF171A20),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: selected ? AppColors.primary : const Color(0xFF2A2A2F),
+          color: selected ? context.palette.primary : const Color(0xFF2A2A2F),
         ),
       ),
       child: Column(
@@ -1230,8 +1232,8 @@ class _YearCard extends StatelessWidget {
         children: [
           Text(
             '${item.year}',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1239,7 +1241,7 @@ class _YearCard extends StatelessWidget {
           Text(
             '${item.count} contenus',
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
         ],
       ),
@@ -1260,8 +1262,8 @@ class _BarsCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1277,8 +1279,8 @@ class _BarsCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           entry.label,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
                             fontSize: 12,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -1286,8 +1288,8 @@ class _BarsCard extends StatelessWidget {
                       ),
                       Text(
                         entry.value.toStringAsFixed(0),
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 11,
                         ),
                       ),
@@ -1300,8 +1302,8 @@ class _BarsCard extends StatelessWidget {
                       minHeight: 6,
                       value: (entry.value / 100).clamp(0.0, 1.0),
                       backgroundColor: const Color(0xFF2A2A2F),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primary,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        context.palette.primary,
                       ),
                     ),
                   ),
@@ -1341,15 +1343,15 @@ class _WeekBarsCard extends StatelessWidget {
                     Container(
                       height: 70 * ratio + 8,
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: context.palette.primary,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       dayLabels[index],
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 10,
                       ),
                     ),
@@ -1413,9 +1415,9 @@ class _HeatmapCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Faible → Forte activité',
-            style: TextStyle(color: AppColors.textTertiary, fontSize: 11),
+            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -1444,8 +1446,8 @@ class _GoalMiniCard extends StatelessWidget {
             goal.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1453,7 +1455,7 @@ class _GoalMiniCard extends StatelessWidget {
           Text(
             '${goal.current}/${goal.target} • ${goal.periodLabel}',
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
           const SizedBox(height: 7),
           ClipRRect(
@@ -1463,7 +1465,7 @@ class _GoalMiniCard extends StatelessWidget {
               value: goal.progress,
               backgroundColor: const Color(0xFF2A2A2F),
               valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  AlwaysStoppedAnimation<Color>(context.palette.primary),
             ),
           ),
         ],
@@ -1476,13 +1478,13 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({required this.goal});
   final GoalProgress goal;
 
-  Color _goalColor(String title) {
+  Color _goalColor(BuildContext context, String title) {
     final lower = title.toLowerCase();
     if (lower.contains('anime')) return const Color(0xFFFF9800);
     if (lower.contains('manga')) return const Color(0xFF4CD964);
     if (lower.contains('série')) return const Color(0xFF2D8CFF);
     if (lower.contains('note')) return const Color(0xFF9C27FF);
-    return AppColors.primary;
+    return context.palette.primary;
   }
 
   IconData _goalIcon(String title) {
@@ -1496,7 +1498,7 @@ class _GoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = _goalColor(goal.title);
+    final accent = _goalColor(context, goal.title);
 
     return _GlassCard(
       child: Row(
@@ -1517,16 +1519,16 @@ class _GoalCard extends StatelessWidget {
               children: [
                 Text(
                   goal.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${goal.current}/${goal.target} • ${goal.periodLabel}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1547,15 +1549,15 @@ class _GoalCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
+              Text(
                 'Récompense',
-                style: TextStyle(color: AppColors.textTertiary, fontSize: 11),
+                style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
               ),
               const SizedBox(height: 2),
               Text(
                 '★ ${goal.rewardXp} XP',
-                style: const TextStyle(
-                  color: AppColors.accentGold,
+                style: TextStyle(
+                  color: context.palette.accentGold,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1576,13 +1578,13 @@ class _GoalDoneCard extends StatelessWidget {
     return _GlassCard(
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: AppColors.accentGreen),
+          Icon(Icons.check_circle, color: context.palette.accentGreen),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               '${goal.title} • +${goal.rewardXp} XP',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1590,7 +1592,7 @@ class _GoalDoneCard extends StatelessWidget {
           Text(
             'Terminé',
             style:
-                TextStyle(color: AppColors.accentGreen.withValues(alpha: 0.9)),
+                TextStyle(color: context.palette.accentGreen.withValues(alpha: 0.9)),
           ),
         ],
       ),
@@ -1634,8 +1636,8 @@ class _RewardShopRow extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   item.$2,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
@@ -1645,8 +1647,8 @@ class _RewardShopRow extends StatelessWidget {
                   item.$3,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 11,
                   ),
                 ),
@@ -1661,8 +1663,8 @@ class _RewardShopRow extends StatelessWidget {
                   ),
                   child: Text(
                     '★ ${item.$4} XP',
-                    style: const TextStyle(
-                      color: AppColors.accentGold,
+                    style: TextStyle(
+                      color: context.palette.accentGold,
                       fontWeight: FontWeight.w700,
                       fontSize: 11,
                     ),
@@ -1692,7 +1694,7 @@ class _BadgeTile extends StatelessWidget {
         color: const Color(0xFF171A20),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: unlocked ? AppColors.primary : const Color(0xFF2A2A2F),
+          color: unlocked ? context.palette.primary : const Color(0xFF2A2A2F),
         ),
       ),
       child: Column(
@@ -1702,15 +1704,15 @@ class _BadgeTile extends StatelessWidget {
             unlocked
                 ? Icons.workspace_premium_rounded
                 : Icons.workspace_premium_outlined,
-            color: unlocked ? AppColors.primary : AppColors.textTertiary,
+            color: unlocked ? context.palette.primary : context.palette.textTertiary,
           ),
           const SizedBox(height: 8),
           Text(
             badge.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1718,7 +1720,7 @@ class _BadgeTile extends StatelessWidget {
           Text(
             badge.rarity.displayName,
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
         ],
       ),
@@ -1757,20 +1759,20 @@ class _BadgesFilterChips extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
               decoration: BoxDecoration(
                 color: selected
-                    ? AppColors.primary.withValues(alpha: 0.16)
+                    ? context.palette.primary.withValues(alpha: 0.16)
                     : const Color(0xFF171A20),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color:
-                      selected ? AppColors.primary : const Color(0xFF2A2A2F),
+                      selected ? context.palette.primary : const Color(0xFF2A2A2F),
                 ),
               ),
               child: Text(
                 chip,
                 style: TextStyle(
                   color: selected
-                      ? AppColors.primary
-                      : AppColors.textSecondary,
+                      ? context.palette.primary
+                      : context.palette.textSecondary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1800,7 +1802,7 @@ class _BadgeProgressCard extends StatelessWidget {
         children: [
           Icon(
             unlocked ? Icons.verified : Icons.workspace_premium_outlined,
-            color: unlocked ? AppColors.accentGreen : AppColors.textSecondary,
+            color: unlocked ? context.palette.accentGreen : context.palette.textSecondary,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1809,16 +1811,16 @@ class _BadgeProgressCard extends StatelessWidget {
               children: [
                 Text(
                   badge.name,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   badge.description,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1830,7 +1832,7 @@ class _BadgeProgressCard extends StatelessWidget {
                     value: progress,
                     backgroundColor: const Color(0xFF2A2A2F),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      unlocked ? AppColors.accentGreen : AppColors.primary,
+                      unlocked ? context.palette.accentGreen : context.palette.primary,
                     ),
                   ),
                 ),
@@ -1840,7 +1842,7 @@ class _BadgeProgressCard extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             '${(progress * 100).round()}%',
-            style: const TextStyle(color: AppColors.textTertiary),
+            style: TextStyle(color: context.palette.textTertiary),
           ),
         ],
       ),
@@ -1861,12 +1863,12 @@ class _AiRecommendationCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.16),
+              color: context.palette.primary.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.psychology_alt_outlined,
-              color: AppColors.primary,
+              color: context.palette.primary,
             ),
           ),
           const SizedBox(width: 10),
@@ -1876,16 +1878,16 @@ class _AiRecommendationCard extends StatelessWidget {
               children: [
                 Text(
                   rec.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   rec.description,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1893,7 +1895,7 @@ class _AiRecommendationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(rec.priority, style: const TextStyle(color: AppColors.primary)),
+          Text(rec.priority, style: TextStyle(color: context.palette.primary)),
         ],
       ),
     );
@@ -1913,7 +1915,7 @@ class _ActivityCard extends StatelessWidget {
     return 'Il y a ${diff.inDays}j';
   }
 
-  (Color, IconData) _accentForSubtitle(String subtitle) {
+  (Color, IconData) _accentForSubtitle(BuildContext context, String subtitle) {
     final value = subtitle.toLowerCase();
     if (value.contains('review') || value.contains('comment')) {
       return (const Color(0xFFFF9800), Icons.chat_bubble_outline);
@@ -1927,12 +1929,12 @@ class _ActivityCard extends StatelessWidget {
     if (value.contains('liste')) {
       return (const Color(0xFF2D8CFF), Icons.add);
     }
-    return (AppColors.primary, Icons.play_arrow);
+    return (context.palette.primary, Icons.play_arrow);
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accentForSubtitle(event.subtitle);
+    final accent = _accentForSubtitle(context, event.subtitle);
 
     return _GlassCard(
       child: Row(
@@ -1951,8 +1953,8 @@ class _ActivityCard extends StatelessWidget {
             alignment: Alignment.center,
             child: Text(
               event.title.isNotEmpty ? event.title[0].toUpperCase() : '•',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
               ),
@@ -1975,16 +1977,16 @@ class _ActivityCard extends StatelessWidget {
               children: [
                 Text(
                   event.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   event.subtitle,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1994,7 +1996,7 @@ class _ActivityCard extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             _timeAgo(event.date),
-            style: const TextStyle(color: AppColors.textTertiary, fontSize: 11),
+            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -2009,10 +2011,10 @@ class _OngoingSeriesRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return const _GlassCard(
+      return _GlassCard(
         child: Text(
           'Aucune série en cours pour le moment.',
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.palette.textSecondary),
         ),
       );
     }
@@ -2062,8 +2064,8 @@ class _OngoingSeriesRow extends StatelessWidget {
                             item.content?.title ?? 'Série #${item.contentId}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: context.palette.textPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 12,
                             ),
@@ -2071,8 +2073,8 @@ class _OngoingSeriesRow extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             'S${item.content?.seasonCount ?? 1} · Épisode ${item.content?.episodeCount ?? '--'}',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: context.palette.textSecondary,
                               fontSize: 10,
                             ),
                           ),
@@ -2089,15 +2091,15 @@ class _OngoingSeriesRow extends StatelessWidget {
                     minHeight: 5,
                     backgroundColor: const Color(0xFF2A2A2F),
                     valueColor:
-                        const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        AlwaysStoppedAnimation<Color>(context.palette.primary),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   '${(progress * 100).round()}%',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    color: AppColors.textTertiary,
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
                     fontSize: 11,
                   ),
                 ),
@@ -2125,14 +2127,14 @@ class _QuizStudioCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.quiz_outlined,
-                  color: AppColors.accentPurple, size: 20),
+              Icon(Icons.quiz_outlined,
+                  color: context.palette.accentPurple, size: 20),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Quiz Studio',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
@@ -2143,8 +2145,8 @@ class _QuizStudioCard extends StatelessWidget {
                     ? '15 quiz • Jusqu\'à +60 XP'
                     : '${i.quizAttemptsCount} terminés • '
                         'Précision ${i.quizAverageScore}%',
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
                   fontSize: 11,
                 ),
               ),
@@ -2181,7 +2183,7 @@ class _QuizStudioCard extends StatelessWidget {
             width: double.infinity,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: context.palette.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
@@ -2213,8 +2215,8 @@ class _QuizMetric extends StatelessWidget {
       children: [
         Text(
           value,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
+          style: TextStyle(
+            color: context.palette.textPrimary,
             fontSize: 15,
             fontWeight: FontWeight.w700,
           ),
@@ -2223,7 +2225,7 @@ class _QuizMetric extends StatelessWidget {
         Text(
           label,
           style:
-              const TextStyle(color: AppColors.textTertiary, fontSize: 11),
+              TextStyle(color: context.palette.textTertiary, fontSize: 11),
         ),
       ],
     );

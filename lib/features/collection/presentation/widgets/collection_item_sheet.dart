@@ -44,7 +44,7 @@ Future<void> showCollectionItemActions(
 ) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppColors.surface,
+    backgroundColor: context.palette.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
@@ -85,8 +85,8 @@ Future<void> showCollectionItemActions(
                         itemTitle(item),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
@@ -99,8 +99,8 @@ Future<void> showCollectionItemActions(
                             '${item.content!.releaseYear}',
                           item.watchlist ? 'À voir' : 'Visionné',
                         ].join(' • '),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.palette.textSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -110,7 +110,7 @@ Future<void> showCollectionItemActions(
               ],
             ),
             const SizedBox(height: 14),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: context.palette.border),
             const SizedBox(height: 6),
             _ActionRow(
               icon: item.watchlist
@@ -120,8 +120,8 @@ Future<void> showCollectionItemActions(
                   ? 'Marquer comme visionné (+XP)'
                   : 'Remettre dans « À voir »',
               accent: item.watchlist
-                  ? AppColors.accentGreen
-                  : AppColors.accentOrange,
+                  ? context.palette.accentGreen
+                  : context.palette.accentOrange,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 actions.onToggleWatchlist();
@@ -130,7 +130,7 @@ Future<void> showCollectionItemActions(
             _ActionRow(
               icon: Icons.replay,
               title: 'Enregistrer un rewatch (+5 XP)',
-              accent: AppColors.accentBlue,
+              accent: context.palette.accentBlue,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 actions.onLogRewatch();
@@ -145,7 +145,7 @@ Future<void> showCollectionItemActions(
                   : 'Ajouter aux favoris',
               accent: item.isFavorite
                   ? const Color(0xFFFF445A)
-                  : AppColors.textPrimary,
+                  : context.palette.textPrimary,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 actions.onToggleFavorite();
@@ -154,7 +154,7 @@ Future<void> showCollectionItemActions(
             _ActionRow(
               icon: Icons.edit_outlined,
               title: 'Modifier le ressenti, souvenir et critique',
-              accent: AppColors.textPrimary,
+              accent: context.palette.textPrimary,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 actions.onEdit();
@@ -164,7 +164,7 @@ Future<void> showCollectionItemActions(
             _ActionRow(
               icon: Icons.ios_share_outlined,
               title: 'Partager',
-              accent: AppColors.textPrimary,
+              accent: context.palette.textPrimary,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 SharePlus.instance.share(
@@ -175,11 +175,11 @@ Future<void> showCollectionItemActions(
                 );
               },
             ),
-            const Divider(height: 10, color: AppColors.border),
+            Divider(height: 10, color: context.palette.border),
             _ActionRow(
               icon: Icons.delete_outline,
               title: 'Retirer de ma liste',
-              accent: AppColors.error,
+              accent: context.palette.error,
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 actions.onDelete();
@@ -219,8 +219,8 @@ class _ActionRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.palette.textPrimary,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
@@ -245,7 +245,7 @@ class _QuizActionRow extends ConsumerWidget {
     return _ActionRow(
       icon: Icons.quiz_outlined,
       title: 'Lancer le Quiz',
-      accent: AppColors.primary,
+      accent: context.palette.primary,
       onTap: () {
         Navigator.of(context).pop();
         final catalog = ref.read(quizCatalogProvider).valueOrNull;

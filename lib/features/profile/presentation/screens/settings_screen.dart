@@ -36,14 +36,14 @@ class SettingsScreen extends ConsumerWidget {
             : enabledNotifs.join(' • ');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Paramètres',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: ListView(
         children: [
@@ -64,7 +64,7 @@ class SettingsScreen extends ConsumerWidget {
             if (!user.isPremium)
               _SettingsTile(
                 icon: Icons.workspace_premium_outlined,
-                iconColor: AppColors.accentGold,
+                iconColor: context.palette.accentGold,
                 title: 'Passer Premium',
                 subtitle: 'Débloquer toutes les fonctionnalités',
                 onTap: () => context.push(AppConstants.routePremium),
@@ -152,24 +152,24 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _SectionHeader('Version'),
           const _VersionTile(),
-          const Divider(color: AppColors.border, height: 32),
+          Divider(color: context.palette.border, height: 32),
           _SettingsTile(
             icon: Icons.logout,
             title: 'Déconnexion',
-            titleColor: AppColors.error,
-            iconColor: AppColors.error,
+            titleColor: context.palette.error,
+            iconColor: context.palette.error,
             onTap: () async {
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  backgroundColor: AppColors.surface,
-                  title: const Text(
+                  backgroundColor: context.palette.surface,
+                  title: Text(
                     'Déconnexion',
-                    style: TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: context.palette.textPrimary),
                   ),
-                  content: const Text(
+                  content: Text(
                     'Voulez-vous vraiment vous déconnecter ?',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(color: context.palette.textSecondary),
                   ),
                   actions: [
                     TextButton(
@@ -178,9 +178,9 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     TextButton(
                       onPressed: () => ctx.pop(true),
-                      child: const Text(
+                      child: Text(
                         'Déconnexion',
-                        style: TextStyle(color: AppColors.error),
+                        style: TextStyle(color: context.palette.error),
                       ),
                     ),
                   ],
@@ -197,8 +197,8 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.delete_forever_outlined,
               title: 'Supprimer mon compte',
               subtitle: 'Action définitive et irréversible',
-              titleColor: AppColors.error,
-              iconColor: AppColors.error,
+              titleColor: context.palette.error,
+              iconColor: context.palette.error,
               onTap: () => _confirmDeleteAccount(context, ref),
             ),
           const SizedBox(height: 40),
@@ -218,10 +218,10 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: AppColors.textTertiary,
+          color: context.palette.textTertiary,
           letterSpacing: 1.2,
         ),
       ),
@@ -249,20 +249,20 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      tileColor: AppColors.background,
+      tileColor: context.palette.background,
       leading: Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: (iconColor ?? AppColors.primary).withValues(alpha: 0.12),
+          color: (iconColor ?? context.palette.primary).withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(icon, size: 20, color: iconColor ?? AppColors.primary),
+        child: Icon(icon, size: 20, color: iconColor ?? context.palette.primary),
       ),
       title: Text(
         title,
         style: TextStyle(
-          color: titleColor ?? AppColors.textPrimary,
+          color: titleColor ?? context.palette.textPrimary,
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
@@ -271,13 +271,13 @@ class _SettingsTile extends StatelessWidget {
           ? Text(
               subtitle!,
               style:
-                  const TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                  TextStyle(color: context.palette.textTertiary, fontSize: 13),
             )
           : null,
       trailing: onTap != null
-          ? const Icon(
+          ? Icon(
               Icons.chevron_right,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
               size: 20,
             )
           : null,
@@ -317,52 +317,52 @@ class _ThemeTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(themeModeProvider);
     return ListTile(
-      tileColor: AppColors.background,
+      tileColor: context.palette.background,
       leading: Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.12),
+          color: context.palette.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(_icon(mode), size: 20, color: AppColors.primary),
+        child: Icon(_icon(mode), size: 20, color: context.palette.primary),
       ),
-      title: const Text(
+      title: Text(
         'Apparence',
         style: TextStyle(
-          color: AppColors.textPrimary,
+          color: context.palette.textPrimary,
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
       ),
       subtitle: Text(
         _label(mode),
-        style: const TextStyle(color: AppColors.textTertiary, fontSize: 13),
+        style: TextStyle(color: context.palette.textTertiary, fontSize: 13),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right,
-        color: AppColors.textTertiary,
+        color: context.palette.textTertiary,
         size: 20,
       ),
       onTap: () async {
         final picked = await showModalBottomSheet<ThemeMode>(
           context: context,
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.palette.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           builder: (ctx) {
             Widget item(ThemeMode m) => RadioListTile<ThemeMode>(
-                  activeColor: AppColors.primary,
+                  activeColor: context.palette.primary,
                   value: m,
                   groupValue: mode, // ignore: deprecated_member_use
                   onChanged: (v) =>
                       Navigator.of(ctx).pop(v), // ignore: deprecated_member_use
                   title: Text(
                     _label(m),
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: context.palette.textPrimary),
                   ),
-                  secondary: Icon(_icon(m), color: AppColors.primary),
+                  secondary: Icon(_icon(m), color: context.palette.primary),
                 );
             return SafeArea(
               child: Column(
@@ -398,26 +398,26 @@ Future<void> _confirmDeleteAccount(
         builder: (ctx, setLocal) {
           final canDelete = controller.text.trim().toUpperCase() == 'SUPPRIMER';
           return AlertDialog(
-            backgroundColor: AppColors.surface,
-            title: const Text(
+            backgroundColor: context.palette.surface,
+            title: Text(
               'Supprimer le compte',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.palette.error),
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Cette action supprimera définitivement votre compte, '
                   'votre collection, votre progression et toutes vos données. '
                   'Cette action est irréversible.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.palette.textSecondary),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Tapez SUPPRIMER pour confirmer :',
                   style: TextStyle(
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     fontSize: 12,
                   ),
                 ),
@@ -425,7 +425,7 @@ Future<void> _confirmDeleteAccount(
                   controller: controller,
                   autofocus: true,
                   textCapitalization: TextCapitalization.characters,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     hintText: 'SUPPRIMER',
                   ),
@@ -440,7 +440,7 @@ Future<void> _confirmDeleteAccount(
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.error,
+                  backgroundColor: context.palette.error,
                 ),
                 onPressed: canDelete ? () => Navigator.of(ctx).pop(true) : null,
                 child: const Text('Supprimer'),
@@ -465,7 +465,7 @@ Future<void> _confirmDeleteAccount(
     final password = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.palette.surface,
         title: const Text('Confirmer votre identité'),
         content: TextField(
           controller: passwordController,
@@ -573,15 +573,15 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text(
+      backgroundColor: context.palette.surface,
+      title: Text(
         'Réinitialiser les préférences ?',
-        style: TextStyle(color: AppColors.textPrimary),
+        style: TextStyle(color: context.palette.textPrimary),
       ),
-      content: const Text(
+      content: Text(
         'Thème, langue, notifications et confidentialité reviendront '
         'à leurs valeurs par défaut.',
-        style: TextStyle(color: AppColors.textSecondary),
+        style: TextStyle(color: context.palette.textSecondary),
       ),
       actions: [
         TextButton(
@@ -590,9 +590,9 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
         ),
         TextButton(
           onPressed: () => ctx.pop(true),
-          child: const Text(
+          child: Text(
             'Réinitialiser',
-            style: TextStyle(color: AppColors.error),
+            style: TextStyle(color: context.palette.error),
           ),
         ),
       ],
@@ -626,14 +626,14 @@ Future<void> _confirmClearSearchHistory(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text(
+      backgroundColor: context.palette.surface,
+      title: Text(
         'Historique de recherche',
-        style: TextStyle(color: AppColors.textPrimary),
+        style: TextStyle(color: context.palette.textPrimary),
       ),
-      content: const Text(
+      content: Text(
         'Effacer toutes vos recherches récentes ?',
-        style: TextStyle(color: AppColors.textSecondary),
+        style: TextStyle(color: context.palette.textSecondary),
       ),
       actions: [
         TextButton(
@@ -642,9 +642,9 @@ Future<void> _confirmClearSearchHistory(
         ),
         TextButton(
           onPressed: () => ctx.pop(true),
-          child: const Text(
+          child: Text(
             'Effacer',
-            style: TextStyle(color: AppColors.error),
+            style: TextStyle(color: context.palette.error),
           ),
         ),
       ],
@@ -665,21 +665,21 @@ class _VersionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ListTile(
-      tileColor: AppColors.background,
+    return ListTile(
+      tileColor: context.palette.background,
       leading: SizedBox(
         width: 36,
         height: 36,
         child:
-            Icon(Icons.info_outline, color: AppColors.textTertiary, size: 20),
+            Icon(Icons.info_outline, color: context.palette.textTertiary, size: 20),
       ),
       title: Text(
         'Collect Story',
-        style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+        style: TextStyle(color: context.palette.textPrimary, fontSize: 15),
       ),
       subtitle: Text(
         'Version ${AppConstants.version}',
-        style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+        style: TextStyle(color: context.palette.textTertiary, fontSize: 13),
       ),
     );
   }

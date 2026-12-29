@@ -30,24 +30,24 @@ class _GamificationListenerState extends ConsumerState<GamificationListener> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.palette.surface,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: AppColors.primary),
+            side: BorderSide(color: context.palette.primary),
           ),
           content: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.military_tech_rounded,
-                color: AppColors.accentGold,
+                color: context.palette.accentGold,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Niveau $level atteint !',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -63,33 +63,33 @@ class _GamificationListenerState extends ConsumerState<GamificationListener> {
     if (messenger == null) return;
     messenger.showSnackBar(
       SnackBar(
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.palette.surface,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: AppColors.accentGold),
+          side: BorderSide(color: context.palette.accentGold),
         ),
         content: Row(
           children: [
-            const Icon(Icons.emoji_events_rounded, color: AppColors.accentGold),
+            Icon(Icons.emoji_events_rounded, color: context.palette.accentGold),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Badge débloqué !',
                     style: TextStyle(
-                      color: AppColors.accentGold,
+                      color: context.palette.accentGold,
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                     ),
                   ),
                   Text(
                     badge.name,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.palette.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

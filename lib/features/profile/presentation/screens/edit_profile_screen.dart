@@ -64,14 +64,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Modifier le profil',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -84,7 +84,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 Center(
                   child: CircleAvatar(
                     radius: 48,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                    backgroundColor: context.palette.primary.withValues(alpha: 0.2),
                     backgroundImage: (user?.photoUrl ?? '').isNotEmpty
                         ? NetworkImage(user!.photoUrl!)
                         : null,
@@ -93,10 +93,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             (user?.displayName?.isNotEmpty ?? false)
                                 ? user!.displayName![0].toUpperCase()
                                 : '?',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 32,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
+                              color: context.palette.textPrimary,
                             ),
                           )
                         : null,
@@ -105,7 +105,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: _nameController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     labelText: "Nom d'affichage",
                     prefixIcon: Icon(Icons.person_outline),
@@ -121,7 +121,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _photoUrlController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
                     labelText: 'URL de la photo (optionnel)',

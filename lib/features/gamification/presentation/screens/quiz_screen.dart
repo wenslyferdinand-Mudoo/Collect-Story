@@ -171,9 +171,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.background,
         title: Text(_result == null ? _quizTitle : 'Résultat'),
       ),
       body: _buildBody(context),
@@ -194,7 +194,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.palette.textSecondary),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -240,8 +240,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             children: [
               Text(
                 'Question ${_currentQuestion + 1}/${_questions.length}',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.palette.textSecondary,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -252,13 +252,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Icon(
                 Icons.timer_outlined,
                 size: 15,
-                color: AppColors.textTertiary,
+                color: context.palette.textTertiary,
               ),
               const SizedBox(width: 4),
               Text(
                 _formatDuration(_elapsedSeconds),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.palette.textSecondary,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -276,8 +276,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       right: i == _questions.length - 1 ? 0 : 4),
                   decoration: BoxDecoration(
                     color: i <= _currentQuestion
-                        ? AppColors.primary
-                        : AppColors.backgroundElevated,
+                        ? context.palette.primary
+                        : context.palette.backgroundElevated,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -287,8 +287,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           const SizedBox(height: 22),
           Text(
             question['question']?.toString() ?? '',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontSize: 20,
               fontWeight: FontWeight.w700,
               height: 1.3,
@@ -310,13 +310,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.14)
-                          : AppColors.surface,
+                          ? context.palette.primary.withValues(alpha: 0.14)
+                          : context.palette.surface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.primary
-                            : AppColors.border,
+                            ? context.palette.primary
+                            : context.palette.border,
                         width: isSelected ? 1.5 : 1,
                       ),
                     ),
@@ -328,12 +328,12 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: isSelected
-                                ? AppColors.primary
+                                ? context.palette.primary
                                 : Colors.transparent,
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.textTertiary,
+                                  ? context.palette.primary
+                                  : context.palette.textTertiary,
                               width: 1.5,
                             ),
                           ),
@@ -348,8 +348,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             options[index],
                             style: TextStyle(
                               color: isSelected
-                                  ? AppColors.textPrimary
-                                  : AppColors.textSecondary,
+                                  ? context.palette.textPrimary
+                                  : context.palette.textSecondary,
                               fontSize: 15,
                               fontWeight: isSelected
                                   ? FontWeight.w600
@@ -367,7 +367,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           const SizedBox(height: 10),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: context.palette.primary,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -404,11 +404,11 @@ class _DifficultyChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (difficulty.toLowerCase()) {
-      'facile' => AppColors.accentGreen,
-      'moyen' || 'intermédiaire' => AppColors.accentGold,
-      'difficile' => AppColors.accentOrange,
-      'expert' => AppColors.primary,
-      _ => AppColors.textTertiary,
+      'facile' => context.palette.accentGreen,
+      'moyen' || 'intermédiaire' => context.palette.accentGold,
+      'difficile' => context.palette.accentOrange,
+      'expert' => context.palette.primary,
+      _ => context.palette.textTertiary,
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -473,7 +473,7 @@ class _QuizResultView extends StatelessWidget {
       _ => 'À retenter',
     };
     final ringColor =
-        score >= 80 ? AppColors.accentGreen : (score >= 60 ? AppColors.accentGold : AppColors.primary);
+        score >= 80 ? context.palette.accentGreen : (score >= 60 ? context.palette.accentGold : context.palette.primary);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -481,15 +481,15 @@ class _QuizResultView extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             children: [
               Text(
                 quizTitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.palette.textSecondary,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -502,7 +502,7 @@ class _QuizResultView extends StatelessWidget {
                   painter: _ScoreRingPainter(
                     progress: score / 100,
                     color: ringColor,
-                    track: AppColors.backgroundElevated,
+                    track: context.palette.backgroundElevated,
                   ),
                   child: Center(
                     child: Column(
@@ -510,8 +510,8 @@ class _QuizResultView extends StatelessWidget {
                       children: [
                         Text(
                           '$score%',
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: context.palette.textPrimary,
                             fontSize: 32,
                             fontWeight: FontWeight.w800,
                           ),
@@ -546,7 +546,7 @@ class _QuizResultView extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -554,18 +554,18 @@ class _QuizResultView extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Récompenses XP',
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: context.palette.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   Text(
                     '+$xpEarned XP',
-                    style: const TextStyle(
-                      color: AppColors.accentGold,
+                    style: TextStyle(
+                      color: context.palette.accentGold,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -573,14 +573,14 @@ class _QuizResultView extends StatelessWidget {
                 ],
               ),
               if (newBadges.isNotEmpty) ...[
-                const Divider(height: 18, color: AppColors.border),
+                Divider(height: 18, color: context.palette.border),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'Badge débloqué : '
                     '${newBadges.map((b) => b is Map ? (b['name'] ?? b['id'] ?? b) : b).join(', ')}',
-                    style: const TextStyle(
-                      color: AppColors.accentGreen,
+                    style: TextStyle(
+                      color: context.palette.accentGreen,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -588,14 +588,14 @@ class _QuizResultView extends StatelessWidget {
                 ),
               ],
               if (leveledUp)
-                const Align(
+                Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Passage au niveau supérieur !',
                       style: TextStyle(
-                        color: AppColors.accentGold,
+                        color: context.palette.accentGold,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
@@ -606,10 +606,10 @@ class _QuizResultView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        const Text(
+        Text(
           'Correction détaillée',
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: context.palette.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -617,7 +617,7 @@ class _QuizResultView extends StatelessWidget {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -640,7 +640,7 @@ class _QuizResultView extends StatelessWidget {
                   : '';
               final explanation = q['explanation']?.toString() ?? '';
               final statusColor =
-                  isCorrect ? AppColors.accentGreen : AppColors.primary;
+                  isCorrect ? context.palette.accentGreen : context.palette.primary;
 
               return Padding(
                 padding: const EdgeInsets.all(14),
@@ -671,8 +671,8 @@ class _QuizResultView extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       q['question']?.toString() ?? '',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         height: 1.35,
@@ -682,8 +682,8 @@ class _QuizResultView extends StatelessWidget {
                     if (isCorrect)
                       Text(
                         'Réponse : $correctLabel',
-                        style: const TextStyle(
-                          color: AppColors.accentGreen,
+                        style: TextStyle(
+                          color: context.palette.accentGreen,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -692,15 +692,15 @@ class _QuizResultView extends StatelessWidget {
                       Text(
                         'Ta réponse : '
                         '${picked != null && picked < options.length ? options[picked] : 'Aucune'}',
-                        style: const TextStyle(
-                          color: AppColors.primary,
+                        style: TextStyle(
+                          color: context.palette.primary,
                           fontSize: 12,
                         ),
                       ),
                       Text(
                         'Réponse : $correctLabel',
-                        style: const TextStyle(
-                          color: AppColors.accentGreen,
+                        style: TextStyle(
+                          color: context.palette.accentGreen,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -711,7 +711,7 @@ class _QuizResultView extends StatelessWidget {
                         margin: const EdgeInsets.only(top: 8),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.backgroundElevated,
+                          color: context.palette.backgroundElevated,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
@@ -722,14 +722,14 @@ class _QuizResultView extends StatelessWidget {
                                   ? Icons.lightbulb_outline
                                   : Icons.bookmark_outline,
                               size: 14,
-                              color: AppColors.accentGold,
+                              color: context.palette.accentGold,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 explanation,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                style: TextStyle(
+                                  color: context.palette.textSecondary,
                                   fontSize: 12,
                                   height: 1.4,
                                 ),
@@ -750,8 +750,8 @@ class _QuizResultView extends StatelessWidget {
             Expanded(
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: AppColors.border),
+                  foregroundColor: context.palette.textPrimary,
+                  side: BorderSide(color: context.palette.border),
                   padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
@@ -764,7 +764,7 @@ class _QuizResultView extends StatelessWidget {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: context.palette.primary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
@@ -798,8 +798,8 @@ class _Kpi extends StatelessWidget {
           Text(
             value,
             maxLines: 1,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -808,8 +808,8 @@ class _Kpi extends StatelessWidget {
           Text(
             label,
             maxLines: 1,
-            style: const TextStyle(
-                color: AppColors.textTertiary, fontSize: 11),
+            style: TextStyle(
+                color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),

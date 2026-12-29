@@ -31,9 +31,9 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
     final catalogAsync = ref.watch(quizCatalogProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.background,
         title: const Text('Quiz Studio'),
       ),
       body: catalogAsync.when(
@@ -44,9 +44,9 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   'Impossible de charger les quiz.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.palette.textSecondary),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -91,7 +91,7 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: context.palette.surface,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -122,19 +122,19 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                               horizontal: 16, vertical: 9),
                           decoration: BoxDecoration(
                             color: active
-                                ? AppColors.primary
-                                : AppColors.surface,
+                                ? context.palette.primary
+                                : context.palette.surface,
                             borderRadius: BorderRadius.circular(99),
                             border: active
                                 ? null
-                                : Border.all(color: AppColors.border),
+                                : Border.all(color: context.palette.border),
                           ),
                           child: Text(
                             label,
                             style: TextStyle(
                               color: active
                                   ? Colors.white
-                                  : AppColors.textSecondary,
+                                  : context.palette.textSecondary,
                               fontSize: 13,
                               fontWeight: active
                                   ? FontWeight.w600
@@ -148,12 +148,12 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                 ),
                 const SizedBox(height: 14),
                 if (quizzes.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
                         'Aucun quiz dans cette catégorie.',
-                        style: TextStyle(color: AppColors.textTertiary),
+                        style: TextStyle(color: context.palette.textTertiary),
                       ),
                     ),
                   )
@@ -195,8 +195,8 @@ class _Kpi extends StatelessWidget {
           Text(
             value,
             maxLines: 1,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -205,8 +205,8 @@ class _Kpi extends StatelessWidget {
           Text(
             label,
             maxLines: 1,
-            style: const TextStyle(
-                color: AppColors.textTertiary, fontSize: 11),
+            style: TextStyle(
+                color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -225,18 +225,17 @@ class _QuizCard extends StatelessWidget {
   final int? bestScore;
   final VoidCallback onTap;
 
-  static const _typeColors = {
-    'movie': AppColors.primary,
-    'tv': AppColors.accentBlue,
-    'anime': AppColors.accentPurple,
-    'manga': AppColors.accentPink,
-    'comic': AppColors.accentOrange,
-  };
-
   @override
   Widget build(BuildContext context) {
+    final typeColors = {
+      'movie': context.palette.primary,
+      'tv': context.palette.accentBlue,
+      'anime': context.palette.accentPurple,
+      'manga': context.palette.accentPink,
+      'comic': context.palette.accentOrange,
+    };
     final type = (quiz['content_type'] as String? ?? '').toLowerCase();
-    final accent = _typeColors[type] ?? AppColors.accentCyan;
+    final accent = typeColors[type] ?? context.palette.accentCyan;
     final total = quiz['total_questions'] as int? ?? 0;
     final difficulty = quiz['difficulty_level'] as String? ?? '';
     final minutes = quiz['estimated_minutes'] as int?;
@@ -244,9 +243,9 @@ class _QuizCard extends StatelessWidget {
         type.toUpperCase();
 
     final (badgeText, badgeColor) = switch (bestScore) {
-      null => ('Nouveau', AppColors.primary),
-      100 => ('100% ★', AppColors.accentGreen),
-      final score => ('Record $score%', AppColors.accentGold),
+      null => ('Nouveau', context.palette.primary),
+      100 => ('100% ★', context.palette.accentGreen),
+      final score => ('Record $score%', context.palette.accentGold),
     };
 
     return GestureDetector(
@@ -254,7 +253,7 @@ class _QuizCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -281,8 +280,8 @@ class _QuizCard extends StatelessWidget {
                           category,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textTertiary,
+                          style: TextStyle(
+                            color: context.palette.textTertiary,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -303,8 +302,8 @@ class _QuizCard extends StatelessWidget {
                     quiz['title'] as String? ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.palette.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -314,8 +313,8 @@ class _QuizCard extends StatelessWidget {
                     quiz['description'] as String? ?? '',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
                       fontSize: 12,
                       height: 1.35,
                     ),
@@ -324,8 +323,8 @@ class _QuizCard extends StatelessWidget {
                   Text(
                     '$total questions  •  $difficulty'
                     '${minutes != null ? '  •  ~$minutes min' : ''}',
-                    style: const TextStyle(
-                      color: AppColors.textTertiary,
+                    style: TextStyle(
+                      color: context.palette.textTertiary,
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),

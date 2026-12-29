@@ -96,7 +96,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
       lastDate: DateTime.now(),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.dark(primary: AppColors.primary),
+          colorScheme: ColorScheme.dark(primary: context.palette.primary),
         ),
         child: child!,
       ),
@@ -143,8 +143,8 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
+      decoration: BoxDecoration(
+        color: context.palette.background,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: DraggableScrollableSheet(
@@ -161,7 +161,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant,
+                    color: context.palette.surfaceVariant,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -174,10 +174,10 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         widget.existingEntry == null
                             ? 'Enregistrer une expérience'
                             : 'Modifier l\'expérience',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: context.palette.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 20),
@@ -195,13 +195,13 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                               _selectedDateMode = m.$1;
                               if (m.$1 == 'exact') _pickDate();
                             }),
-                            selectedColor: AppColors.primary,
+                            selectedColor: context.palette.primary,
                             labelStyle: TextStyle(
                               color: selected
                                   ? Colors.white
-                                  : AppColors.textSecondary,
+                                  : context.palette.textSecondary,
                             ),
-                            backgroundColor: AppColors.surface,
+                            backgroundColor: context.palette.surface,
                           );
                         }).toList(),
                       ),
@@ -211,7 +211,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                           child: Text(
                             DateFormat.yMMMMd('fr_FR').format(_exactDate!),
                             style:
-                                const TextStyle(color: AppColors.textSecondary),
+                                TextStyle(color: context.palette.textSecondary),
                           ),
                         ),
                       const SizedBox(height: 24),
@@ -226,13 +226,13 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                             label: Text(c),
                             selected: selected,
                             onSelected: (_) => setState(() => _context = c),
-                            selectedColor: AppColors.primary,
+                            selectedColor: context.palette.primary,
                             labelStyle: TextStyle(
                               color: selected
                                   ? Colors.white
-                                  : AppColors.textSecondary,
+                                  : context.palette.textSecondary,
                             ),
-                            backgroundColor: AppColors.surface,
+                            backgroundColor: context.palette.surface,
                           );
                         }).toList(),
                       ),
@@ -254,13 +254,13 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                                 _emotions.add(e);
                               }
                             }),
-                            selectedColor: AppColors.primary,
+                            selectedColor: context.palette.primary,
                             labelStyle: TextStyle(
                               color: selected
                                   ? Colors.white
-                                  : AppColors.textSecondary,
+                                  : context.palette.textSecondary,
                             ),
-                            backgroundColor: AppColors.surface,
+                            backgroundColor: context.palette.surface,
                           );
                         }).toList(),
                       ),
@@ -276,8 +276,8 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                             child: Icon(
                               selected ? Icons.star : Icons.star_border,
                               color: selected
-                                  ? AppColors.accentGold
-                                  : AppColors.textTertiary,
+                                  ? context.palette.accentGold
+                                  : context.palette.textTertiary,
                               size: 28,
                             ),
                           );
@@ -291,8 +291,8 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         min: 0,
                         max: 100,
                         divisions: 10,
-                        activeColor: AppColors.primary,
-                        inactiveColor: AppColors.surfaceVariant,
+                        activeColor: context.palette.primary,
+                        inactiveColor: context.palette.surfaceVariant,
                         label: '${_impact.round()}',
                         onChanged: (v) => setState(() => _impact = v),
                       ),
@@ -301,10 +301,10 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         children: [
                           Text('Très faible',
                               style: AppTextStyles.bodySmall
-                                  .copyWith(color: AppColors.textTertiary)),
+                                  .copyWith(color: context.palette.textTertiary)),
                           Text('Très fort',
                               style: AppTextStyles.bodySmall
-                                  .copyWith(color: AppColors.textTertiary)),
+                                  .copyWith(color: context.palette.textTertiary)),
                         ],
                       ),
                       const SizedBox(height: 24),
@@ -314,21 +314,21 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         controller: _noteController,
                         maxLines: 4,
                         maxLength: 500,
-                        style: const TextStyle(color: AppColors.textPrimary),
+                        style: TextStyle(color: context.palette.textPrimary),
                         decoration: InputDecoration(
                           hintText: 'Qu\'est-ce qui t\'a marqué ?',
                           hintStyle: TextStyle(
                             color:
-                                AppColors.textTertiary.withValues(alpha: 0.6),
+                                context.palette.textTertiary.withValues(alpha: 0.6),
                           ),
                           filled: true,
-                          fillColor: AppColors.surface,
+                          fillColor: context.palette.surface,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: BorderSide.none,
                           ),
                           counterStyle:
-                              const TextStyle(color: AppColors.textTertiary),
+                              TextStyle(color: context.palette.textTertiary),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -338,7 +338,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
                         child: ElevatedButton(
                           onPressed: _isSaving ? null : _save,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: context.palette.primary,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
@@ -383,8 +383,8 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: context.palette.textPrimary,
         fontSize: 16,
         fontWeight: FontWeight.w600,
       ),

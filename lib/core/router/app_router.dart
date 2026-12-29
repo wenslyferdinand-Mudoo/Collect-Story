@@ -199,8 +199,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra as Map<String, dynamic>?;
           final content = extra?['content'] as ContentEntity?;
           if (content == null) {
-            return const Scaffold(
-              backgroundColor: AppColors.background,
+            return Scaffold(
+              backgroundColor: context.palette.background,
               body: Center(
                 child: Text(
                   'Contenu introuvable',
@@ -281,7 +281,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
     // Error page
     errorBuilder: (context, state) => Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: Center(
         child: Text(
           'Page introuvable: ${state.uri.path}',

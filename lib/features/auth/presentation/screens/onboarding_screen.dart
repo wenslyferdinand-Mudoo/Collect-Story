@@ -65,7 +65,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -112,8 +112,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _currentPage == index
-                              ? AppColors.primary
-                              : AppColors.surfaceVariant,
+                              ? context.palette.primary
+                              : context.palette.surfaceVariant,
                         ),
                       ),
                     ),
@@ -126,7 +126,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: ElevatedButton(
                       onPressed: _nextPage,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: context.palette.primary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -162,10 +162,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             width: 150,
             height: 150,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppColors.primary, AppColors.primaryDark],
+                colors: [context.palette.primary, context.palette.primaryDark],
               ),
               borderRadius: BorderRadius.circular(30),
             ),
@@ -178,10 +178,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           const SizedBox(height: 48),
           Text(
             page['title'] as String,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
             ),
             textAlign: TextAlign.center,
           ),
@@ -190,7 +190,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             page['description'] as String,
             style: TextStyle(
               fontSize: 16,
-              color: AppColors.textSecondary.withValues(alpha: 0.8),
+              color: context.palette.textSecondary.withValues(alpha: 0.8),
               height: 1.5,
             ),
             textAlign: TextAlign.center,

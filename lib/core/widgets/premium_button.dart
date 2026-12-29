@@ -76,7 +76,7 @@ class PremiumButton extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         child: ElevatedButton(
           onPressed: isLoading ? null : onPressed,
-          style: _buildButtonStyle(),
+          style: _buildButtonStyle(context),
           child: isLoading
               ? const SizedBox(
                   width: 24,
@@ -109,11 +109,11 @@ class PremiumButton extends StatelessWidget {
     );
   }
 
-  ButtonStyle _buildButtonStyle() {
+  ButtonStyle _buildButtonStyle(BuildContext context) {
     switch (variant) {
       case ButtonVariant.primary:
         return ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: context.palette.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: _padding,
@@ -123,30 +123,30 @@ class PremiumButton extends StatelessWidget {
         );
       case ButtonVariant.secondary:
         return ElevatedButton.styleFrom(
-          backgroundColor: AppColors.surface,
-          foregroundColor: AppColors.textPrimary,
+          backgroundColor: context.palette.surface,
+          foregroundColor: context.palette.textPrimary,
           elevation: 0,
           padding: _padding,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(_height / 2),
-            side: const BorderSide(color: AppColors.surfaceVariant),
+            side: BorderSide(color: context.palette.surfaceVariant),
           ),
         );
       case ButtonVariant.outlined:
         return ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor: AppColors.primary,
+          foregroundColor: context.palette.primary,
           elevation: 0,
           padding: _padding,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(_height / 2),
-            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
+            side: BorderSide(color: context.palette.primary.withValues(alpha: 0.5)),
           ),
         );
       case ButtonVariant.ghost:
         return ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor: AppColors.textPrimary,
+          foregroundColor: context.palette.textPrimary,
           elevation: 0,
           padding: _padding,
           shape: RoundedRectangleBorder(
@@ -165,7 +165,7 @@ class PremiumButton extends StatelessWidget {
         ).copyWith(
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
-              return AppColors.surfaceVariant;
+              return context.palette.surfaceVariant;
             }
             return null;
           }),
@@ -182,17 +182,19 @@ class PremiumButtonWithGradient extends StatelessWidget {
     this.icon,
     this.isLoading = false,
     this.isFullWidth = true,
-    this.gradientColors = const [AppColors.primary, AppColors.primaryDark],
+    this.gradientColors,
   });
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool isLoading;
   final bool isFullWidth;
-  final List<Color> gradientColors;
+  final List<Color>? gradientColors;
 
   @override
   Widget build(BuildContext context) {
+    final gradientColors = this.gradientColors ??
+        [context.palette.primary, context.palette.primaryDark];
     return Container(
       width: isFullWidth ? double.infinity : null,
       height: 56,

@@ -10,12 +10,12 @@ import '../../../../presentation/providers/gamification_provider.dart';
 class BadgesScreen extends ConsumerWidget {
   const BadgesScreen({super.key});
 
-  static Color _rarityColor(BadgeRarity rarity) => switch (rarity) {
+  static Color _rarityColor(BuildContext context, BadgeRarity rarity) => switch (rarity) {
         BadgeRarity.common => const Color(0xFF9E9E9E),
         BadgeRarity.uncommon => const Color(0xFF4CAF50),
         BadgeRarity.rare => const Color(0xFF2196F3),
         BadgeRarity.epic => const Color(0xFF9C27B0),
-        BadgeRarity.legendary => AppColors.accentGold,
+        BadgeRarity.legendary => context.palette.accentGold,
       };
 
   @override
@@ -30,9 +30,9 @@ class BadgesScreen extends ConsumerWidget {
     final unlockedCount = unlockedIds.length;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.background,
         title: Text('Badges ($unlockedCount/${badges.length})'),
       ),
       body: GridView.builder(
@@ -45,7 +45,10 @@ class BadgesScreen extends ConsumerWidget {
         ),
         itemCount: badges.length,
         itemBuilder: (context, index) =>
-            _BadgeCard(badge: badges[index], rarityColor: _rarityColor),
+            _BadgeCard(
+          badge: badges[index],
+          rarityColor: (rarity) => _rarityColor(context, rarity),
+        ),
       ),
     );
   }
@@ -63,12 +66,12 @@ class _BadgeCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: badge.isUnlocked
               ? accent.withValues(alpha: 0.4)
-              : AppColors.border.withValues(alpha: 0.78),
+              : context.palette.border.withValues(alpha: 0.78),
           width: 0.75,
         ),
       ),
@@ -81,7 +84,7 @@ class _BadgeCard extends StatelessWidget {
               shape: BoxShape.circle,
               color: badge.isUnlocked
                   ? accent
-                  : AppColors.backgroundElevated,
+                  : context.palette.backgroundElevated,
             ),
           ),
           const SizedBox(height: 10),
@@ -90,8 +93,8 @@ class _BadgeCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: badge.isUnlocked
-                  ? AppColors.textPrimary
-                  : AppColors.textSecondary,
+                  ? context.palette.textPrimary
+                  : context.palette.textSecondary,
               fontWeight: FontWeight.w600,
               fontSize: 14,
             ),
@@ -112,8 +115,8 @@ class _BadgeCard extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textTertiary,
+              style: TextStyle(
+                color: context.palette.textTertiary,
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -126,8 +129,8 @@ class _BadgeCard extends StatelessWidget {
                 : '+${badge.xpBonus ?? 0} XP',
             style: TextStyle(
               color: badge.isUnlocked
-                  ? AppColors.accentGold
-                  : AppColors.textTertiary,
+                  ? context.palette.accentGold
+                  : context.palette.textTertiary,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),

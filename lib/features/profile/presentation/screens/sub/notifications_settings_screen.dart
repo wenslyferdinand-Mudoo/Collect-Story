@@ -89,62 +89,62 @@ class NotificationsSettingsScreen extends ConsumerWidget {
     final s = ref.watch(notificationsProvider);
     final n = ref.read(notificationsProvider.notifier);
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Notifications',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: ListView(
         children: [
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Notifications push',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Activer ou désactiver toutes les notifications',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.pushEnabled,
             onChanged: n.setPushEnabled,
           ),
-          const Divider(color: AppColors.surfaceVariant),
+          Divider(color: context.palette.surfaceVariant),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Rappels de streak',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Reçois un rappel pour maintenir ta série',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.streakReminder && s.pushEnabled,
             onChanged: s.pushEnabled ? n.setStreakReminder : null,
           ),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Badges débloqués',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Notifications quand tu gagnes un nouveau badge',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.badgeUnlocked && s.pushEnabled,
             onChanged: s.pushEnabled ? n.setBadgeUnlocked : null,
           ),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Recommandations',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Suggestions personnalisées de films et séries',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.recommendations && s.pushEnabled,
             onChanged: s.pushEnabled ? n.setRecommendations : null,

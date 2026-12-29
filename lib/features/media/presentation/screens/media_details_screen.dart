@@ -58,8 +58,8 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
     return mediaAsync.when(
       loading: () => const _MediaDetailsSkeleton(),
       error: (e, st) => Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(backgroundColor: AppColors.background),
+        backgroundColor: context.palette.background,
+        appBar: AppBar(backgroundColor: context.palette.background),
         body: _ErrorView(
           message: e.toString(),
           onRetry: () => ref.read(mediaDetailsProvider(_key).notifier).load(),
@@ -71,7 +71,7 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
               history: viewingHistory.entries,
             );
         return Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: context.palette.background,
           body: CustomScrollView(
             slivers: [
               _SliverAppBar(media: media),
@@ -147,7 +147,7 @@ class _SliverAppBar extends StatelessWidget {
     return SliverAppBar(
       expandedHeight: 300,
       pinned: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       leading: IconButton(
         onPressed: () => context.pop(),
         icon: Container(
@@ -185,25 +185,25 @@ class _SliverAppBar extends StatelessWidget {
                 imageUrl: url,
                 fit: BoxFit.cover,
                 placeholder: (_, __) =>
-                    const ColoredBox(color: AppColors.surface),
-                errorWidget: (_, __, ___) => const ColoredBox(
-                  color: AppColors.surface,
+                    ColoredBox(color: context.palette.surface),
+                errorWidget: (_, __, ___) => ColoredBox(
+                  color: context.palette.surface,
                   child: Icon(Icons.movie,
-                      color: AppColors.textTertiary, size: 60),
+                      color: context.palette.textTertiary, size: 60),
                 ),
               )
             else
-              const ColoredBox(
-                color: AppColors.surface,
+              ColoredBox(
+                color: context.palette.surface,
                 child:
-                    Icon(Icons.movie, color: AppColors.textTertiary, size: 60),
+                    Icon(Icons.movie, color: context.palette.textTertiary, size: 60),
               ),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, AppColors.background],
+                  colors: [Colors.transparent, context.palette.background],
                   stops: [0.45, 1.0],
                 ),
               ),
@@ -236,13 +236,13 @@ class _HeaderSection extends StatelessWidget {
               placeholder: (_, __) => Container(
                 width: 110,
                 height: 165,
-                color: AppColors.surface,
+                color: context.palette.surface,
               ),
               errorWidget: (_, __, ___) => Container(
                 width: 110,
                 height: 165,
-                color: AppColors.surface,
-                child: const Icon(Icons.movie, color: AppColors.textTertiary),
+                color: context.palette.surface,
+                child: Icon(Icons.movie, color: context.palette.textTertiary),
               ),
             ),
           ),
@@ -259,7 +259,7 @@ class _HeaderSection extends StatelessWidget {
                 Text(
                   media.content.originalTitle!,
                   style: AppTextStyles.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                      .copyWith(color: context.palette.textSecondary),
                 ),
               ],
               const SizedBox(height: 10),
@@ -275,7 +275,7 @@ class _HeaderSection extends StatelessWidget {
                     _MetaChip(
                       label: media.rating!.toStringAsFixed(1),
                       icon: Icons.star,
-                      iconColor: AppColors.accentGold,
+                      iconColor: context.palette.accentGold,
                     ),
                 ],
               ),
@@ -304,21 +304,21 @@ class _MetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.surfaceVariant),
+        border: Border.all(color: context.palette.surfaceVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: iconColor ?? AppColors.textSecondary),
+            Icon(icon, size: 12, color: iconColor ?? context.palette.textSecondary),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             style: AppTextStyles.bodySmall.copyWith(
-                color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                color: context.palette.textSecondary, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -354,13 +354,13 @@ class _GenreChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.12),
+        color: context.palette.primary.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
         genre,
         style: AppTextStyles.bodySmall
-            .copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+            .copyWith(color: context.palette.primary, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -373,8 +373,8 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = status == 'Released' || status == 'Ended'
-        ? AppColors.textSecondary
-        : AppColors.primary;
+        ? context.palette.textSecondary
+        : context.palette.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -440,9 +440,9 @@ class _PrimaryActions extends ConsumerWidget {
           ],
         ),
         if (actions.isLoading)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 12),
-            child: LinearProgressIndicator(color: AppColors.primary),
+            child: LinearProgressIndicator(color: context.palette.primary),
           ),
       ],
     );
@@ -467,9 +467,9 @@ class _PrimaryActions extends ConsumerWidget {
           .markAsWatched(entry);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Expérience enregistrée ! +XP'),
-            backgroundColor: AppColors.primary,
+            backgroundColor: context.palette.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -478,7 +478,7 @@ class _PrimaryActions extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: AppColors.error),
+              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
         );
       }
     }
@@ -533,21 +533,21 @@ class _QuizEntry extends ConsumerWidget {
           ),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-              color: AppColors.accentPurple.withValues(alpha: 0.5)),
+              color: context.palette.accentPurple.withValues(alpha: 0.5)),
         ),
         child: Row(
           children: [
-            const Icon(Icons.quiz_outlined,
-                color: AppColors.accentPurple, size: 20),
+            Icon(Icons.quiz_outlined,
+                color: context.palette.accentPurple, size: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Lancer le Quiz',
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: context.palette.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -555,16 +555,16 @@ class _QuizEntry extends ConsumerWidget {
                   Text(
                     '${quiz['total_questions'] ?? '?'} questions • '
                     'Jusqu\'à +60 XP',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
                       fontSize: 11,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right,
-                color: AppColors.textTertiary, size: 20),
+            Icon(Icons.chevron_right,
+                color: context.palette.textTertiary, size: 20),
           ],
         ),
       ),
@@ -629,9 +629,9 @@ class _MemoryCard extends ConsumerWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+          border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -639,12 +639,12 @@ class _MemoryCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Mon souvenir',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                   ),
                 ),
                 TextButton(
@@ -657,9 +657,9 @@ class _MemoryCard extends ConsumerWidget {
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
+                  child: Text(
                     'Modifier',
-                    style: TextStyle(fontSize: 12, color: AppColors.primary),
+                    style: TextStyle(fontSize: 12, color: context.palette.primary),
                   ),
                 ),
               ],
@@ -668,9 +668,9 @@ class _MemoryCard extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 summary,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                 ),
               ),
             ],
@@ -678,10 +678,10 @@ class _MemoryCard extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 '« ${it.review} »',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   height: 1.45,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
             ],
@@ -712,10 +712,10 @@ class _ActionChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isActive ? AppColors.primary : AppColors.surface,
+          color: isActive ? context.palette.primary : context.palette.surface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: isActive ? AppColors.primary : AppColors.surfaceVariant,
+            color: isActive ? context.palette.primary : context.palette.surfaceVariant,
           ),
         ),
         child: Row(
@@ -723,12 +723,12 @@ class _ActionChip extends StatelessWidget {
           children: [
             Icon(icon,
                 size: 18,
-                color: isActive ? Colors.white : AppColors.textSecondary),
+                color: isActive ? Colors.white : context.palette.textSecondary),
             const SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
-                color: isActive ? Colors.white : AppColors.textSecondary,
+                color: isActive ? Colors.white : context.palette.textSecondary,
                 fontSize: 14,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
               ),
@@ -764,12 +764,12 @@ class _OverviewSectionState extends State<_OverviewSection> {
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary, height: 1.5),
+                .copyWith(color: context.palette.textSecondary, height: 1.5),
           ),
           secondChild: Text(
             widget.overview,
             style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary, height: 1.5),
+                .copyWith(color: context.palette.textSecondary, height: 1.5),
           ),
           crossFadeState:
               _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
@@ -780,8 +780,8 @@ class _OverviewSectionState extends State<_OverviewSection> {
           onTap: () => setState(() => _expanded = !_expanded),
           child: Text(
             _expanded ? 'Voir moins' : 'Voir plus',
-            style: const TextStyle(
-              color: AppColors.primary,
+            style: TextStyle(
+              color: context.palette.primary,
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
@@ -817,15 +817,15 @@ class _CastSection extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 34,
-                      backgroundColor: AppColors.surface,
+                      backgroundColor: context.palette.surface,
                       backgroundImage: member.profileUrl.isNotEmpty
                           ? CachedNetworkImageProvider(member.profileUrl)
                           : null,
                       child: member.profileUrl.isEmpty
                           ? Text(
                               member.name.isNotEmpty ? member.name[0] : '?',
-                              style: const TextStyle(
-                                  color: AppColors.textSecondary, fontSize: 20),
+                              style: TextStyle(
+                                  color: context.palette.textSecondary, fontSize: 20),
                             )
                           : null,
                     ),
@@ -835,8 +835,8 @@ class _CastSection extends StatelessWidget {
                       maxLines: 2,
                       textAlign: TextAlign.center,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
@@ -847,8 +847,8 @@ class _CastSection extends StatelessWidget {
                         maxLines: 1,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 10,
                         ),
                       ),
@@ -899,14 +899,14 @@ class _TrailersSectionState extends State<_TrailersSection> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
-                      color: selected ? AppColors.primary : AppColors.surface,
+                      color: selected ? context.palette.primary : context.palette.surface,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       _categoryLabel(t.key),
                       style: TextStyle(
                         color:
-                            selected ? Colors.white : AppColors.textSecondary,
+                            selected ? Colors.white : context.palette.textSecondary,
                         fontSize: 12,
                         fontWeight:
                             selected ? FontWeight.w600 : FontWeight.w500,
@@ -940,9 +940,9 @@ class _TrailersSectionState extends State<_TrailersSection> {
                         height: 180,
                         fit: BoxFit.cover,
                         placeholder: (_, __) =>
-                            const ColoredBox(color: AppColors.surface),
+                            ColoredBox(color: context.palette.surface),
                         errorWidget: (_, __, ___) =>
-                            const ColoredBox(color: AppColors.surface),
+                            ColoredBox(color: context.palette.surface),
                       ),
                       Container(
                         width: 48,
@@ -1045,14 +1045,14 @@ class _InsightsSection extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.lightbulb,
-                      color: AppColors.accentGold, size: 18),
+                  Icon(Icons.lightbulb,
+                      color: context.palette.accentGold, size: 18),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       text,
                       style: AppTextStyles.bodyMedium
-                          .copyWith(color: AppColors.textSecondary),
+                          .copyWith(color: context.palette.textSecondary),
                     ),
                   ),
                 ],
@@ -1071,10 +1071,10 @@ class _ViewingHistorySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(viewingHistoryProvider(keyString));
     if (state.isLoading) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: context.palette.primary),
         ),
       );
     }
@@ -1104,7 +1104,7 @@ class _HistoryCard extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -1117,27 +1117,27 @@ class _HistoryCard extends ConsumerWidget {
                 date != null
                     ? DateFormat.yMMMd('fr_FR').format(date)
                     : 'Date inconnue',
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.palette.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Row(
                 children: [
                   if (entry.score != null) ...[
-                    const Icon(Icons.star,
-                        color: AppColors.accentGold, size: 16),
+                    Icon(Icons.star,
+                        color: context.palette.accentGold, size: 16),
                     Text(' ${entry.score}', style: AppTextStyles.bodyMedium),
                   ],
                   IconButton(
                     onPressed: () => _onEdit(context, ref),
-                    icon: const Icon(Icons.edit,
-                        color: AppColors.textSecondary, size: 18),
+                    icon: Icon(Icons.edit,
+                        color: context.palette.textSecondary, size: 18),
                   ),
                   IconButton(
                     onPressed: () => _onDelete(context, ref),
-                    icon: const Icon(Icons.delete,
-                        color: AppColors.error, size: 18),
+                    icon: Icon(Icons.delete,
+                        color: context.palette.error, size: 18),
                   ),
                 ],
               ),
@@ -1148,7 +1148,7 @@ class _HistoryCard extends ConsumerWidget {
             Text(
               'Contexte : ${entry.viewingContext}',
               style: AppTextStyles.bodySmall
-                  .copyWith(color: AppColors.textSecondary),
+                  .copyWith(color: context.palette.textSecondary),
             ),
           ],
           if (entry.emotionalReactions.isNotEmpty) ...[
@@ -1166,7 +1166,7 @@ class _HistoryCard extends ConsumerWidget {
             Text(
               entry.personalNote!,
               style: AppTextStyles.bodySmall
-                  .copyWith(color: AppColors.textSecondary),
+                  .copyWith(color: context.palette.textSecondary),
             ),
           ],
         ],
@@ -1190,7 +1190,7 @@ class _HistoryCard extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: AppColors.error),
+              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
         );
       }
     }
@@ -1200,12 +1200,12 @@ class _HistoryCard extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Supprimer ?',
-            style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
+        backgroundColor: context.palette.surface,
+        title: Text('Supprimer ?',
+            style: TextStyle(color: context.palette.textPrimary)),
+        content: Text(
           'Cette entrée sera définitivement supprimée.',
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.palette.textSecondary),
         ),
         actions: [
           TextButton(
@@ -1214,8 +1214,8 @@ class _HistoryCard extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Supprimer',
+                style: TextStyle(color: context.palette.error)),
           ),
         ],
       ),
@@ -1229,7 +1229,7 @@ class _HistoryCard extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: AppColors.error),
+              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
         );
       }
     }
@@ -1256,7 +1256,7 @@ class _WatchProvidersSection extends StatelessWidget {
           Text(
             'Non disponible en streaming pour le moment.',
             style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textTertiary),
+                .copyWith(color: context.palette.textTertiary),
           ),
         ],
       );
@@ -1279,10 +1279,10 @@ class _WatchProvidersSection extends StatelessWidget {
         ),
         if (flatrate.isNotEmpty) ...[
           const SizedBox(height: 8),
-          const Text('Streaming',
+          Text('Streaming',
               style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Wrap(
@@ -1295,10 +1295,10 @@ class _WatchProvidersSection extends StatelessWidget {
         ],
         if (rent.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text('Louer',
+          Text('Louer',
               style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Wrap(
@@ -1311,10 +1311,10 @@ class _WatchProvidersSection extends StatelessWidget {
         ],
         if (buy.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text('Acheter',
+          Text('Acheter',
               style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Wrap(
@@ -1354,13 +1354,13 @@ class _ProviderIcon extends StatelessWidget {
             width: 45,
             height: 45,
             placeholder: (_, __) =>
-                Container(color: AppColors.surface, width: 45, height: 45),
+                Container(color: context.palette.surface, width: 45, height: 45),
             errorWidget: (_, __, ___) => Container(
-              color: AppColors.surface,
+              color: context.palette.surface,
               width: 45,
               height: 45,
-              child: const Icon(Icons.play_arrow,
-                  size: 20, color: AppColors.textTertiary),
+              child: Icon(Icons.play_arrow,
+                  size: 20, color: context.palette.textTertiary),
             ),
           ),
         ),
@@ -1382,10 +1382,10 @@ class _MediaDetailsSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: Shimmer.fromColors(
-        baseColor: AppColors.surface,
-        highlightColor: AppColors.surfaceVariant,
+        baseColor: context.palette.surface,
+        highlightColor: context.palette.surfaceVariant,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1453,18 +1453,18 @@ class _TmdbAttribution extends StatelessWidget {
             Image.asset(
               'assets/logo/tmdb_logo.png',
               width: 60,
-              errorBuilder: (_, __, ___) => const Icon(
+              errorBuilder: (_, __, ___) => Icon(
                 Icons.movie_creation_outlined,
-                color: AppColors.textTertiary,
+                color: context.palette.textTertiary,
                 size: 24,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'This product uses the TMDb API but is not endorsed or certified by TMDb.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textTertiary,
+                color: context.palette.textTertiary,
                 fontSize: 10,
                 fontWeight: FontWeight.w400,
               ),
@@ -1489,8 +1489,8 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.cloud_off,
-                size: 64, color: AppColors.textTertiary),
+            Icon(Icons.cloud_off,
+                size: 64, color: context.palette.textTertiary),
             const SizedBox(height: 24),
             Text(
               'Oups ! Quelque chose s\'est mal passé',
@@ -1501,7 +1501,7 @@ class _ErrorView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: context.palette.textSecondary),
             ),
             const SizedBox(height: 32),
             FilledButton.icon(
@@ -1509,7 +1509,7 @@ class _ErrorView extends StatelessWidget {
               icon: const Icon(Icons.refresh),
               label: const Text('Réessayer'),
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: context.palette.primary,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               ),

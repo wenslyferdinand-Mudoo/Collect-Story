@@ -53,27 +53,27 @@ class LanguageSettingsScreen extends ConsumerWidget {
     final n = ref.read(languageProvider.notifier);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Langue',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: ListView(
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Text(
               "Choisis la langue de l'interface",
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 13),
             ),
           ),
           ...kSupportedLanguages.entries.map(
             (e) => RadioListTile<String>(
-              activeColor: AppColors.primary,
+              activeColor: context.palette.primary,
               value: e.key,
               groupValue: selected, // ignore: deprecated_member_use
               onChanged: (v) {
@@ -82,23 +82,23 @@ class LanguageSettingsScreen extends ConsumerWidget {
               },
               title: Text(
                 e.value,
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: context.palette.textPrimary),
               ),
               subtitle: Text(
                 e.key.toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
                   fontSize: 11,
                 ),
               ),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(16),
             child: Text(
               "Note : la traduction complète de l'interface arrivera avec une "
               'mise à jour future. Ton choix est enregistré dès maintenant.',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
           ),
         ],

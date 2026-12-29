@@ -36,7 +36,7 @@ class PosterCard extends StatelessWidget {
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.4),
+                    color: context.palette.primary.withValues(alpha: 0.4),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),
@@ -59,30 +59,30 @@ class PosterCard extends StatelessWidget {
                 CachedNetworkImage(
                   imageUrl: posterUrl!,
                   fit: BoxFit.cover,
-                  placeholder: (context, url) => const ColoredBox(
-                    color: AppColors.surfaceVariant,
+                  placeholder: (context, url) => ColoredBox(
+                    color: context.palette.surfaceVariant,
                     child: Center(
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColors.primary,
+                        color: context.palette.primary,
                       ),
                     ),
                   ),
-                  errorWidget: (context, url, error) => const ColoredBox(
-                    color: AppColors.surfaceVariant,
+                  errorWidget: (context, url, error) => ColoredBox(
+                    color: context.palette.surfaceVariant,
                     child: Icon(
                       Icons.movie_outlined,
-                      color: AppColors.textTertiary,
+                      color: context.palette.textTertiary,
                       size: 40,
                     ),
                   ),
                 )
               else
-                const ColoredBox(
-                  color: AppColors.surfaceVariant,
+                ColoredBox(
+                  color: context.palette.surfaceVariant,
                   child: Icon(
                     Icons.movie_outlined,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     size: 40,
                   ),
                 ),
@@ -111,7 +111,7 @@ class PosterCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -147,8 +147,8 @@ class PosterCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -160,7 +160,7 @@ class PosterCard extends StatelessWidget {
                       Text(
                         subtitle!,
                         style: TextStyle(
-                          color: AppColors.textSecondary.withValues(alpha: 0.8),
+                          color: context.palette.textSecondary.withValues(alpha: 0.8),
                           fontSize: 11,
                         ),
                         maxLines: 1,
@@ -176,15 +176,15 @@ class PosterCard extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border.all(
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                       width: 3,
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.check_circle,
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                       size: 40,
                     ),
                   ),

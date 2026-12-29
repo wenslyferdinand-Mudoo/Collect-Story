@@ -29,18 +29,18 @@ class PremiumSearchBar extends StatelessWidget {
       child: Container(
         height: 52,
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: AppColors.surfaceVariant,
+            color: context.palette.surfaceVariant,
           ),
         ),
         child: Row(
           children: [
             const SizedBox(width: 16),
-            const Icon(
+            Icon(
               Icons.search,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
               size: 24,
             ),
             const SizedBox(width: 12),
@@ -48,8 +48,8 @@ class PremiumSearchBar extends StatelessWidget {
               child: isReadOnly
                   ? Text(
                       hintText,
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 16,
                       ),
                     )
@@ -59,14 +59,14 @@ class PremiumSearchBar extends StatelessWidget {
                       onChanged: onChanged,
                       onSubmitted: onSubmitted,
                       textInputAction: TextInputAction.search,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 16,
                       ),
                       decoration: InputDecoration(
                         hintText: hintText,
-                        hintStyle: const TextStyle(
-                          color: AppColors.textTertiary,
+                        hintStyle: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 16,
                         ),
                         border: InputBorder.none,
@@ -80,13 +80,13 @@ class PremiumSearchBar extends StatelessWidget {
                 child: Container(
                   width: 32,
                   height: 32,
-                  decoration: const BoxDecoration(
-                    color: AppColors.backgroundTertiary,
+                  decoration: BoxDecoration(
+                    color: context.palette.backgroundTertiary,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.close,
-                    color: AppColors.textSecondary,
+                    color: context.palette.textSecondary,
                     size: 18,
                   ),
                 ),
@@ -122,10 +122,10 @@ class CategoryChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.surface,
+          color: isSelected ? context.palette.primary : context.palette.surface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.surfaceVariant,
+            color: isSelected ? context.palette.primary : context.palette.surfaceVariant,
           ),
         ),
         child: Row(
@@ -134,7 +134,7 @@ class CategoryChip extends StatelessWidget {
             if (icon != null) ...[
               Icon(
                 icon,
-                color: isSelected ? Colors.white : AppColors.textSecondary,
+                color: isSelected ? Colors.white : context.palette.textSecondary,
                 size: 16,
               ),
               const SizedBox(width: 6),
@@ -142,7 +142,7 @@ class CategoryChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : AppColors.textSecondary,
+                color: isSelected ? Colors.white : context.palette.textSecondary,
                 fontSize: 14,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
               ),
@@ -175,17 +175,17 @@ class MemoryPhaseChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? color.withValues(alpha: 0.2) : AppColors.surface,
+          color: isSelected ? color.withValues(alpha: 0.2) : context.palette.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? color : AppColors.surfaceVariant,
+            color: isSelected ? color : context.palette.surfaceVariant,
             width: 1.5,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? color : AppColors.textTertiary,
+            color: isSelected ? color : context.palette.textTertiary,
             fontSize: 13,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           ),

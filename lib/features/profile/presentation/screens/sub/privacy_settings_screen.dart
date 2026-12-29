@@ -100,104 +100,104 @@ class PrivacySettingsScreen extends ConsumerWidget {
     final n = ref.read(privacyProvider.notifier);
     final historyCount = ref.watch(searchHistoryProvider).length;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Confidentialité',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: ListView(
         children: [
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Profil privé',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Affiche un badge « PRIVÉ » et masque ton activité lors des partages',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.privateProfile,
             onChanged: n.setPrivateProfile,
           ),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               "Mesures d'amélioration",
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Préférence locale (aucune télémétrie envoyée hors de l\'appareil)',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.analytics,
             onChanged: n.setAnalytics,
           ),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Rapports de plantage',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Envoyer automatiquement les crashs (Crashlytics)',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.crashReports,
             onChanged: n.setCrashReports,
           ),
           SwitchListTile(
-            title: const Text(
+            title: Text(
               'Personnalisation des recommandations',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Utilise ton historique pour personnaliser les suggestions',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
+              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.personalization,
             onChanged: n.setPersonalization,
           ),
-          const Divider(color: AppColors.surfaceVariant, height: 32),
+          Divider(color: context.palette.surfaceVariant, height: 32),
           ListTile(
-            leading: const Icon(
+            leading: Icon(
               Icons.policy_outlined,
-              color: AppColors.primary,
+              color: context.palette.primary,
             ),
-            title: const Text(
+            title: Text(
               'Politique de confidentialité',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
             trailing:
-                const Icon(Icons.open_in_new, color: AppColors.textTertiary),
+                Icon(Icons.open_in_new, color: context.palette.textTertiary),
             onTap: () => _open(AppConstants.privacyPolicyUrl),
           ),
           ListTile(
-            leading: const Icon(
+            leading: Icon(
               Icons.description_outlined,
-              color: AppColors.primary,
+              color: context.palette.primary,
             ),
-            title: const Text(
+            title: Text(
               "Conditions d'utilisation",
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
             ),
             trailing:
-                const Icon(Icons.open_in_new, color: AppColors.textTertiary),
+                Icon(Icons.open_in_new, color: context.palette.textTertiary),
             onTap: () => _open(AppConstants.termsUrl),
           ),
-          const Divider(color: AppColors.surfaceVariant, height: 32),
+          Divider(color: context.palette.surfaceVariant, height: 32),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Toutes tes données (profil, collection, historique, quiz) '
                   'sont conservées sur ton appareil et ton compte. Aucune '
                   'donnée personnelle n\'est transmise à un tiers.',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -207,8 +207,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
                   height: 48,
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.border),
+                      foregroundColor: context.palette.textPrimary,
+                      side: BorderSide(color: context.palette.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -247,15 +247,15 @@ class PrivacySettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
+        backgroundColor: context.palette.surface,
+        title: Text(
           'Effacer l\'historique ?',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
         content: Text(
           'Supprime définitivement tes $historyCount recherches récentes '
           'sur cet appareil.',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.palette.textSecondary),
         ),
         actions: [
           TextButton(
@@ -264,9 +264,9 @@ class PrivacySettingsScreen extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => ctx.pop(true),
-            child: const Text(
+            child: Text(
               'Effacer',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.palette.error),
             ),
           ),
         ],

@@ -36,7 +36,7 @@ class ProfileScreen extends ConsumerWidget {
         : _titleForLevel(insights.currentLevel);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -53,22 +53,22 @@ class ProfileScreen extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Profil',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
                         letterSpacing: -0.4,
-                        color: AppColors.textPrimary,
+                        color: context.palette.textPrimary,
                       ),
                     ),
                     IconButton(
                       tooltip: 'Paramètres',
                       onPressed: () =>
                           context.push(AppConstants.routeSettings),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.settings_outlined,
-                        color: AppColors.textPrimary,
+                        color: context.palette.textPrimary,
                       ),
                     ),
                   ],
@@ -94,10 +94,10 @@ class ProfileScreen extends ConsumerWidget {
                                   displayName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.textPrimary,
+                                    color: context.palette.textPrimary,
                                   ),
                                 ),
                               ),
@@ -105,16 +105,16 @@ class ProfileScreen extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 _TagChip(
                                   'PRO',
-                                  background: AppColors.accentGold,
+                                  background: context.palette.accentGold,
                                   foreground: Colors.white,
                                 ),
                               ],
                               if (isPrivate) ...[
                                 const SizedBox(width: 8),
-                                const _TagChip(
+                                _TagChip(
                                   'PRIVÉ',
-                                  background: AppColors.surfaceVariant,
-                                  foreground: AppColors.textSecondary,
+                                  background: context.palette.surfaceVariant,
+                                  foreground: context.palette.textSecondary,
                                 ),
                               ],
                             ],
@@ -124,18 +124,18 @@ class ProfileScreen extends ConsumerWidget {
                               user!.email,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.textSecondary,
+                                color: context.palette.textSecondary,
                               ),
                             ),
                           const SizedBox(height: 4),
                           Text(
                             'Niveau ${insights.currentLevel}  •  $levelTitle',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
-                              color: AppColors.textTertiary,
+                              color: context.palette.textTertiary,
                             ),
                           ),
                         ],
@@ -187,7 +187,7 @@ class ProfileScreen extends ConsumerWidget {
                 child: _FlatBlock(
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -196,7 +196,7 @@ class ProfileScreen extends ConsumerWidget {
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.accentGold,
+                                color: context.palette.accentGold,
                               ),
                             ),
                             SizedBox(height: 2),
@@ -205,17 +205,17 @@ class ProfileScreen extends ConsumerWidget {
                               'et badges exclusifs.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.textSecondary,
+                                color: context.palette.textSecondary,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Icon(
+                      Icon(
                         Icons.arrow_forward_ios,
                         size: 14,
-                        color: AppColors.textTertiary,
+                        color: context.palette.textTertiary,
                       ),
                     ],
                   ),
@@ -229,14 +229,14 @@ class ProfileScreen extends ConsumerWidget {
             child: _FlatBlock(
               padding: EdgeInsets.zero,
               child: insights.recentActivities.isEmpty
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(14),
                       child: Text(
                         'Aucune activité récente. Ajoute une œuvre pour '
                         'commencer.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: context.palette.textSecondary,
                         ),
                       ),
                     )
@@ -253,10 +253,10 @@ class ProfileScreen extends ConsumerWidget {
                                       .take(5)
                                       .length -
                                   1)
-                            const Divider(
+                            Divider(
                               height: 0.5,
                               thickness: 0.5,
-                              color: AppColors.surfaceVariant,
+                              color: context.palette.surfaceVariant,
                             ),
                         ],
                       ],
@@ -310,8 +310,8 @@ class ProfileScreen extends ConsumerWidget {
               child: OutlinedButton(
                 onPressed: () => _confirmLogout(context, ref),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  side: const BorderSide(color: AppColors.surfaceVariant),
+                  foregroundColor: context.palette.error,
+                  side: BorderSide(color: context.palette.surfaceVariant),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -340,15 +340,15 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
+        backgroundColor: context.palette.surface,
+        title: Text(
           'À propos de Collect Story',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        content: const Text(
+        content: Text(
           'Collect Story\n\nVotre journal de bord cinéphile : collectionnez, '
           'souvenez-vous, progressez.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
         ),
         actions: [
           TextButton(
@@ -364,14 +364,14 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
+        backgroundColor: context.palette.surface,
+        title: Text(
           'Déconnexion',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        content: const Text(
+        content: Text(
           'Souhaites-tu vraiment te déconnecter ?',
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.palette.textSecondary),
         ),
         actions: [
           TextButton(
@@ -386,9 +386,9 @@ class ProfileScreen extends ConsumerWidget {
                 context.go(AppConstants.routeLogin);
               }
             },
-            child: const Text(
+            child: Text(
               'Se déconnecter',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.palette.error),
             ),
           ),
         ],
@@ -411,8 +411,8 @@ class _Avatar extends StatelessWidget {
       height: 68,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.surfaceVariant,
-        border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+        color: context.palette.surfaceVariant,
+        border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
         image: hasPhoto
             ? DecorationImage(
                 image: NetworkImage(photoUrl!),
@@ -425,10 +425,10 @@ class _Avatar extends StatelessWidget {
           ? null
           : Text(
               initial,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
             ),
     );
@@ -477,16 +477,16 @@ class _FlatButton extends StatelessWidget {
         height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+          border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
         ),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+            color: context.palette.textPrimary,
           ),
         ),
       ),
@@ -509,18 +509,18 @@ class _XpCard extends StatelessWidget {
             children: [
               Text(
                 '${insights.totalXp} XP',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               Text(
                 'Série ${insights.currentStreak} j',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                 ),
               ),
             ],
@@ -531,8 +531,8 @@ class _XpCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: insights.levelProgress.clamp(0.0, 1.0),
               minHeight: 4,
-              color: AppColors.primary,
-              backgroundColor: AppColors.surfaceVariant,
+              color: context.palette.primary,
+              backgroundColor: context.palette.surfaceVariant,
             ),
           ),
           const SizedBox(height: 6),
@@ -541,9 +541,9 @@ class _XpCard extends StatelessWidget {
             child: Text(
               'Encore ${insights.xpToNextLevel} XP avant le niveau '
               '${insights.currentLevel + 1}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: AppColors.textTertiary,
+                color: context.palette.textTertiary,
               ),
             ),
           ),
@@ -573,10 +573,10 @@ class _Section extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               if (actionLabel != null)
@@ -589,9 +589,9 @@ class _Section extends StatelessWidget {
                   ),
                   child: Text(
                     actionLabel!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                     ),
                   ),
                 ),
@@ -617,9 +617,9 @@ class _FlatBlock extends StatelessWidget {
       width: double.infinity,
       padding: padding ?? const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.surfaceVariant, width: 0.75),
+        border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
       ),
       child: child,
     );
@@ -639,18 +639,18 @@ class _SummaryMetric extends StatelessWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
             ),
           ),
         ],
@@ -674,9 +674,9 @@ class _ActivityRow extends StatelessWidget {
           Container(
             width: 7,
             height: 7,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.primary,
+              color: context.palette.primary,
             ),
           ),
           const SizedBox(width: 12),
@@ -688,19 +688,19 @@ class _ActivityRow extends StatelessWidget {
                   event.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                   ),
                 ),
                 Text(
                   event.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary,
+                    color: context.palette.textSecondary,
                   ),
                 ),
               ],
@@ -709,9 +709,9 @@ class _ActivityRow extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             date,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
             ),
           ),
         ],
@@ -737,15 +737,15 @@ class _MenuRow extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 18,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
             ),
           ],
         ),
@@ -759,10 +759,10 @@ class _RowDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Divider(
+    return Divider(
       height: 0.5,
       thickness: 0.5,
-      color: AppColors.surfaceVariant,
+      color: context.palette.surfaceVariant,
     );
   }
 }

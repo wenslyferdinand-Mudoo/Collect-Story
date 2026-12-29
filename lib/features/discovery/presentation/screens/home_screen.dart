@@ -39,9 +39,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final hero = state.trending.take(5).toList(growable: false);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: context.palette.primary,
         onRefresh: () => ref.read(discoveryProvider.notifier).refresh(),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -110,7 +110,7 @@ class _Header extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -119,7 +119,7 @@ class _Header extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: context.palette.textPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -127,7 +127,7 @@ class _Header extends ConsumerWidget {
                         'Découvre ton prochain coup de cœur',
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: context.palette.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -147,21 +147,21 @@ class _Header extends ConsumerWidget {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: context.palette.surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                    color: context.palette.surfaceVariant.withValues(alpha: 0.4),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.search, color: AppColors.textTertiary, size: 20),
+                    Icon(Icons.search, color: context.palette.textTertiary, size: 20),
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Rechercher films, séries, anime…',
                         style: TextStyle(
-                          color: AppColors.textTertiary,
+                          color: context.palette.textTertiary,
                           fontSize: 14,
                         ),
                         maxLines: 1,
@@ -233,7 +233,7 @@ class _ProgressionStrip extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -251,8 +251,8 @@ class _ProgressionStrip extends ConsumerWidget {
                       'Score ${insights.collectionScore}/100',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -263,9 +263,9 @@ class _ProgressionStrip extends ConsumerWidget {
                       child: LinearProgressIndicator(
                         value: insights.levelProgress.clamp(0.0, 1.0),
                         minHeight: 4,
-                        backgroundColor: AppColors.backgroundElevated,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.primary),
+                        backgroundColor: context.palette.backgroundElevated,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                            context.palette.primary),
                       ),
                     ),
                     const SizedBox(height: 5),
@@ -273,8 +273,8 @@ class _ProgressionStrip extends ConsumerWidget {
                       '${insights.xpToNextLevel} XP avant le niveau '
                       '${insights.currentLevel + 1}',
                       maxLines: 1,
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 11,
                       ),
                     ),
@@ -289,7 +289,7 @@ class _ProgressionStrip extends ConsumerWidget {
                 height: 40,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: context.palette.primary,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
@@ -345,10 +345,10 @@ class _PersonalRail extends ConsumerWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               TextButton(
@@ -419,10 +419,10 @@ class _CollectionPosterCard extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
             ),
           ],
@@ -465,10 +465,10 @@ class _RankedRail extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                   ),
                 ),
               ),
@@ -543,7 +543,7 @@ class _RankedPosterCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: const Color(0xFF121A29),
                       border: Border.all(
-                        color: AppColors.surfaceVariant,
+                        color: context.palette.surfaceVariant,
                         width: 0.5,
                       ),
                       borderRadius: BorderRadius.circular(8),
@@ -564,10 +564,10 @@ class _RankedPosterCard extends StatelessWidget {
                   item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                   ),
                 ),
               ],
@@ -611,26 +611,26 @@ class _HeroSectionState extends State<_HeroSection> {
           child: Container(
             height: 220,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                color: context.palette.surfaceVariant.withValues(alpha: 0.4),
               ),
             ),
-            child: const Center(
+            child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Icons.live_tv_rounded,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     size: 36,
                   ),
                   SizedBox(height: 8),
                   Text(
                     'Aucune tendance disponible',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                       fontSize: 13,
                     ),
                   ),
@@ -675,8 +675,8 @@ class _HeroSectionState extends State<_HeroSection> {
                 height: 6,
                 decoration: BoxDecoration(
                   color: i == _index
-                      ? AppColors.primary
-                      : AppColors.surfaceVariant,
+                      ? context.palette.primary
+                      : context.palette.surfaceVariant,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
@@ -743,7 +743,7 @@ class _HeroCard extends ConsumerWidget {
         margin: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          color: AppColors.surface,
+          color: context.palette.surface,
           boxShadow: const [
             BoxShadow(
               color: AppColors.shadowMedium,
@@ -790,7 +790,7 @@ class _HeroCard extends ConsumerWidget {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: context.palette.primary,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
@@ -818,10 +818,10 @@ class _HeroCard extends ConsumerWidget {
                     Row(
                       children: [
                         if (item.rating != null) ...[
-                          const Icon(
+                          Icon(
                             Icons.star,
                             size: 16,
-                            color: AppColors.accentGold,
+                            color: context.palette.accentGold,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -994,20 +994,20 @@ class _CategoryChip extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: AppColors.surfaceVariant.withValues(alpha: 0.35),
+                  color: context.palette.surfaceVariant.withValues(alpha: 0.35),
                 ),
               ),
-              child: Icon(data.icon, color: AppColors.primary, size: 26),
+              child: Icon(data.icon, color: context.palette.primary, size: 26),
             ),
             const SizedBox(height: 6),
             Text(
               data.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
               maxLines: 1,
@@ -1051,10 +1051,10 @@ class _ContentRail extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               TextButton(
@@ -1143,10 +1143,10 @@ class _PosterCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.star,
                                 size: 11,
-                                color: AppColors.accentGold,
+                                color: context.palette.accentGold,
                               ),
                               const SizedBox(width: 2),
                               Text(
@@ -1168,10 +1168,10 @@ class _PosterCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               item.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1181,9 +1181,9 @@ class _PosterCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   '${item.releaseYear}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                   ),
                   maxLines: 1,
                 ),
@@ -1246,13 +1246,13 @@ class _ShimmerBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer.fromColors(
-      baseColor: AppColors.surface,
-      highlightColor: AppColors.surfaceVariant,
+      baseColor: context.palette.surface,
+      highlightColor: context.palette.surfaceVariant,
       child: Container(
         height: height,
         width: width,
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: borderRadius,
         ),
       ),
@@ -1266,9 +1266,9 @@ class _ShimmerFill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer.fromColors(
-      baseColor: AppColors.surface,
-      highlightColor: AppColors.surfaceVariant,
-      child: Container(color: AppColors.surface),
+      baseColor: context.palette.surface,
+      highlightColor: context.palette.surfaceVariant,
+      child: Container(color: context.palette.surface),
     );
   }
 }
@@ -1278,13 +1278,13 @@ class _PosterFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: AppColors.surfaceVariant,
+    return ColoredBox(
+      color: context.palette.surfaceVariant,
       child: Center(
         child: Icon(
           Icons.movie_outlined,
           size: 36,
-          color: AppColors.textTertiary,
+          color: context.palette.textTertiary,
         ),
       ),
     );
@@ -1319,17 +1319,17 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_off_rounded,
             size: 48,
-            color: AppColors.textTertiary,
+            color: context.palette.textTertiary,
           ),
           const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: context.palette.textSecondary,
               fontSize: 14,
             ),
           ),

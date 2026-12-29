@@ -129,7 +129,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
                   ? '«${widget.content.title}» mis à jour ! 🎉'
                   : '«${widget.content.title}» ajouté à ta collection ! 🎉',
             ),
-            backgroundColor: AppColors.primary,
+            backgroundColor: context.palette.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -140,7 +140,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Erreur : $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.palette.error,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -153,11 +153,11 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.background,
         title: Text(_isEdit ? 'Modifier le souvenir' : 'Ajouter à ma liste'),
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: context.palette.textPrimary,
         elevation: 0,
       ),
       body: SingleChildScrollView(
@@ -235,10 +235,10 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Marquer en favori',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     fontSize: 15,
                   ),
                 ),
@@ -246,7 +246,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
                   value: _isFavorite,
                   onChanged: (v) => setState(() => _isFavorite = v),
                   activeThumbColor: Colors.white,
-                  activeTrackColor: AppColors.primary,
+                  activeTrackColor: context.palette.primary,
                 ),
               ],
             ),
@@ -258,13 +258,13 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
                   value: _watchlist,
                   onChanged: (v) =>
                       setState(() => _watchlist = v ?? false),
-                  activeColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.textTertiary),
+                  activeColor: context.palette.primary,
+                  side: BorderSide(color: context.palette.textTertiary),
                 ),
-                const Text(
+                Text(
                   'Ajouter à « À regarder »',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     fontSize: 14,
                   ),
                 ),
@@ -279,19 +279,19 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
               controller: _reviewController,
               maxLines: 4,
               maxLength: 500,
-              style: const TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: context.palette.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Qu\'est-ce qui t\'a marqué ?',
                 hintStyle: TextStyle(
-                  color: AppColors.textTertiary.withValues(alpha: 0.6),
+                  color: context.palette.textTertiary.withValues(alpha: 0.6),
                 ),
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: context.palette.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
-                counterStyle: const TextStyle(color: AppColors.textTertiary),
+                counterStyle: TextStyle(color: context.palette.textTertiary),
               ),
             ),
             const SizedBox(height: 32),
@@ -303,7 +303,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: context.palette.primary,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -355,10 +355,10 @@ class _ContentPreview extends StatelessWidget {
               : Container(
                   width: 64,
                   height: 96,
-                  color: AppColors.surfaceVariant,
-                  child: const Icon(
+                  color: context.palette.surfaceVariant,
+                  child: Icon(
                     Icons.movie_outlined,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                   ),
                 ),
         ),
@@ -369,8 +369,8 @@ class _ContentPreview extends StatelessWidget {
             children: [
               Text(
                 content.type.toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.7,
@@ -379,8 +379,8 @@ class _ContentPreview extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 content.title,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.palette.textPrimary,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),
@@ -389,8 +389,8 @@ class _ContentPreview extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${content.releaseYear}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 13,
                   ),
                 ),
@@ -411,8 +411,8 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       label,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: context.palette.textPrimary,
         fontSize: 15,
         fontWeight: FontWeight.w600,
       ),
@@ -442,11 +442,11 @@ class _ChoiceChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.primary.withValues(alpha: 0.15)
-              : AppColors.surface,
+              ? context.palette.primary.withValues(alpha: 0.15)
+              : context.palette.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.surfaceVariant,
+            color: selected ? context.palette.primary : context.palette.surfaceVariant,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -460,7 +460,7 @@ class _ChoiceChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: selected ? AppColors.primary : AppColors.textSecondary,
+                color: selected ? context.palette.primary : context.palette.textSecondary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 fontSize: 13,
               ),

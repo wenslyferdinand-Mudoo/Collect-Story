@@ -114,7 +114,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final showResults = hasQuery && results.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
@@ -124,12 +124,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Recherche',
                       style: TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                        color: context.palette.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -186,11 +186,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               SliverToBoxAdapter(
                 child: _SearchBody(
                   child: isLoading
-                      ? const Padding(
+                      ? Padding(
                           padding: EdgeInsets.all(40),
                           child: Center(
                             child: CircularProgressIndicator(
-                              color: AppColors.primary,
+                              color: context.palette.primary,
                             ),
                           ),
                         )
@@ -318,10 +318,10 @@ class _SearchSection extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               if (trailing != null) trailing!,
@@ -359,20 +359,20 @@ class _SearchSuggestions extends StatelessWidget {
             children: [
               Text(
                 isLoading ? 'Suggestions...' : 'Suggestions',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
               ),
               if (isLoading) ...[
                 const SizedBox(width: 12),
-                const SizedBox(
+                SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppColors.primary,
+                    color: context.palette.primary,
                   ),
                 ),
               ],
@@ -403,7 +403,7 @@ class _SuggestionTile extends StatelessWidget {
   final String suggestion;
   final VoidCallback onTap;
 
-  TextSpan _highlight(String text, String match) {
+  TextSpan _highlight(BuildContext context, String text, String match) {
     final lowerText = text.toLowerCase();
     final lowerMatch = match.toLowerCase();
     final index = lowerText.indexOf(lowerMatch);
@@ -415,8 +415,8 @@ class _SuggestionTile extends StatelessWidget {
         TextSpan(text: text.substring(0, index)),
         TextSpan(
           text: text.substring(index, index + match.length),
-          style: const TextStyle(
-            color: AppColors.primary,
+          style: TextStyle(
+            color: context.palette.primary,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -429,9 +429,9 @@ class _SuggestionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.search, color: AppColors.textTertiary),
-      title: RichText(text: _highlight(suggestion, query)),
-      trailing: const Icon(Icons.north_west, color: AppColors.textTertiary),
+      leading: Icon(Icons.search, color: context.palette.textTertiary),
+      title: RichText(text: _highlight(context, suggestion, query)),
+      trailing: Icon(Icons.north_west, color: context.palette.textTertiary),
       onTap: onTap,
     );
   }
@@ -457,21 +457,21 @@ class _SuggestionChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.surfaceVariant),
+          border: Border.all(color: context.palette.surfaceVariant),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: AppColors.textSecondary),
+            Icon(icon, size: 16, color: context.palette.textSecondary),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.palette.textPrimary,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
@@ -481,10 +481,10 @@ class _SuggestionChip extends StatelessWidget {
               const SizedBox(width: 6),
               GestureDetector(
                 onTap: onDelete,
-                child: const Icon(
+                child: Icon(
                   Icons.close,
                   size: 16,
-                  color: AppColors.textTertiary,
+                  color: context.palette.textTertiary,
                 ),
               ),
             ],
@@ -515,27 +515,27 @@ class _EmptyState extends StatelessWidget {
           width: 100,
           height: 100,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(24),
           ),
-          child: Icon(icon, size: 50, color: AppColors.textTertiary),
+          child: Icon(icon, size: 50, color: context.palette.textTertiary),
         ),
         const SizedBox(height: 24),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+            color: context.palette.textPrimary,
           ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AppColors.textTertiary,
+            color: context.palette.textTertiary,
           ),
           textAlign: TextAlign.center,
         ),

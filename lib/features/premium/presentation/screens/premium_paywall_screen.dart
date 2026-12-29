@@ -58,14 +58,14 @@ class _PremiumPaywallScreenState extends ConsumerState<PremiumPaywallScreen> {
   Widget build(BuildContext context) {
     final status = ref.watch(premiumStatusProvider);
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Premium',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -86,7 +86,7 @@ class _PremiumPaywallScreenState extends ConsumerState<PremiumPaywallScreen> {
                 FilledButton(
                   onPressed: _busy ? null : _purchase,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accentGold,
+                    backgroundColor: context.palette.accentGold,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
@@ -143,32 +143,32 @@ class _Hero extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            AppColors.accentGold.withValues(alpha: 0.25),
-            AppColors.primary.withValues(alpha: 0.15),
+            context.palette.accentGold.withValues(alpha: 0.25),
+            context.palette.primary.withValues(alpha: 0.15),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.accentGold.withValues(alpha: 0.4),
+          color: context.palette.accentGold.withValues(alpha: 0.4),
         ),
       ),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.workspace_premium_rounded,
-            color: AppColors.accentGold,
+            color: context.palette.accentGold,
             size: 56,
           ),
           const SizedBox(height: 12),
           Text(
             active ? 'Tu es Premium 🎉' : 'Passe à Premium',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
@@ -178,9 +178,9 @@ class _Hero extends StatelessWidget {
                 : 'Débloque la collection illimitée, les stats avancées, les '
                     'recommandations IA et bien plus.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
             ),
           ),
         ],
@@ -208,19 +208,19 @@ class _ActiveBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant),
+        border: Border.all(color: context.palette.surfaceVariant),
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_rounded, color: AppColors.accentGold),
+          Icon(Icons.verified_rounded, color: context.palette.accentGold),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               _expiresIn(),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -333,10 +333,10 @@ class _PlanCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppColors.accentGold : AppColors.surfaceVariant,
+            color: selected ? context.palette.accentGold : context.palette.surfaceVariant,
             width: selected ? 2 : 1,
           ),
         ),
@@ -347,9 +347,9 @@ class _PlanCard extends StatelessWidget {
               children: [
                 Text(
                   plan.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -361,7 +361,7 @@ class _PlanCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.accentGold,
+                      color: context.palette.accentGold,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -378,17 +378,17 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               plan.price,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
             ),
             Text(
               plan.period,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppColors.textTertiary,
+                color: context.palette.textTertiary,
               ),
             ),
           ],
@@ -408,12 +408,12 @@ class _FeaturesList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Inclus avec Premium',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+            color: context.palette.textPrimary,
           ),
         ),
         const SizedBox(height: 12),
@@ -423,9 +423,9 @@ class _FeaturesList extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.check_circle_rounded,
-                  color: AppColors.accentGold,
+                  color: context.palette.accentGold,
                   size: 20,
                 ),
                 const SizedBox(width: 10),
@@ -435,15 +435,15 @@ class _FeaturesList extends StatelessWidget {
                     children: [
                       Text(
                         f.title,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
                         f.description,
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 12,
                         ),
                       ),
@@ -470,7 +470,7 @@ class _LegalNote extends StatelessWidget {
       "En t'abonnant tu acceptes les Conditions d'utilisation et la "
       'Politique de confidentialité.',
       style: TextStyle(
-        color: AppColors.textTertiary.withValues(alpha: 0.8),
+        color: context.palette.textTertiary.withValues(alpha: 0.8),
         fontSize: 11,
       ),
       textAlign: TextAlign.center,

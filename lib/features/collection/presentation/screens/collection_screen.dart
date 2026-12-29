@@ -95,14 +95,14 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
+        backgroundColor: context.palette.surface,
+        title: Text(
           'Retirer de ma liste',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
         content: Text(
           'Retirer « ${itemTitle(item)} » de votre collection ?',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.palette.textSecondary),
         ),
         actions: [
           TextButton(
@@ -111,9 +111,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text(
+            child: Text(
               'Retirer',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.palette.error),
             ),
           ),
         ],
@@ -202,9 +202,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final toWatch = watchlisted;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: context.palette.primary,
         onRefresh: () => ref.read(collectionProvider.notifier).refresh(),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -219,13 +219,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Ma Collection',
                         style: TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: context.palette.textPrimary,
                           height: 1.0,
                         ),
                       ),
@@ -256,21 +256,21 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                     controller: _queryController,
                     onChanged: (_) => setState(() {}),
                     textInputAction: TextInputAction.search,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.palette.textPrimary,
                       fontSize: 13,
                     ),
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: 'Filtrer par titre, genre, souvenir…',
-                      hintStyle: const TextStyle(
-                        color: AppColors.textTertiary,
+                      hintStyle: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 13,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.search,
                         size: 18,
-                        color: AppColors.textTertiary,
+                        color: context.palette.textTertiary,
                       ),
                       suffixIcon: _queryController.text.isEmpty
                           ? null
@@ -359,9 +359,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         ),
                       TextButton(
                         onPressed: _resetFilters,
-                        child: const Text(
+                        child: Text(
                           'Réinitialiser',
-                          style: TextStyle(color: AppColors.primary),
+                          style: TextStyle(color: context.palette.primary),
                         ),
                       ),
                     ],
@@ -513,8 +513,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       Expanded(
                         child: Text(
                           'Titres (${filtered.length})',
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: context.palette.textPrimary,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -527,7 +527,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                           _compact
                               ? Icons.view_agenda_outlined
                               : Icons.grid_view_outlined,
-                          color: AppColors.textSecondary,
+                          color: context.palette.textSecondary,
                           size: 20,
                         ),
                       ),
@@ -614,10 +614,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               ),
             ),
             if (state.isLoading && all.isEmpty)
-              const SliverFillRemaining(
+              SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
+                  child: CircularProgressIndicator(color: context.palette.primary),
                 ),
               ),
             if (state.error != null && all.isEmpty)
@@ -775,19 +775,19 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                     ),
                   ),
                 ),
-                const Text(
+                Text(
                   'Filtres',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Type',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -824,10 +824,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
                 if (tags.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Souvenir',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -865,9 +865,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       _resetFilters();
                       Navigator.of(sheetCtx).pop();
                     },
-                    child: const Text(
+                    child: Text(
                       'Réinitialiser les filtres',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: context.palette.textSecondary),
                     ),
                   ),
                 ),
@@ -902,10 +902,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.refresh, color: AppColors.primary),
-                title: const Text(
+                leading: Icon(Icons.refresh, color: context.palette.primary),
+                title: Text(
                   'Synchroniser',
-                  style: TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
                 onTap: () async {
                   await close();
@@ -917,13 +917,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.dashboard_outlined,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                 ),
-                title: const Text(
+                title: Text(
                   'Tableau de bord',
-                  style: TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
                 onTap: () async {
                   await close();
@@ -933,13 +933,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.emoji_events_outlined,
-                  color: AppColors.accentGold,
+                  color: context.palette.accentGold,
                 ),
-                title: const Text(
+                title: Text(
                   'Progression & badges',
-                  style: TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
                 onTap: () async {
                   await close();
@@ -949,13 +949,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.settings_outlined,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                 ),
-                title: const Text(
+                title: Text(
                   'Paramètres',
-                  style: TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
                 onTap: () async {
                   await close();
@@ -1002,7 +1002,7 @@ class _FilterChoice extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : context.palette.textSecondary,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             fontSize: 12,
           ),
@@ -1030,7 +1030,7 @@ class _HeaderAction extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFF1B2332)),
         ),
-        child: Icon(icon, color: AppColors.textPrimary, size: 20),
+        child: Icon(icon, color: context.palette.textPrimary, size: 20),
       ),
     );
   }
@@ -1098,7 +1098,7 @@ class _CategoryPill extends StatelessWidget {
               Icon(
                 data.icon,
                 size: 18,
-                color: selected ? Colors.white : AppColors.textSecondary,
+                color: selected ? Colors.white : context.palette.textSecondary,
               ),
               const SizedBox(width: 8),
               Column(
@@ -1108,14 +1108,14 @@ class _CategoryPill extends StatelessWidget {
                   Text(
                     data.label,
                     style: TextStyle(
-                      color: selected ? Colors.white : AppColors.textPrimary,
+                      color: selected ? Colors.white : context.palette.textPrimary,
                       fontSize: 13,
                     ),
                   ),
                   Text(
                     '${data.count}',
                     style: TextStyle(
-                      color: selected ? Colors.white70 : AppColors.textTertiary,
+                      color: selected ? Colors.white70 : context.palette.textTertiary,
                       fontSize: 12,
                     ),
                   ),
@@ -1149,10 +1149,10 @@ class _SectionTitleSliver extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                   height: 1.15,
                 ),
               ),
@@ -1221,8 +1221,8 @@ class _KpiCard extends StatelessWidget {
               duration: const Duration(milliseconds: 750),
               builder: (_, v, __) => Text(
                 formatter(v),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.palette.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   height: 1.05,
@@ -1233,8 +1233,8 @@ class _KpiCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: context.palette.textSecondary,
               fontSize: 10,
               height: 1.1,
             ),
@@ -1297,7 +1297,7 @@ class _ProgressRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style:
-                  const TextStyle(color: AppColors.textPrimary, fontSize: 12),
+                  TextStyle(color: context.palette.textPrimary, fontSize: 12),
             ),
           ),
           Expanded(
@@ -1332,7 +1332,7 @@ class _ProgressRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style:
-                  const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                  TextStyle(color: context.palette.textSecondary, fontSize: 11),
               textAlign: TextAlign.right,
             ),
           ),
@@ -1501,8 +1501,8 @@ class _GenreCard extends StatelessWidget {
                     data.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -1542,21 +1542,21 @@ class _CollectionEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.all(32),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             Icons.movie_filter_outlined,
-            color: AppColors.textTertiary,
+            color: context.palette.textTertiary,
             size: 52,
           ),
           SizedBox(height: 10),
           Text(
             'Votre collection est vide',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
@@ -1565,7 +1565,7 @@ class _CollectionEmpty extends StatelessWidget {
           Text(
             'Ajoutez du contenu pour débloquer vos statistiques intelligentes.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: context.palette.textSecondary),
           ),
         ],
       ),
@@ -1584,24 +1584,24 @@ class _NoMatchState extends StatelessWidget {
       child: _GlassCard(
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.inbox_outlined,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
               size: 36,
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Aucun titre trouvé',
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
                 fontWeight: FontWeight.w600,
               ),
             ),
             TextButton(
               onPressed: onReset,
-              child: const Text(
+              child: Text(
                 'Réinitialiser les filtres',
-                style: TextStyle(color: AppColors.primary),
+                style: TextStyle(color: context.palette.primary),
               ),
             ),
           ],
@@ -1623,16 +1623,16 @@ class _CollectionError extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_off_rounded,
-            color: AppColors.textTertiary,
+            color: context.palette.textTertiary,
             size: 52,
           ),
           const SizedBox(height: 10),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: context.palette.textSecondary),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(

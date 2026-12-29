@@ -90,8 +90,8 @@ class CollectionItemRow extends StatelessWidget {
                     itemTitle(item),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.palette.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
@@ -101,8 +101,8 @@ class CollectionItemRow extends StatelessWidget {
                     meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -112,8 +112,8 @@ class CollectionItemRow extends StatelessWidget {
                       memory,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 12,
                       ),
                     ),
@@ -126,13 +126,13 @@ class CollectionItemRow extends StatelessWidget {
               icon: item.isFavorite ? Icons.favorite : Icons.favorite_border,
               color: item.isFavorite
                   ? const Color(0xFFFF445A)
-                  : AppColors.textSecondary,
+                  : context.palette.textSecondary,
               onPressed: onFavorite,
             ),
             _RowAction(
               tooltip: 'Actions',
               icon: Icons.more_vert,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               onPressed: onActions,
             ),
           ],
@@ -250,8 +250,8 @@ class CollectionItemCard extends StatelessWidget {
               itemTitle(item),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -260,8 +260,8 @@ class CollectionItemCard extends StatelessWidget {
               meta,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textTertiary,
+              style: TextStyle(
+                color: context.palette.textTertiary,
                 fontSize: 11,
               ),
             ),

@@ -57,8 +57,8 @@ class XpBar extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     levelTitle,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
                       fontSize: 14,
                     ),
                   ),
@@ -84,7 +84,7 @@ class XpBar extends StatelessWidget {
               Container(
                 height: height,
                 decoration: BoxDecoration(
-                  color: AppColors.backgroundTertiary,
+                  color: context.palette.backgroundTertiary,
                   borderRadius: BorderRadius.circular(height / 2),
                 ),
               ),
@@ -139,8 +139,8 @@ class XpBar extends StatelessWidget {
           Center(
             child: Text(
               '${requiredXp - currentXp} XP pour niveau ${level + 1}',
-              style: const TextStyle(
-                color: AppColors.textTertiary,
+              style: TextStyle(
+                color: context.palette.textTertiary,
                 fontSize: 11,
               ),
             ),
