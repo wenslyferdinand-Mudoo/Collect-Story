@@ -433,3 +433,18 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 - **Actions réalisées :** correction, tests, 4 points de la checklist développeur cochés avec preuve.
 - **Actions restantes :** auditer `str(e)`, porter les 3 écarts de la référence, finaliser les PR.
 - **Impact :** aucune donnée ni schéma modifiés ; les erreurs TMDb n'exposent plus l'URL amont.
+
+### 2026-12-29 16:00 UTC−05:00 — Poussée GitHub, fusions de PR et rendu thème vérifié
+- **Type :** release locale / décision.
+- **Acteur :** Devin (session Devin Desktop).
+- **Issue / PR :** fusionnées en squash : #33 (CI Flake8/timestamps), #30 (base Firestore nommée), #31 (bugs runtime, repointée vers main), #21 (mémoire technique), #25 (tableau de bord). Créée : **PR #34** `feature/kotlin-parity-integration` → `main`. Restées ouvertes : brouillons #32, #29, #27, #19, #18 ; #24 avec 6 jobs en échec.
+- **Branche / commit :** `local/integration` → `origin/feature/kotlin-parity-integration` (`d0ba120`, merge d'`origin/main` résolu : gardé les versions locales pour mémoire, écran Collection, middleware, TMDb, règles test).
+- **Fichiers concernés :** 5 conflits résolus (HEAD retenu : section « Films récemment ajoutés » et `_RecentCard` supplantés par la liste Collection interactive).
+- **Constats CONFIRMÉS :** captures S9+ en sombre (5 onglets lisibles, « Année 2026 », pastille XP Kotlin) et en clair (fonds clairs, textes lisibles, barre plate). Défauts vus et corrigés : « Contenu #id » (titre de l'élément stocké ignoré, réf. `itemTitle`), étiquettes KPI sur deux lignes, padding hérité des grilles, année figée 2024, onglets Progression dégradé → `ctaContainer`/`ctaContent` Kotlin.
+- **Validations VALIDÉES :** `flutter analyze` 0 erreur/0 warning ; `flutter test` 16/16 ; `backend pytest` 65 passés ; APK installée (`app-debug.apk`, build 565 s) ; captures clair+sombre ; CI #34 : MERGEABLE, 9 jobs lancés.
+- **Problèmes détectés :** blocage du build causé par le disque C: plein (pagefile gonflé + caches Gradle ~2,9 Go) — résolu en tuant les démons Gradle inactifs ; backend local tué par `kill_shell`, relancé proprement.
+- **Éléments NON VÉRIFIÉS / BLOQUÉS :** écran Recherche capturé au lieu d'une fiche média (parcours auto) ; thème téléphone laissé en `dark` entre deux passes — restauré `system` ; résultat des 9 checks CI #34 en attente ; fusion #34 en attente de checks verts + autorisation.
+- **Décision :** travail local publié via branche dédiée plutôt que push direct sur main (protection) ; les brouillons et #24 (rouge) non finalisés par prudence.
+- **Actions réalisées :** 5 PR fusionnées, 1 PR créée, 2 commits locaux (`e804d47`, `61b13d7`), correctifs titre/KPI/palette.
+- **Actions restantes :** surveiller les checks #34, traiter #24 (6 échecs) et les brouillons avec le propriétaire, porter les écarts restants de la référence (corbeille, avatar galerie, vérification e-mail).
+- **Impact :** aucune donnée ni schéma modifiés ; main reçoit les corrections sécurité/build des PR fusionnées.
