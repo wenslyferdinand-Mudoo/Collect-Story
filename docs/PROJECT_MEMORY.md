@@ -368,3 +368,19 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
   (ajout watchlist direct, parité HeroShowcase).
 - Humeur « bof » ajoutée aux options ; titre niveau 50 « Immortel du Cinéma ».
 - APK rebuild + install + relance S9+ OK.
+
+### 2026-12-29 — Fix images accueil : catalogue de secours backend
+
+- **Bug rapporté** : images absentes de l'accueil. Cause réelle : une instance
+  uvicorn **Python système** (PID 18816) squattait :8000 avec des requêtes TMDB
+  en timeout (7-45 s → 503), alors que le venv était sain. Instance tuée,
+  backend relancé avec `venv/Scripts/python -m uvicorn` (PID sain).
+- **Résilience** : `_catalog_fallback_results()` dans `content.py` — en cas
+  d'échec TMDb, trending/popular/top-rated/discover servent le cache
+  Firestore `contentCache` (périmé accepté) + anime populaires AniList
+  (API sans clé), triés par popularité, `media_type` cohérent pour le clic.
+  Marqueur `fallback: true` dans la réponse. Commit `2ed1489`.
+- Vérifié : 34 items pour `all` (14 cache + 20 anime), 13 films pour `movie` ;
+  63/63 tests backend ; TmdbService direct OK (clés `.env` valides).
+- **Attention** : ne plus démarrer uvicorn avec le Python système — toujours
+  via `backend/venv/Scripts/python`.
