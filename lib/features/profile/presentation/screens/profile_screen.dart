@@ -8,6 +8,7 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
+import 'sub/privacy_settings_screen.dart';
 
 /// Parité Kotlin `ProfileScreen` : identité, XP, résumé, premium,
 /// activité récente réelle, menu compte et déconnexion confirmée.
@@ -19,6 +20,7 @@ class ProfileScreen extends ConsumerWidget {
     final user = ref.watch(authProvider).user;
     final cState = ref.watch(collectionProvider);
     final gState = ref.watch(gamificationProvider);
+    final isPrivate = ref.watch(privacyProvider).privateProfile;
 
     final insights = ProgressionInsights.from(
       items: cState.items,
@@ -105,6 +107,14 @@ class ProfileScreen extends ConsumerWidget {
                                   'PRO',
                                   background: AppColors.accentGold,
                                   foreground: Colors.white,
+                                ),
+                              ],
+                              if (isPrivate) ...[
+                                const SizedBox(width: 8),
+                                const _TagChip(
+                                  'PRIVÉ',
+                                  background: AppColors.surfaceVariant,
+                                  foreground: AppColors.textSecondary,
                                 ),
                               ],
                             ],

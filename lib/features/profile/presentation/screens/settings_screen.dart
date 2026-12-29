@@ -13,6 +13,8 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../discovery/presentation/providers/search_history_provider.dart';
 import 'sub/language_settings_screen.dart';
+import 'sub/notifications_settings_screen.dart';
+import 'sub/privacy_settings_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -21,6 +23,17 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final notifState = ref.watch(notificationsProvider);
+    final privacyState = ref.watch(privacyProvider);
+    final enabledNotifs = <String>[
+      if (notifState.streakReminder) 'Streak',
+      if (notifState.badgeUnlocked) 'Badges',
+      if (notifState.recommendations) 'Recommandations',
+    ];
+    final notifSummary =
+        !notifState.pushEnabled || enabledNotifs.isEmpty
+            ? 'Désactivées'
+            : enabledNotifs.join(' • ');
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -61,13 +74,15 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsTile(
             icon: Icons.notifications_outlined,
             title: 'Notifications',
-            subtitle: 'Gérer vos alertes',
+            subtitle: notifSummary,
             onTap: () => context.push(AppConstants.routeSettingsNotifications),
           ),
           _SettingsTile(
             icon: Icons.security_outlined,
             title: 'Confidentialité',
-            subtitle: 'Données et permissions',
+            subtitle: privacyState.privateProfile
+                ? 'Profil privé'
+                : 'Profil standard',
             onTap: () => context.push(AppConstants.routeSettingsPrivacy),
           ),
           const _ThemeTile(),
@@ -77,6 +92,12 @@ class SettingsScreen extends ConsumerWidget {
             subtitle:
                 kSupportedLanguages[ref.watch(languageProvider)] ?? 'Français',
             onTap: () => context.push(AppConstants.routeSettingsLanguage),
+          ),
+          _SettingsTile(
+            icon: Icons.restart_alt_outlined,
+            title: 'Réinitialiser les préférences',
+            subtitle: 'Thème, langue, notifications et confidentialité',
+            onTap: () => _confirmResetPrefs(context, ref),
           ),
           const _SectionHeader('Sauvegarde & données'),
           _SettingsTile(
@@ -543,6 +564,56 @@ Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Échec de l\'export : $e')),
+      );
+    }
+  }
+}
+
+Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: const Text(
+        'Réinitialiser les préférences ?',
+        style: TextStyle(color: AppColors.textPrimary),
+      ),
+      content: const Text(
+        'Thème, langue, notifications et confidentialité reviendront '
+        'à leurs valeurs par défaut.',
+        style: TextStyle(color: AppColors.textSecondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => ctx.pop(false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          onPressed: () => ctx.pop(true),
+          child: const Text(
+            'Réinitialiser',
+            style: TextStyle(color: AppColors.error),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (confirmed ?? false) {
+    await ref.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    await ref.read(languageProvider.notifier).set('fr');
+    final notifs = ref.read(notificationsProvider.notifier);
+    await notifs.setPushEnabled(true);
+    await notifs.setStreakReminder(true);
+    await notifs.setBadgeUnlocked(true);
+    await notifs.setRecommendations(false);
+    final privacy = ref.read(privacyProvider.notifier);
+    await privacy.setPrivateProfile(false);
+    await privacy.setAnalytics(true);
+    await privacy.setCrashReports(true);
+    await privacy.setPersonalization(true);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Préférences réinitialisées.')),
       );
     }
   }
