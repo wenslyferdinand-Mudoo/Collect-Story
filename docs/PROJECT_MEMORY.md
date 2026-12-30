@@ -463,3 +463,30 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 - **Actions réalisées :** 3 échecs corrigés (doublon, lockfile, shellcheck×7), pile Python modernisée (13 paquets vulnérables → 0 vuln).
 - **Actions restantes :** pousser, surveiller les checks, installer l'APK 3.50.3 sur S9+, bump Gradle/AGP/Kotlin (avertissements de dépréciation), traiter #24 et les brouillons.
 - **Impact :** `requirements.txt` changé en profondeur — déployer nécessite `pip install -r`; aucune donnée ni schéma modifiés ; `Query(enum=)` → `Literal` conserve la validation 422.
+
+### 2026-12-30 (suite) — CI #34 : 8/9 verts, Android release itéré jusqu'au vert
+- **Type :** correction CI.
+- **Acteur :** Devin (session Devin Desktop).
+- **Issue / PR :** PR #34 — après les correctifs lockfile/shellcheck/dépendances, 8 checks verts ; le job `Android release build + merged manifest audit` a révélé 3 échecs successifs.
+- **Branche / commit :** `feature/kotlin-parity-integration` (`f32f6c3`, `0e61c0d`, `08c8759`, `c3dcdee`).
+- **Fichiers concernés :** `.github/workflows/ci.yml`, `android/app/build.gradle.kts`.
+- **Constats CONFIRMÉS :**
+  1. `find -printf '%f\n'` inséré via script Python a écrit un **vrai saut de ligne** → YAML cassé (`could not find expected ':'`) → remplacé par `-exec basename`.
+  2. `-exec basename {} +` groupe tous les chemins en un appel → `basename: extra operand` → corrigé en `{} \;`.
+  3. `-Pdart-defines=$(base64 du fichier entier)` → `e30K` décode en `{}` → **`Improperly formatted define flag: {}`** sous Flutter 3.50 → encodage par entrée `base64(KEY=VALUE)` jointes par virgule, flag omis si `{}`.
+  4. APK smoke arm64 contenait **3 ABIs** (`libflutter.so` armeabi-v7a/x86_64) malgré `-Ptarget-platform=android-arm64` → Flutter 3.50 ne filtre plus les natives → mapping explicite `target-platform` → `ndk.abiFilters` dans `defaultConfig`.
+- **Validations VALIDÉES :** `flutter analyze`+test, pip-audit (« No known vulnerabilities found »), lint, secret scan, Firestore rules, Docker healthcheck, account deletion, workflow validation — tous verts ; builds smoke réussis avant l'échec ABI.
+- **Éléments NON VÉRIFIÉS / BLOQUÉS :** résultat du job Android après `c3dcdee` en attente.
+- **Actions restantes :** confirmer le vert du job Android, puis fusion #34 avec autorisation ; brouillons et #24 toujours ouverts.
+- **Impact :** `build.gradle.kts` filtre les ABIs seulement quand `-Ptarget-platform` est passé — les builds locaux/release conservent tous les ABIs.
+
+### 2026-12-30 (suite 2) — abiFilters : `+=` insuffisant, le plugin Flutter pré-remplit le set
+- **Type :** correction CI.
+- **Acteur :** Devin (session Devin Desktop).
+- **Issue / PR :** PR #34 — job Android release encore rouge après `c3dcdee`.
+- **Branche / commit :** `feature/kotlin-parity-integration` (`2e40000`).
+- **Fichiers concernés :** `android/app/build.gradle.kts`.
+- **Constats CONFIRMÉS :** après `c3dcdee`, `copyJniLibsflutterBuildSmoke` passait bien en arm64-only (`libapp.so` armeabi-v7a/x86_64 « removed ») mais l'APK audité gardait 3 ABIs — ce sont les **`libflutter.so`** des autres archs. Cause racine : le plugin Gradle Flutter **pré-remplit `ndk.abiFilters`** avec toutes les ABIs → `abiFilters += "arm64-v8a"` n'ajoutait qu'un doublon dans le set. Diagnostic prouvé localement : `printAndroidDiagnosticConfig` affichait `ANDROID_ABI_FILTERS=[armeabi-v7a, arm64-v8a, x86_64]` malgré `-Ptarget-platform=android-arm64`.
+- **Fix :** `abiFilters.clear(); abiFilters += abi` (la propriété est un `val`, non réassignable en KTS) — résultat vérifié local : `ANDROID_ABI_FILTERS=[arm64-v8a]` ; sans `-Ptarget-platform`, défaut Flutter inchangé (tous ABIs — builds locaux/release intacts).
+- **Validations VALIDÉES :** reproduction + fix validés localement via `:app:printAndroidDiagnosticConfig` (valeurs `ANDROID_TARGET_PLATFORM` / `ANDROID_ABI_FILTERS` désormais imprimées pour le debug CI).
+- **Actions restantes :** attendre le job Android ; si vert → PR #34 complètement verte → fusion sur autorisation.
