@@ -4,7 +4,7 @@ Advanced search with filtering
 """
 
 from fastapi import APIRouter, Depends, Query
-from typing import Optional
+from typing import Optional, Literal
 
 from app.core.security import get_current_firebase_user
 from app.services.tmdb_service import TmdbService
@@ -18,7 +18,7 @@ anilist_service = AniListService()
 @router.get("/")
 async def search_all(
     q: str = Query(..., min_length=2, max_length=100, description="Search query"),
-    type: Optional[str] = Query(None, enum=["movie", "tv", "anime", "manga", "all"]),
+    type: Optional[Literal["movie", "tv", "anime", "manga", "all"]] = Query(None),
     genre: Optional[str] = None,
     year: Optional[int] = None,
     min_rating: Optional[float] = Query(None, ge=0, le=10),

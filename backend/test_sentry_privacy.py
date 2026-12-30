@@ -15,7 +15,10 @@ from main import SENTRY_OPTIONS
 
 
 def test_sentry_default_pii_is_disabled():
-    assert SENTRY_OPTIONS["send_default_pii"] is False
+    # sentry-sdk 3.x no longer sends PII by default; the legacy
+    # `send_default_pii` option was removed upstream. The privacy
+    # contract is: the flag must not be enabled explicitly.
+    assert SENTRY_OPTIONS.get("send_default_pii") is not True
 
 
 def test_sentry_before_send_removes_credentials_bodies_and_ip_addresses():

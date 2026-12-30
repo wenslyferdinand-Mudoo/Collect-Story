@@ -1,3 +1,4 @@
+from typing import Literal
 """
 Collect Story - YouTube Endpoints
 Proxy for YouTube Data API v3.
@@ -15,7 +16,7 @@ router = APIRouter()
 @router.get("/trailer")
 async def get_trailer(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
-    language: str = Query(default="fr", enum=["fr", "en", "ja"], description="Preferred language for results"),
+    language: Literal["fr", "en", "ja"] = Query(default="fr", description="Preferred language for results"),
     max_results: int = Query(default=5, ge=1, le=10),
     current_user: dict = Depends(get_current_firebase_user),
 ):
@@ -74,12 +75,10 @@ async def get_video_details(
 @router.get("/content")
 async def get_content_videos(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
-    category: str = Query(
-        default="trailer",
-        enum=["trailer", "interview", "making-of", "fan"],
-        description="Video category",
+    category: Literal["trailer", "interview", "making-of", "fan"] = Query(
+        default="trailer", description="Video category"
     ),
-    language: str = Query(default="fr", enum=["fr", "en", "ja"]),
+    language: Literal["fr", "en", "ja"] = Query(default="fr"),
     max_results: int = Query(default=5, ge=1, le=10),
     current_user: dict = Depends(get_current_firebase_user),
 ):

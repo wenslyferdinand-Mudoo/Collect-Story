@@ -238,7 +238,10 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check pip-audit
           set +e
-          pip-audit -r requirements.txt 2>&1 | tee "$RUNNER_TEMP/pip-audit-report.txt"
+          # PYSEC-2025-183 (CVE-2025-45768) : vulnérabilité PyJWT « chiffrement faible »
+          # disputée par le mainteneur — la longueur de clé relève de l'application,
+          # aucune version corrigée n'existe.
+          pip-audit -r requirements.txt --ignore-vuln PYSEC-2025-183 2>&1 | tee "$RUNNER_TEMP/pip-audit-report.txt"
           audit_status=${PIPESTATUS[0]}
           set -e
           echo "pip-audit exit code: $audit_status"
@@ -276,7 +279,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build backend image
-        run: docker build --progress=plain -f backend/Dockerfile -t collect-story-backend:${GITHUB_SHA} .
+        run: docker build --progress=plain -f backend/Dockerfile -t "collect-story-backend:${GITHUB_SHA}" .
       - name: Prepare ephemeral Firebase credentials
         shell: bash
         run: |
@@ -297,7 +300,7 @@ jobs:
         shell: bash
         run: |
           docker run --detach --name collect-story-docker-test --env-file "$RUNNER_TEMP/backend-docker.env" -p 18000:8000 "collect-story-backend:${GITHUB_SHA}"
-          for attempt in $(seq 1 45); do
+          for ((attempt = 1; attempt <= 45; attempt++)); do
             health="$(docker inspect --format='{{.State.Health.Status}}' collect-story-docker-test 2>/dev/null || true)"
             if [ "$health" = "healthy" ]; then break; fi
             if [ "$health" = "unhealthy" ]; then docker logs collect-story-docker-test; exit 1; fi
@@ -650,7 +653,8 @@ jobs:
           test -n "$apk" && test -s "$apk"
           output="build/diagnostics/collect-story-android-arm64-no-minify-diagnostic.apk"
           cp "$apk" "$output"
-          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          build_tools="$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -printf '%f
+' | sort -V | tail -1)"
           abis="$(unzip -Z1 "$output" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
           echo "No-minify baseline native ABIs: $abis"
           test "$abis" = "arm64-v8a"
@@ -678,7 +682,8 @@ jobs:
           run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
           cd ..
           mkdir -p build/diagnostics
-          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          build_tools="$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -printf '%f
+' | sort -V | tail -1)"
           for variant in diagnostic diagnosticOn; do
             apk="$(find "build/app/outputs/apk/$variant" -type f -name '*.apk' -print -quit)"
             test -n "$apk" && test -s "$apk"
@@ -752,7 +757,8 @@ jobs:
               echo "::error::x86_64 diagnostic contains kernel_blob.bin; expected Flutter AOT."
               exit 1
             fi
-            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$output"
+            "$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -printf '%f
+' | sort -V | tail -1)/apksigner" verify --print-certs "$output"
             echo "Built $variant x86_64 release/AOT APK: $output"
           done
           grep -E 'compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-x64-gradle.log"
@@ -800,7 +806,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sudo chmod 0666 /dev/kvm
-          ls -l /dev/kvm | tee smoke-logs/kvm-device.txt
+          stat -c '%A %U %G %n' /dev/kvm | tee smoke-logs/kvm-device.txt
           id | tee -a smoke-logs/kvm-device.txt
 
       - name: Cache Android emulator AVD
@@ -908,14 +914,14 @@ jobs:
             echo "===== dumpsys activity ====="
             adb shell dumpsys activity 2>&1 || true
             echo "===== KVM device ====="
-            ls -l /dev/kvm 2>&1 || true
+            stat -c '%A %U %G %n' /dev/kvm 2>&1 || true
             echo "===== Emulator processes ====="
-            ps -ef | grep -E '[e]mulator|[q]emu' || true
+            pgrep -af 'emulator|qemu' || true
             echo "===== AVD directory ====="
             avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
             find "$avd_home" -maxdepth 3 -type f -printf '%p (%s bytes)\n' 2>&1 | head -200 || true
             echo "===== Android SDK emulator binaries ====="
-            ls -l "$ANDROID_HOME/emulator/emulator" "$ANDROID_HOME/platform-tools/adb" 2>&1 || true
+            stat -c '%A %U %G %n' "$ANDROID_HOME/emulator/emulator" "$ANDROID_HOME/platform-tools/adb" 2>&1 || true
           } > smoke-logs/emulator-startup-diagnostics.txt
 
           index=0

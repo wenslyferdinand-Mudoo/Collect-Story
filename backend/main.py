@@ -103,7 +103,6 @@ def _sentry_before_send(event, hint):
 
 
 SENTRY_OPTIONS = {
-    "send_default_pii": False,
     "before_send": _sentry_before_send,
 }
 

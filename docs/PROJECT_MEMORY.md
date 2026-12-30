@@ -448,3 +448,18 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 - **Actions réalisées :** 5 PR fusionnées, 1 PR créée, 2 commits locaux (`e804d47`, `61b13d7`), correctifs titre/KPI/palette.
 - **Actions restantes :** surveiller les checks #34, traiter #24 (6 échecs) et les brouillons avec le propriétaire, porter les écarts restants de la référence (corbeille, avatar galerie, vérification e-mail).
 - **Impact :** aucune donnée ni schéma modifiés ; main reçoit les corrections sécurité/build des PR fusionnées.
+
+### 2026-12-30 — Réparation CI PR #34 : lockfile, shellcheck, LOT 4A dépendances
+- **Type :** correction CI / dette.
+- **Acteur :** Devin (session Devin Desktop).
+- **Issue / PR :** PR #34 — 4 checks en échec diagnostic : `Validate workflows` (7 shellcheck), `Flutter analyze + test` (`duplicate_definition`), `Android release` (`--enforce-lockfile`), `pip-audit` (178 vulns).
+- **Branche / commit :** `feature/kotlin-parity-integration` (correctifs à pousser).
+- **Fichiers concernés :** `lib/core/constants/env_config.dart` (doublon `firestoreDatabaseId` supprimé — artefact du merge de main), `.github/workflows/ci.yml` (SC2086 quoting, SC2034 boucle arithmétique, 4×SC2012 `ls`→`find`/`stat`, SC2009 `ps|grep`→`pgrep`, `--ignore-vuln PYSEC-2025-183`), `pubspec.lock` (régénéré sous Flutter **3.50.3** : `clock` 1.1.3, `stack_trace` 1.12.2, `test_api` 0.7.14, **+ `listen` 1.0.1** nouvelle transitive du framework), `backend/requirements.txt` (modernisation complète), `main.py` (`send_default_pii` retiré — supprimé dans sentry-sdk 3.x, PII off par défaut), `test_sentry_privacy.py`, `app/api/v1/endpoints/{content,search,youtube}.py` (`Query(enum=)` supprimé upstream → `Literal[...]` ×9 sites).
+- **Constats CONFIRMÉS :** `test_api` est pinné en version exacte des deux côtés (0.7.12 sous 3.47.9 / 0.7.14 sous 3.50.3) — un seul lockfile ne peut servir les deux SDK → SDK local épinglé sur **3.50.3** (checkout du tag, `C:\src\flutter`). `python-jose`, `aiohttp`, `python-multipart`, `slowapi`, `fastapi-limiter` inutilisés dans le code → supprimés (élimine aussi `ecdsa` transitif et ~15 vulns). `firebase-admin 7.8.0` épingle `httpx==0.28.1`. CVE-2025-45768 (PyJWT) **disputée**, aucune version corrigée → ignore justifié dans le job.
+- **Validations VALIDÉES :** pip-audit local : **« No known vulnerabilities found »** ; flake8 clean ; pytest sur pile neuve : **68 passés, 3 ignorés** (venv audit + venv prod) ; backend relancé sur la nouvelle pile, `/health` 200.
+- **Problèmes détectés :** disque C: à 99 % pendant le build ; avertissements Gradle 9.3.1/AGP 9.1.1/Kotlin 2.4.10 « bientôt abandonnés » (non bloquants).
+- **Éléments NON VÉRIFIÉS / BLOQUÉS :** résultat CI après push ; build APK sous 3.50.3 en cours.
+- **Décision :** LOT 4A (dépendances, documenté BLOQUÉ §38.3) débloqué et appliqué dans cette branche plutôt qu'une PR dédiée — les vulns bloquaient le check #34.
+- **Actions réalisées :** 3 échecs corrigés (doublon, lockfile, shellcheck×7), pile Python modernisée (13 paquets vulnérables → 0 vuln).
+- **Actions restantes :** pousser, surveiller les checks, installer l'APK 3.50.3 sur S9+, bump Gradle/AGP/Kotlin (avertissements de dépréciation), traiter #24 et les brouillons.
+- **Impact :** `requirements.txt` changé en profondeur — déployer nécessite `pip install -r`; aucune donnée ni schéma modifiés ; `Query(enum=)` → `Literal` conserve la validation 422.

@@ -3,7 +3,7 @@ Collect Story - Content Endpoints
 Proxy to TMDb and AniList APIs with caching
 """
 
-from typing import Optional
+from typing import Optional, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -82,8 +82,8 @@ async def _catalog_fallback_results(media_type: str = "all") -> list:
 
 @router.get("/trending")
 async def get_trending(
-    media_type: str = Query(default="all", enum=["all", "movie", "tv"]),
-    time_window: str = Query(default="week", enum=["day", "week"]),
+    media_type: Literal["all", "movie", "tv"] = Query(default="all"),
+    time_window: Literal["day", "week"] = Query(default="week"),
     page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -112,7 +112,7 @@ async def get_trending(
 @router.get("/search")
 async def search_content(
     query: str = Query(..., min_length=2, max_length=100),
-    media_type: Optional[str] = Query(default=None, enum=["movie", "tv", "anime", "manga"]),
+    media_type: Optional[Literal["movie", "tv", "anime", "manga"]] = Query(default=None),
     page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -502,7 +502,7 @@ async def get_manga_recommendations(
 
 @router.get("/popular")
 async def get_popular_content(
-    media_type: str = Query(default="movie", enum=["movie", "tv"]),
+    media_type: Literal["movie", "tv"] = Query(default="movie"),
     page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -526,7 +526,7 @@ async def get_popular_content(
 
 @router.get("/top-rated")
 async def get_top_rated_content(
-    media_type: str = Query(default="movie", enum=["movie", "tv"]),
+    media_type: Literal["movie", "tv"] = Query(default="movie"),
     page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
@@ -553,14 +553,14 @@ async def get_top_rated_content(
 
 @router.get("/discover")
 async def discover_content(
-    media_type: str = Query(..., enum=["movie", "tv"]),
+    media_type: Literal["movie", "tv"] = Query(...),
     genre: Optional[str] = None,
     year: Optional[int] = None,
-    sort_by: str = Query(default="popularity.desc", enum=[
+    sort_by: Literal[
         "popularity.desc", "popularity.asc",
         "vote_average.desc", "vote_average.asc",
-        "release_date.desc", "release_date.asc"
-    ]),
+        "release_date.desc", "release_date.asc",
+    ] = Query(default="popularity.desc"),
     page: int = Query(default=1, ge=1, le=500),
     current_user: dict = Depends(get_current_firebase_user)
 ):
