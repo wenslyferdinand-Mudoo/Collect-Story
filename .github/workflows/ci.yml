@@ -644,9 +644,11 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/gradle-network-retry.sh"
-          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          dart_defines="$(python -c 'import base64,json; print(",".join(base64.b64encode(f"{k}={v}".encode()).decode() for k, v in json.load(open("firebase.defines.json")).items()))')"
+          gradle_define_args=()
+          if [ -n "$dart_defines" ]; then gradle_define_args+=("-Pdart-defines=$dart_defines"); fi
           cd android
-          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleSmoke --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/arm64-no-minify-gradle.log"
+          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleSmoke --no-daemon -Ptarget-platform=android-arm64 "${gradle_define_args[@]}" 2>&1 | tee "$RUNNER_TEMP/arm64-no-minify-gradle.log"
           cd ..
           mkdir -p build/diagnostics
           apk="$(find build/app/outputs/apk/smoke -type f -name '*.apk' -print -quit)"
@@ -676,9 +678,11 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/gradle-network-retry.sh"
-          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          dart_defines="$(python -c 'import base64,json; print(",".join(base64.b64encode(f"{k}={v}".encode()).decode() for k, v in json.load(open("firebase.defines.json")).items()))')"
+          gradle_define_args=()
+          if [ -n "$dart_defines" ]; then gradle_define_args+=("-Pdart-defines=$dart_defines"); fi
           cd android
-          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
+          run_with_network_retry ./gradlew --info :app:printAndroidDiagnosticConfig :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-arm64 "${gradle_define_args[@]}" 2>&1 | tee "$RUNNER_TEMP/diagnostic-arm64-gradle.log"
           cd ..
           mkdir -p build/diagnostics
           build_tools="$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -exec basename {} + | sort -V | tail -1)"
@@ -733,9 +737,11 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/gradle-network-retry.sh"
-          dart_defines="$(python -c 'import base64; print(base64.b64encode(open("firebase.defines.json","rb").read()).decode())')"
+          dart_defines="$(python -c 'import base64,json; print(",".join(base64.b64encode(f"{k}={v}".encode()).decode() for k, v in json.load(open("firebase.defines.json")).items()))')"
+          gradle_define_args=()
+          if [ -n "$dart_defines" ]; then gradle_define_args+=("-Pdart-defines=$dart_defines"); fi
           cd android
-          run_with_network_retry ./gradlew --info :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-x64 "-Pdart-defines=$dart_defines" 2>&1 | tee "$RUNNER_TEMP/diagnostic-x64-gradle.log"
+          run_with_network_retry ./gradlew --info :app:assembleDiagnostic :app:assembleDiagnosticOn --no-daemon -Ptarget-platform=android-x64 "${gradle_define_args[@]}" 2>&1 | tee "$RUNNER_TEMP/diagnostic-x64-gradle.log"
           cd ..
           mkdir -p build/diagnostics
           for variant in diagnostic diagnosticOn; do
