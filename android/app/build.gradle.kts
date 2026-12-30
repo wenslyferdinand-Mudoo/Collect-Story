@@ -65,14 +65,15 @@ android {
 
         // Honour Flutter's -Ptarget-platform flag for native libs too: the CI
         // single-ABI diagnostic builds must not ship other archs' libflutter.so.
-        ndk {
-            when (project.findProperty("target-platform") as? String) {
-                "android-arm" -> abiFilters += "armeabi-v7a"
-                "android-arm64" -> abiFilters += "arm64-v8a"
-                "android-x86" -> abiFilters += "x86"
-                "android-x64" -> abiFilters += "x86_64"
-            }
-        }
+        // The Flutter Gradle plugin pre-populates abiFilters with every ABI, so
+        // the filter must be replaced, not appended to.
+        when (project.findProperty("target-platform") as? String) {
+            "android-arm" -> "armeabi-v7a"
+            "android-arm64" -> "arm64-v8a"
+            "android-x86" -> "x86"
+            "android-x64" -> "x86_64"
+            else -> null
+        }?.let { abi -> ndk { abiFilters.clear(); abiFilters += abi } }
     }
 
     signingConfigs {
@@ -164,5 +165,7 @@ tasks.register("printAndroidDiagnosticConfig") {
         println("ANDROID_DIAGNOSTIC_OFF_SHRINK_RESOURCES=${diagnosticOff.isShrinkResources}")
         println("ANDROID_DIAGNOSTIC_ON_MINIFY=${diagnosticOn.isMinifyEnabled}")
         println("ANDROID_DIAGNOSTIC_ON_SHRINK_RESOURCES=${diagnosticOn.isShrinkResources}")
+        println("ANDROID_TARGET_PLATFORM=${project.findProperty("target-platform")}")
+        println("ANDROID_ABI_FILTERS=${android.defaultConfig.ndk.abiFilters}")
     }
 }
