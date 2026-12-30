@@ -104,8 +104,8 @@ run_smoke() {
 
 run_smoke r8 artifacts/r8/app-release.apk
 run_smoke no-minify artifacts/no-minify/app-smoke.apk
-run_smoke impeller-off artifacts/impeller-off/app-diagnostic.apk
-run_smoke impeller-on artifacts/impeller-on/app-diagnosticOn.apk
+run_smoke impeller-off artifacts/impeller-off/collect-story-android-x86_64-impeller-off-smoke.apk
+run_smoke impeller-on artifacts/impeller-on/collect-story-android-x86_64-impeller-on-smoke.apk
 
 {
   echo "API=$API_LABEL"

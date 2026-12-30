@@ -765,6 +765,20 @@ jobs:
             echo "Built $variant x86_64 release/AOT APK: $output"
           done
           grep -E 'compileFlutterBuild(Diagnostic|DiagnosticOn)|-dBuildMode=release|BuildMode=release' "$RUNNER_TEMP/diagnostic-x64-gradle.log"
+      - name: Upload x86_64 Impeller-off emulator smoke APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-off-smoke
+          path: build/diagnostics/collect-story-android-x86_64-impeller-off-smoke.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload x86_64 Impeller-on emulator smoke APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: collect-story-android-x86_64-impeller-on-smoke
+          path: build/diagnostics/collect-story-android-x86_64-impeller-on-smoke.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload signed Android App Bundle
         if: steps.release_secrets.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -832,16 +846,6 @@ jobs:
           name: collect-story-android-smoke-no-minify-apk
           path: artifacts/no-minify
 
-      - name: Download Impeller-off diagnostic APK for emulator
-        uses: actions/download-artifact@v4
-        with:
-          name: collect-story-android-x86_64-impeller-off-smoke
-          path: artifacts/impeller-off
-      - name: Download Impeller-on diagnostic APK for emulator
-        uses: actions/download-artifact@v4
-        with:
-          name: collect-story-android-x86_64-impeller-on-smoke
-          path: artifacts/impeller-on
       - name: Download Impeller-off diagnostic APK for emulator
         uses: actions/download-artifact@v4
         with:
