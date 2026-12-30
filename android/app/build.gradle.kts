@@ -62,6 +62,17 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Honour Flutter's -Ptarget-platform flag for native libs too: the CI
+        // single-ABI diagnostic builds must not ship other archs' libflutter.so.
+        ndk {
+            when (project.findProperty("target-platform") as? String) {
+                "android-arm" -> abiFilters += "armeabi-v7a"
+                "android-arm64" -> abiFilters += "arm64-v8a"
+                "android-x86" -> abiFilters += "x86"
+                "android-x64" -> abiFilters += "x86_64"
+            }
+        }
     }
 
     signingConfigs {
