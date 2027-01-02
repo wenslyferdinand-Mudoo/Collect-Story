@@ -242,3 +242,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | CTA min. 48dp, état désactivé et action sémantique | VALIDÉ en tests |
 | Suite Flutter | 33/33 VALIDÉS ; analyse 0 erreur et 0 avertissement |
 | Aperçu rendu véritable / catalogue réel / appareil | Aperçu synthétique VALIDÉ ; catalogue et appareil NON VÉRIFIÉS |
+
+### 2027-01-01 — Lot J : confidentialité collection Flutter
+| Contrôle | Statut |
+|---|---|
+| Cache historique global et compte différent | Défaut reproduit, cache ancien intact ; correctif VALIDÉ |
+| Isolation UID, déconnexion, réponse tardive, résultat d'un tiers | VALIDÉ en tests locaux synthétiques |
+| Requête Firebase liée au propriétaire, Firebase absent | VALIDÉ en test Dio, 0 réseau |
+| Suite Flutter | 40/40 VALIDÉS ; analyse 0 erreur/0 avertissement |
+| Auth/Firestore physiques, cache recherche, stockage chiffré | NON VÉRIFIÉ / à traiter |

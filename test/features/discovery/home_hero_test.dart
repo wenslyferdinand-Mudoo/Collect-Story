@@ -50,7 +50,7 @@ class _Discovery extends DiscoveryNotifier {
 
 class _Collection extends CollectionNotifier {
   _Collection(List<CollectionItemEntity> items)
-      : super(_FakeApi(), cacheEnabled: false) {
+      : super(_FakeApi(), ownerId: 'qa-user', cacheEnabled: false) {
     state = CollectionState(items: items);
   }
   int added = 0;

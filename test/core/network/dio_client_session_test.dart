@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:collect_story/core/network/dio_client.dart';
 import 'package:collect_story/core/services/token_manager.dart';
+import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -130,6 +131,21 @@ class SessionAdapter implements HttpClientAdapter {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('owner-bound collection request fails closed when Firebase unavailable',
+      () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: FakeTokens()).dio
+      ..httpClientAdapter = adapter;
+    final service =
+        BackendApiService(dio: dio, expectedFirebaseUid: 'account-a');
+    await expectLater(
+      service.getUserCollections(),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
+  });
 
   test('parallel 401s share exactly one refresh and retry', () async {
     final tokens = FakeTokens();

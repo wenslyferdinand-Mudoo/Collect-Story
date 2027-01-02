@@ -7,11 +7,19 @@ import '../../../core/network/dio_client.dart';
 /// query parameters are kept in sync with the backend routers so the Flutter
 /// client never has to guess the contract.
 class BackendApiService {
-  BackendApiService({Dio? dio}) : _dio = dio ?? _sharedDio;
+  BackendApiService({Dio? dio, String? expectedFirebaseUid})
+      : _dio = dio ?? _sharedDio,
+        _expectedFirebaseUid = expectedFirebaseUid;
 
   // One interceptor/refresh coordinator for all default backend repositories.
   static final Dio _sharedDio = DioClient().dio;
   final Dio _dio;
+  final String? _expectedFirebaseUid;
+  Options? get _ownerOptions => _expectedFirebaseUid == null
+      ? null
+      : Options(
+          extra: {DioClient.expectedFirebaseUidKey: _expectedFirebaseUid},
+        );
 
   // ====================
   // Health & Status
@@ -374,6 +382,7 @@ class BackendApiService {
   }) async {
     return _dio.get<Map<String, dynamic>>(
       '/api/v1/collections/',
+      options: _ownerOptions,
       queryParameters: {
         'limit': limit,
         if (startAfter != null) 'start_after': startAfter,
@@ -389,7 +398,8 @@ class BackendApiService {
       'content_id': body['contentId'] ?? body['content_id'] ?? '',
       'content_type': body['contentType'] ?? body['content_type'] ?? 'movie',
       'title': content?['title'] ?? body['title'] ?? '',
-      'poster_url': content?['posterPath'] ?? body['posterPath'] ?? body['poster_url'],
+      'poster_url':
+          content?['posterPath'] ?? body['posterPath'] ?? body['poster_url'],
       'rating': body['rating']?.toString(),
       'memory_tags': (body['memoryTag'] as String?) != null
           ? [body['memoryTag']]
@@ -404,12 +414,16 @@ class BackendApiService {
     };
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/collections/items',
+      options: _ownerOptions,
       data: backendBody,
     );
   }
 
   Future<Response<void>> removeFromCollection(String itemId) async {
-    return _dio.delete<void>('/api/v1/collections/items/$itemId');
+    return _dio.delete<void>(
+      '/api/v1/collections/items/$itemId',
+      options: _ownerOptions,
+    );
   }
 
   Future<Response<Map<String, dynamic>>> updateCollection(
@@ -419,17 +433,25 @@ class BackendApiService {
     // The API rejects an empty title, which legacy items still have.
     return _dio.put<Map<String, dynamic>>(
       '/api/v1/collections/items/$itemId',
+      options: _ownerOptions,
       data: body['title'] == '' ? ({...body}..remove('title')) : body,
     );
   }
 
   Future<Response<Map<String, dynamic>>> getCollectionItem(
-      String itemId) async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/collections/items/$itemId');
+    String itemId,
+  ) async {
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/collections/items/$itemId',
+      options: _ownerOptions,
+    );
   }
 
   Future<Response<Map<String, dynamic>>> getCollectionStats() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/collections/stats');
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/collections/stats',
+      options: _ownerOptions,
+    );
   }
 
   // ====================
@@ -479,7 +501,10 @@ class BackendApiService {
   // ====================
 
   Future<Response<Map<String, dynamic>>> getGamificationStats() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/stats');
+    return _dio.get<Map<String, dynamic>>(
+      '/api/v1/gamification/stats',
+      options: _ownerOptions,
+    );
   }
 
   Future<Response<Map<String, dynamic>>> getStreakInfo() async {

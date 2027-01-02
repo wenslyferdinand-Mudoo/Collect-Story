@@ -27,6 +27,7 @@ class DioClient {
   late final Dio _dio;
   final TokenManager _tokenManager;
   static const _retryKey = 'collectStoryAuthRetried';
+  static const expectedFirebaseUidKey = 'collectStoryExpectedFirebaseUid';
   static const _firebaseUidKey = 'collectStoryFirebaseUid';
   Future<String?>? _refreshInFlight;
   String? _refreshForAccess;
@@ -60,8 +61,18 @@ class DioClient {
           if (_isAuthExchange(path)) {
             options.headers.remove('Authorization');
           } else if (_requiresFirebaseAuthentication(path)) {
+            final expectedUid = options.extra[expectedFirebaseUidKey];
             try {
               final firebaseUser = FirebaseAuth.instance.currentUser;
+              if (expectedUid != null && expectedUid != firebaseUser?.uid) {
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.cancel,
+                    message: 'Collection account changed.',
+                  ),
+                );
+              }
               if (options.extra[_retryKey] == true &&
                   options.extra[_firebaseUidKey] != firebaseUser?.uid) {
                 return handler.reject(
@@ -76,13 +87,41 @@ class DioClient {
                 options.extra[_firebaseUidKey] = firebaseUser.uid;
               }
               final firebaseToken = await firebaseUser?.getIdToken();
+              if (expectedUid != null &&
+                  FirebaseAuth.instance.currentUser?.uid != expectedUid) {
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.cancel,
+                    message: 'Collection account changed.',
+                  ),
+                );
+              }
               if (firebaseToken != null && firebaseToken.isNotEmpty) {
                 options.headers['Authorization'] = 'Bearer $firebaseToken';
               } else {
                 options.headers.remove('Authorization');
+                if (expectedUid != null) {
+                  return handler.reject(
+                    DioException(
+                      requestOptions: options,
+                      type: DioExceptionType.cancel,
+                      message: 'Collection authentication unavailable.',
+                    ),
+                  );
+                }
               }
             } catch (_) {
               options.headers.remove('Authorization');
+              if (expectedUid != null) {
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.cancel,
+                    message: 'Collection authentication unavailable.',
+                  ),
+                );
+              }
             }
           } else {
             try {

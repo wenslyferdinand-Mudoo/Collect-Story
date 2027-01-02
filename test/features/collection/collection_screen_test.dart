@@ -73,6 +73,7 @@ void main() {
     final api = PaginatedFakeBackendApiService();
     final notifier = CollectionNotifier(
       api,
+      ownerId: 'u1',
       gamification: FakeGamificationEngine(),
       cacheEnabled: false,
     );
@@ -89,6 +90,7 @@ void main() {
   test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
+      ownerId: 'u1',
       gamification: FakeGamificationEngine(),
     );
 
