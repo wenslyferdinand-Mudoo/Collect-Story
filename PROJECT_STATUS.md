@@ -472,3 +472,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Reprise Redis single-flight, fail-closed, pseudonyme, sondes | VALIDÉ tests synthétiques |
 | Suite backend | 166/166 démo ; lint fatal OK |
 | Redis réel/Lua distribué et charge | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AI : authentification et identité du quota
+| Contrôle | Statut |
+|---|---|
+| Vérification redondante, token révoqué, erreur SDK | Défauts reproduits/corrigés |
+| Preuve request-scoped liée au bearer, Firebase-only/admin | VALIDÉ tests synthétiques |
+| Suite backend | 171/171 démo ; lint fatal OK |
+| Charge réelle et admission avant auth, CI | NON VÉRIFIÉ |

@@ -280,9 +280,9 @@ def test_redis_recovery_probe_is_single_flight(monkeypatch):
 
 def test_health_probes_do_not_attempt_token_verification(monkeypatch):
     from unittest.mock import AsyncMock
-    from app.core import firebase
+    from app.core import security
     verify = AsyncMock(side_effect=AssertionError("public probe must skip verification"))
-    monkeypatch.setattr(firebase, "verify_firebase_token", verify)
+    monkeypatch.setattr(security, "verify_firebase_id_token", verify)
     with create_client(monkeypatch) as client:
         assert client.get("/health", headers={"Authorization":"Bearer synthetic"}).status_code == 200
     assert verify.await_count == 0

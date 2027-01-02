@@ -291,21 +291,19 @@ class UserContextMiddleware(BaseHTTPMiddleware):
         if request.url.path in {"/health", "/health/ready", "/docs", "/redoc", "/openapi.json"}:
             return await call_next(request)
         auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header[len("Bearer "):]
-            from app.core.firebase import verify_firebase_token
-            firebase_user = await verify_firebase_token(token)
-            if firebase_user:
-                request.state.user_id = firebase_user["uid"]
-                request.state.user_email = firebase_user.get("email")
-                request.state.auth_provider = "firebase"
-            else:
-                from app.core.security import decode_token
-                payload = decode_token(token)
-                if payload and payload.get("type") == "access":
-                    request.state.user_id = payload.get("sub")
-                    request.state.user_email = payload.get("email")
-                    request.state.auth_provider = "jwt"
+        if auth_header:
+            scheme, _, token = auth_header.partition(" ")
+            if scheme.lower() == "bearer" and token:
+                from app.core.security import get_request_authentication
+                try:
+                    user = await get_request_authentication(request, token)
+                except HTTPException:
+                    # Protected dependencies propagate the cached, controlled
+                    # authentication outage; no unverified user quota is chosen.
+                    user = None
+                if user:
+                    request.state.user_id = user["id"]
+                    request.state.auth_provider = user["auth_provider"]
         return await call_next(request)
 
 

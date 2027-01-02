@@ -86,16 +86,18 @@ def get_firestore_client():
 # ====================
 
 async def verify_firebase_token(token: str) -> Optional[Dict[str, Any]]:
-    """Verify Firebase ID token"""
+    """Reject invalid/revoked identities; report infrastructure failure separately."""
     try:
         initialize_firebase()
-        decoded_token = await run_in_threadpool(auth.verify_id_token, token, check_revoked=True)
-        return decoded_token
+    except Exception:
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from None
+    try:
+        return await run_in_threadpool(auth.verify_id_token, token, check_revoked=True)
     except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
             auth.UserDisabledError, auth.UserNotFoundError, ValueError):
         return None
     except Exception:
-        return None
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from None
 
 
 async def get_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
