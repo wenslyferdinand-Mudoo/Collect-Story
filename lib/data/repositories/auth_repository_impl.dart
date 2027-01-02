@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:dio/dio.dart';
 import 'package:dartz/dartz.dart';
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -38,6 +38,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Exposed so [AuthNotifier] can subscribe to live user-doc updates.
   FirestoreUserService get firestoreUser => _firestoreUserService;
+  String? get currentFirebaseUid => _firebaseAuth.currentUser?.uid;
 
   /// Bootstrap only the exact Firebase identity represented by an auth event.
   Future<bool> ensureCurrentUserDoc(String uid) async {
@@ -456,17 +457,24 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Reauthenticate with the provider that owns the current Firebase session.
   Future<Either<Failure, void>> reauthenticateForAccountDeletion({
+    required String expectedUid,
     String? password,
   }) async {
     final user = _firebaseAuth.currentUser;
-    if (user == null) {
-      return const Left(AuthenticationFailure(message: 'Aucun compte connecté'));
+    if (user == null || user.uid != expectedUid) {
+      return const Left(
+        AuthenticationFailure(
+          message: 'Le compte a changé. Confirmez de nouveau.',
+        ),
+      );
     }
     try {
       final providers = user.providerData.map((p) => p.providerId).toSet();
       if (providers.contains('password')) {
         if (password == null || password.isEmpty || user.email == null) {
-          return const Left(AuthenticationFailure(message: 'Mot de passe requis.'));
+          return const Left(
+            AuthenticationFailure(message: 'Mot de passe requis.'),
+          );
         }
         final credential = EmailAuthProvider.credential(
           email: user.email!,
@@ -476,36 +484,77 @@ class AuthRepositoryImpl implements AuthRepository {
       } else if (providers.contains('google.com')) {
         final googleUser = await _googleSignIn.signIn();
         if (googleUser == null) {
-          return const Left(AuthenticationFailure(message: 'Réauthentification Google annulée.'));
+          return const Left(
+            AuthenticationFailure(
+              message: 'Réauthentification Google annulée.',
+            ),
+          );
+        }
+        if (currentFirebaseUid != expectedUid) {
+          return const Left(
+            AuthenticationFailure(
+              message: 'Le compte a changé. Confirmez de nouveau.',
+            ),
+          );
         }
         final googleAuth = await googleUser.authentication;
+        if (currentFirebaseUid != expectedUid) {
+          return const Left(
+            AuthenticationFailure(
+              message: 'Le compte a changé. Confirmez de nouveau.',
+            ),
+          );
+        }
         final credential = GoogleAuthProvider.credential(
           accessToken: googleAuth.accessToken,
           idToken: googleAuth.idToken,
         );
         await user.reauthenticateWithCredential(credential);
       } else {
-        return const Left(AuthenticationFailure(
-          message: 'Fournisseur de connexion non pris en charge pour la réauthentification.',
-        ));
+        return const Left(
+          AuthenticationFailure(
+            message:
+                'Fournisseur de connexion non pris en charge pour la réauthentification.',
+          ),
+        );
+      }
+      if (currentFirebaseUid != expectedUid) {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Le compte a changé. Confirmez de nouveau.',
+          ),
+        );
       }
       await user.getIdToken(true);
+      if (currentFirebaseUid != expectedUid) {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Le compte a changé. Confirmez de nouveau.',
+          ),
+        );
+      }
       return const Right(null);
     } on FirebaseAuthException catch (e) {
       return Left(_mapFirebaseAuthError(e));
     } catch (e) {
-      return Left(AuthenticationFailure(message: 'Réauthentification impossible: $e'));
+      return Left(
+        AuthenticationFailure(message: 'Réauthentification impossible: $e'),
+      );
     }
   }
 
   /// Delete the account through the trusted backend cascade.
   /// Firestore documents are never deleted directly by the client.
-  Future<Either<Failure, void>> deleteAccount() async {
+  Future<Either<Failure, void>> deleteAccount({
+    required String expectedUid,
+  }) async {
     try {
       final user = _firebaseAuth.currentUser;
-      if (user == null) {
+      if (user == null || user.uid != expectedUid) {
         return const Left(
-          AuthenticationFailure(message: 'Aucun compte connecté'),
+          AuthenticationFailure(
+            message: 'Le compte a changé. Confirmez de nouveau.',
+          ),
         );
       }
       final uid = user.uid;
@@ -518,25 +567,62 @@ class AuthRepositoryImpl implements AuthRepository {
           AuthenticationFailure(message: 'Session Firebase invalide.'),
         );
       }
-      await _backendApi.deleteMyAccount();
+      if (currentFirebaseUid != uid) {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Le compte a changé. Confirmez de nouveau.',
+          ),
+        );
+      }
+      final previousRefresh = await _tokenManager.getRefreshToken();
+      if (currentFirebaseUid != uid) {
+        return const Left(
+          AuthenticationFailure(
+            message: 'Le compte a changé. Confirmez de nouveau.',
+          ),
+        );
+      }
+      final response =
+          await _backendApi.deleteMyAccount(expectedFirebaseUid: uid);
+      if (response.statusCode != 200 || response.data?['deleted'] != true) {
+        return const Left(
+          ServerFailure(
+            message: 'Suppression non confirmée par le serveur.',
+          ),
+        );
+      }
 
       // The backend has deleted Firestore ownership data and Firebase Auth.
       // Clear local state only after it confirms success.
-      await _tokenManager.clearTokens();
-      try {
-        await _googleSignIn.signOut();
-      } catch (error) {
-        _logger.w('Google Sign-In local cleanup failed after account deletion: $error');
+      if (currentFirebaseUid != null && currentFirebaseUid != uid) {
+        return const Right(null); // A confirmed deleted; do not sign out B.
       }
-      await _firebaseAuth.signOut();
-      _logger.w('[Auth] Account permanently deleted by backend: $uid');
+      try {
+        if (previousRefresh != null) {
+          await _tokenManager.clearTokensIfRefreshMatches(previousRefresh);
+        }
+        if (currentFirebaseUid == uid) {
+          try {
+            await _googleSignIn.signOut();
+          } catch (_) {
+            _logger.w(
+              'Google Sign-In local cleanup failed after account deletion',
+            );
+          }
+          if (currentFirebaseUid == uid) await _firebaseAuth.signOut();
+        }
+      } catch (_) {
+        _logger.w('[Auth] remote deletion confirmed; local cleanup incomplete');
+      }
+      _logger.w('[Auth] Account deletion confirmed by backend');
       return const Right(null);
     } on FirebaseAuthException catch (e) {
       _logger.e('deleteAccount FirebaseAuthException: ${e.code}');
       if (e.code == 'requires-recent-login') {
         return const Left(
           AuthenticationFailure(
-            message: 'Pour supprimer votre compte, reconnectez-vous puis réessayez.',
+            message:
+                'Pour supprimer votre compte, reconnectez-vous puis réessayez.',
           ),
         );
       }
@@ -549,14 +635,16 @@ class AuthRepositoryImpl implements AuthRepository {
       if (detail == 'requires-recent-login') {
         return const Left(
           AuthenticationFailure(
-            message: 'Session trop ancienne. Reconnectez-vous avant de supprimer votre compte.',
+            message:
+                'Session trop ancienne. Reconnectez-vous avant de supprimer votre compte.',
           ),
         );
       }
       _logger.e('Backend account deletion failed: ${e.message}');
       return Left(
         ServerFailure(
-          message: detail ?? 'Le serveur n’a pas pu terminer la suppression. Réessayez.',
+          message: detail ??
+              'Le serveur n’a pas pu terminer la suppression. Réessayez.',
         ),
       );
     } catch (e) {

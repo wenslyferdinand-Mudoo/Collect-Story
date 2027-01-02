@@ -74,8 +74,18 @@ class BackendApiService {
     return _dio.get<Map<String, dynamic>>('/api/v1/users/me');
   }
 
-  Future<Response<Map<String, dynamic>>> deleteMyAccount() async {
-    return _dio.delete<Map<String, dynamic>>('/api/v1/users/me');
+  Future<Response<Map<String, dynamic>>> deleteMyAccount({
+    required String expectedFirebaseUid,
+  }) async {
+    if (expectedFirebaseUid.isEmpty) {
+      throw StateError('Expected account is required.');
+    }
+    return _dio.delete<Map<String, dynamic>>(
+      '/api/v1/users/me',
+      options: Options(
+        extra: {DioClient.expectedFirebaseUidKey: expectedFirebaseUid},
+      ),
+    );
   }
 
   Future<Response<Map<String, dynamic>>> updateMyProfile({

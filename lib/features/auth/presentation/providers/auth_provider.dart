@@ -42,8 +42,8 @@ class AuthState {
 
   factory AuthState.loading() => const AuthState._(status: AuthStatus.loading);
 
-  factory AuthState.authenticated(UserEntity user) =>
-      AuthState._(status: AuthStatus.authenticated, user: user);
+  factory AuthState.authenticated(UserEntity user, {String? error}) =>
+      AuthState._(status: AuthStatus.authenticated, user: user, error: error);
 
   factory AuthState.unauthenticated() =>
       const AuthState._(status: AuthStatus.unauthenticated);
@@ -60,7 +60,7 @@ class AuthState {
   bool get isAuthenticated =>
       status == AuthStatus.authenticated && user != null;
   bool get isUnauthenticated => status == AuthStatus.unauthenticated;
-  bool get hasError => status == AuthStatus.error;
+  bool get hasError => error != null;
 
   /// True while we are still waiting for Firebase to emit its first event.
   /// The router uses this to keep the user on splash and avoid race
@@ -95,6 +95,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   StreamSubscription<UserEntity?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _firestoreSub;
   int _profileEpoch = 0;
+  bool _deletionInProgress = false;
 
   bool _ownsProfile(int epoch, String uid) =>
       mounted &&
@@ -182,6 +183,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           try {
             state = AuthState.authenticated(
               _authRepository.mergeWithFirestoreData(state.user!, data),
+              error: state.error,
             );
           } catch (_) {
             _logger.w('[Auth] invalid profile data ignored');
@@ -339,8 +341,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// back to `unauthenticated` when truly no user is signed in.
   void clearError() {
     if (!state.hasError) return;
-    final fb = FirebaseAuth.instance.currentUser;
-    if (fb != null && state.user != null) {
+    final uid = _authRepository.currentFirebaseUid;
+    if (uid != null && state.user?.id == uid) {
       state = AuthState.authenticated(state.user!);
     } else {
       state = AuthState.unauthenticated();
@@ -376,38 +378,78 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Permanently delete the current user account (Firestore doc + Firebase
   /// Auth identity). Required for App Store / Play Store compliance.
-  Future<bool> deleteAccount({String? password}) async {
-    _logger.w('[Auth] deleteAccount initiated');
+  Future<bool> deleteAccount({
+    required String expectedUid,
+    String? password,
+  }) async {
+    final previous = state.user;
+    if (_deletionInProgress ||
+        previous == null ||
+        previous.id != expectedUid ||
+        _authRepository.currentFirebaseUid != expectedUid) {
+      return false;
+    }
+    _deletionInProgress = true;
+    _logger.w('[Auth] account deletion initiated');
     _invalidateProfile();
     state = AuthState.loading();
-    var result = await _authRepository.deleteAccount();
-    final needsRecentLogin = result.fold(
-      (failure) =>
-          failure.message.toLowerCase().contains('session trop ancienne') ||
-          failure.message.toLowerCase().contains('reconnectez-vous'),
-      (_) => false,
-    );
-    if (needsRecentLogin) {
-      final reauth = await _authRepository.reauthenticateForAccountDeletion(
-        password: password,
-      );
-      final reauthFailure = reauth.fold((failure) => failure, (_) => null);
-      if (reauthFailure != null) {
-        state = AuthState.error(reauthFailure.message);
-        return false;
-      }
-      result = await _authRepository.deleteAccount();
+    bool sameAccount() =>
+        mounted &&
+        _authRepository.currentFirebaseUid == expectedUid &&
+        (state.user == null || state.user?.id == expectedUid);
+    void failure(String message) {
+      if (!sameAccount()) return;
+      final latest = state.user?.id == expectedUid ? state.user! : previous;
+      _invalidateProfile();
+      state = AuthState.authenticated(latest, error: message);
+      unawaited(_attachProfile(latest, _profileEpoch));
     }
-    return result.fold(
-      (failure) {
-        state = AuthState.error(failure.message);
-        return false;
-      },
-      (_) {
-        state = AuthState.unauthenticated();
-        return true;
-      },
-    );
+
+    try {
+      var result =
+          await _authRepository.deleteAccount(expectedUid: expectedUid);
+      final needsRecentLogin = result.fold(
+        (failure) =>
+            failure.message.toLowerCase().contains('session trop ancienne') ||
+            failure.message.toLowerCase().contains('reconnectez-vous'),
+        (_) => false,
+      );
+      if (needsRecentLogin) {
+        if (!sameAccount()) return false;
+        final reauth = await _authRepository.reauthenticateForAccountDeletion(
+          expectedUid: expectedUid,
+          password: password,
+        );
+        if (!sameAccount()) return false;
+        final reauthFailure = reauth.fold((failure) => failure, (_) => null);
+        if (reauthFailure != null) {
+          failure(reauthFailure.message);
+          return false;
+        }
+        result = await _authRepository.deleteAccount(expectedUid: expectedUid);
+      }
+      return result.fold(
+        (error) {
+          failure(error.message);
+          return false;
+        },
+        (_) {
+          if (mounted &&
+              (state.user == null || state.user?.id == expectedUid) &&
+              (_authRepository.currentFirebaseUid == null ||
+                  _authRepository.currentFirebaseUid == expectedUid)) {
+            _invalidateProfile();
+            state = AuthState.unauthenticated();
+          }
+          return true; // Only a successful backend response reaches this branch.
+        },
+      );
+    } catch (_) {
+      failure('Suppression impossible. Réessayez.');
+      return false;
+    } finally {
+      _deletionInProgress = false;
+    }
   }
 }
 

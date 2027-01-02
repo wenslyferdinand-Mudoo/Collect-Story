@@ -390,6 +390,9 @@ Future<void> _confirmDeleteAccount(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final expectedUid = ref.read(authProvider).user?.id;
+  if (expectedUid == null || expectedUid.isEmpty) return;
+  final notifier = ref.read(authProvider.notifier);
   final controller = TextEditingController();
   final confirmed = await showDialog<bool>(
     context: context,
@@ -452,15 +455,23 @@ Future<void> _confirmDeleteAccount(
     },
   );
 
-  if (confirmed != true || !context.mounted) return;
+  controller.dispose();
+  if (confirmed != true ||
+      !context.mounted ||
+      !notifier.mounted ||
+      ref.read(authProvider).user?.id != expectedUid) {
+    return;
+  }
 
-  var ok = await ref.read(authProvider.notifier).deleteAccount();
+  var ok = await notifier.deleteAccount(expectedUid: expectedUid);
   if (!context.mounted) return;
 
   // Ask for a password only after the backend explicitly rejects the
   // current session as too old. Google accounts launch provider reauth
   // directly from the repository and never display a password prompt.
-  if (!ok && ref.read(authProvider).error == 'Mot de passe requis.') {
+  if (!ok &&
+      ref.read(authProvider).user?.id == expectedUid &&
+      ref.read(authProvider).error == 'Mot de passe requis.') {
     final passwordController = TextEditingController();
     final password = await showDialog<String>(
       context: context,
@@ -486,20 +497,32 @@ Future<void> _confirmDeleteAccount(
       ),
     );
     passwordController.dispose();
-    if (password == null || password.isEmpty || !context.mounted) return;
-    ok =
-        await ref.read(authProvider.notifier).deleteAccount(password: password);
+    if (password == null ||
+        password.isEmpty ||
+        !context.mounted ||
+        !notifier.mounted ||
+        ref.read(authProvider).user?.id != expectedUid) {
+      return;
+    }
+    ok = await notifier.deleteAccount(
+      expectedUid: expectedUid,
+      password: password,
+    );
     if (!context.mounted) return;
   }
 
   if (ok) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Compte supprimé.')),
+      const SnackBar(content: Text('Le compte confirmé a été supprimé.')),
     );
-    context.go(AppConstants.routeLogin);
+    if (!ref.read(authProvider).isAuthenticated) {
+      context.go(AppConstants.routeLogin);
+    }
   } else {
-    final message =
-        ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
+    final auth = ref.read(authProvider);
+    final message = auth.user?.id != expectedUid
+        ? 'Le compte a changé. Procédure interrompue.'
+        : (auth.error ?? 'La suppression du compte a échoué.');
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }

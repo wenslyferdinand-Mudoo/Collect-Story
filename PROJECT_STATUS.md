@@ -268,3 +268,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Annulation, changement d'UID, bootstrap tardif et erreur du flux | VALIDÉ en tests synthétiques |
 | Suite Flutter | 49/49 VALIDÉS, analyse 0 erreur / 0 avertissement |
 | Cycle connexion, échange JWT, suppression après réauth et appareil | NON VÉRIFIÉ intégralement ; contrôles suivants |
+
+### 2027-01-01 — Lot M : sécurité suppression de compte Flutter
+| Contrôle | Statut |
+|---|---|
+| Compte changé durant obtention jeton | Défaut simulé reproduit puis corrigé |
+| UID confirmé avant/pendant réauth et appel DELETE | VALIDÉ en tests locaux sans réseau |
+| Confirmation serveur exacte et absence de nettoyage du compte suivant | VALIDÉ en tests simulés |
+| Suite Flutter | 56/56 VALIDÉS ; analyse 0 erreur / 0 avertissement |
+| Appareil physique, nettoyage local UID et concurrence SDK complète | NON VÉRIFIÉ |

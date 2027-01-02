@@ -147,6 +147,18 @@ void main() {
     expect(adapter.refreshes, 0);
   });
 
+  test('owner-bound deletion refuses to send without current Firebase identity',
+      () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: FakeTokens()).dio
+      ..httpClientAdapter = adapter;
+    final api = BackendApiService(dio: dio);
+    await expectLater(api.deleteMyAccount(expectedFirebaseUid: 'qa-a'),
+        throwsA(isA<DioException>()));
+    expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
+  });
+
   test('parallel 401s share exactly one refresh and retry', () async {
     final tokens = FakeTokens();
     final adapter = SessionAdapter()..refreshBarrier = Completer<void>();
