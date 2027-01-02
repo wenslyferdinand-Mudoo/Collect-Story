@@ -1,7 +1,7 @@
 """Quiz API. Correct answers are only read and scored on the server."""
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_firestore_client
@@ -31,7 +31,7 @@ class Quiz(BaseModel):
 
 
 class QuizSubmission(BaseModel):
-    answers: List[int] = Field(..., min_length=1, max_length=100)
+    answers: List[StrictInt] = Field(..., min_length=1, max_length=100)
     time_taken: int = Field(default=0, ge=0, le=86400)
 
 

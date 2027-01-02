@@ -224,3 +224,12 @@ Aucune production modifiée.
 | Verrou npm/Flutter, Bash CI, flake8 | VALIDÉ localement |
 | Redis réel, CI distante, APK signé, recette physique, règles déployées | NON VÉRIFIÉ |
 Les preuves de cette branche ne valent pas preuve de production. Code natif AI Studio non modifié.
+
+### 2027-01-01 — Lot G : cohérence quiz / XP
+| Contrôle | Statut |
+|---|---|
+| Deux réponses contradictoires concurrentes | Défaut reproduit puis corrigé |
+| Résultat, score et récompense cohérents dans une transaction | VALIDÉ en émulateur Firestore |
+| Historique et événement orphelin | Conservés ; reconstruction refusée |
+| Suite backend Auth + Firestore demo | 116/116 VALIDÉS |
+| Recette quiz Flutter/Kotlin sur appareil, catalogue réel | NON VÉRIFIÉ |

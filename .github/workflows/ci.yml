@@ -114,6 +114,7 @@ jobs:
           ENV: testing
           RUN_FIREBASE_EMULATOR_INTEGRATION: "1"
           RUN_AUTH_SESSION_EMULATOR: "1"
+          RUN_QUIZ_EMULATOR: "1"
           RUN_COLLECTION_REWARD_EMULATOR: "1"
           FIREBASE_PROJECT_ID: demo-collect-story-rules-test
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
@@ -124,7 +125,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: npx --yes firebase-tools@13.29.2 emulators:exec --project demo-collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py test_collection_reward_emulator.py test_auth_sessions_emulator.py"
+        run: npx --yes firebase-tools@13.29.2 emulators:exec --project demo-collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py test_collection_reward_emulator.py test_auth_sessions_emulator.py test_quiz_concurrency_emulator.py"
 
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests

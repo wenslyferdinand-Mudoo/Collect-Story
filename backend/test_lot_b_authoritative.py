@@ -140,12 +140,7 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
             {"options": ["c", "d"], "correct_answer": 0},
         ]
     })
-    awarded = []
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
-    def award(uid, source, source_id, amount, **kwargs):
-        awarded.append((uid, source, source_id, amount))
-        return {"awardedXp": amount, "totalXp": 10, "leveledUp": False}
-    monkeypatch.setattr(gamification, "award_verified_event", award)
+    install_fake_transactions(monkeypatch, client)
     monkeypatch.setattr(gamification, "check_and_unlock_badges", lambda uid: [])
     monkeypatch.setattr(gamification, "record_activity", lambda uid: {})
 
@@ -154,8 +149,11 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
     assert result["score"] == 100
     assert result["correct_answers"] == 2
     assert repeated["score"] == 100
-    assert len(awarded) == 1
-    assert awarded[0] == ("alice", "quiz_completion", "quiz-1", gamification.QUIZ_XP_MAX)
+    event = client.collection("users").document("alice").collection("xpHistory").document(
+        gamification.event_document_id("quiz_completion", "quiz-1"),
+    ).get().to_dict()
+    assert event["awardedXp"] == gamification.QUIZ_XP_MAX
+    assert client.collection("users").document("alice").get().to_dict()["perfectQuizCount"] == 1
 
 
 def test_quiz_rejects_out_of_range_answers(monkeypatch):
@@ -163,7 +161,7 @@ def test_quiz_rejects_out_of_range_answers(monkeypatch):
     client.collection("quizzes").document("quiz-1").set({
         "questions": [{"options": ["a"], "correct_answer": 0}]
     })
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
+    install_fake_transactions(monkeypatch, client)
     with pytest.raises(ValueError):
         gamification.complete_verified_quiz("alice", "quiz-1", [999])
 
@@ -504,3 +502,26 @@ def test_500_unverified_content_ids_never_create_items_or_rewards(monkeypatch):
 
     assert db.created == 0
     assert awards == []
+
+
+def test_quiz_input_cannot_coerce_boolean_or_string_answers():
+    from pydantic import ValidationError
+    from app.api.v1.endpoints.quiz import QuizSubmission
+
+    for answer in (True, "1", 1.5):
+        with pytest.raises(ValidationError):
+            QuizSubmission(answers=[answer])
+    assert QuizSubmission(answers=[0, 1]).answers == [0, 1]
+
+
+def test_quiz_rejects_malformed_answer_key_and_unscored_reward(monkeypatch):
+    client = FakeClient()
+    client.collection("quizzes").document("malformed").set({
+        "questions": [{"options": ["a", "b"], "correct_answer": 5}],
+    })
+    install_fake_transactions(monkeypatch, client)
+    with pytest.raises(ValueError):
+        gamification.complete_verified_quiz("alice", "malformed", [0])
+    with pytest.raises(ValueError):
+        gamification.award_verified_event("alice", "quiz_completion", "malformed", 50)
+    assert not client.collection("userQuizResults").document("alice").collection("results").document("malformed").get().exists

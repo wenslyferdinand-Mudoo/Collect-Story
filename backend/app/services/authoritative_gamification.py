@@ -8,6 +8,7 @@ from hashlib import sha256
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.cloud import firestore
+from fastapi import HTTPException
 from app.core.firebase import get_firestore_client
 from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
@@ -56,6 +57,36 @@ def event_document_id(source: str, source_id: str) -> str:
     return sha256(f"{source}:{source_id}".encode("utf-8")).hexdigest()
 
 
+def _score_quiz(quiz: dict, answers: list[int]) -> dict:
+    questions = quiz.get("questions")
+    if not isinstance(questions, list) or not questions or len(answers) != len(questions):
+        raise ValueError("Answer count does not match the stored quiz")
+    correct = combo = max_combo = 0
+    question_results = []
+    for index, (answer, question) in enumerate(zip(answers, questions)):
+        if type(answer) is not int or not isinstance(question, dict):
+            raise ValueError("Invalid answer or stored question")
+        expected = question.get("correct_answer")
+        options = question.get("options")
+        if (type(expected) is not int or not isinstance(options, list)
+                or not 0 <= expected < len(options) or not 0 <= answer < len(options)):
+            raise ValueError("Stored quiz is malformed or answer index is invalid")
+        is_correct = answer == expected
+        if is_correct:
+            correct += 1
+            combo += 1
+            max_combo = max(max_combo, combo)
+        else:
+            combo = 0
+        question_results.append({"index": index, "correct": is_correct, "correct_answer": expected})
+    total = len(questions)
+    return {
+        "score": round(correct * 100 / total),
+        "correctAnswers": correct, "totalQuestions": total,
+        "maxCombo": max_combo, "questionResults": question_results,
+    }
+
+
 def award_verified_event(
     uid: str,
     source: str,
@@ -67,6 +98,7 @@ def award_verified_event(
     require_watched_collection: bool = False,
     collection_item_id: str | None = None,
     rewatch_index: int | None = None,
+    quiz_answers: list[int] | None = None,
 ):
     """Award an idempotent server event, optionally gated by its persisted collection item.
 
@@ -75,6 +107,9 @@ def award_verified_event(
     """
     if not source or not source_id or amount < 0:
         raise ValueError("Invalid verified event")
+    if ((source == "quiz_completion") != (quiz_answers is not None)
+            or (quiz_answers is not None and require_watched_collection)):
+        raise ValueError("Invalid quiz event")
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
     event_id = event_document_id(source, source_id)
@@ -89,6 +124,22 @@ def award_verified_event(
         item_ref = None
         marker = None
         collection_data = {}
+        quiz_result_ref = None
+        quiz_result = None
+        if quiz_answers is not None:
+            quiz_result_ref = (client.collection("userQuizResults").document(uid)
+                               .collection("results").document(source_id))
+            stored_result = quiz_result_ref.get(transaction=transaction)
+            if stored_result.exists:
+                # A result from an older implementation remains authoritative.
+                return {"quizResult": stored_result.to_dict() or {}, "alreadyCompleted": True}
+            quiz_snapshot = client.collection("quizzes").document(source_id).get(transaction=transaction)
+            if not quiz_snapshot.exists:
+                return None
+            quiz_result = _score_quiz(quiz_snapshot.to_dict() or {}, quiz_answers)
+            resolved_amount = round(QUIZ_XP_MAX * quiz_result["correctAnswers"] / quiz_result["totalQuestions"])
+            resolved_increment = ("perfectQuizCount"
+                                  if quiz_result["correctAnswers"] == quiz_result["totalQuestions"] else None)
         if require_watched_collection:
             item_key = collection_item_id or source_id
             item_ref = user_ref.collection("collection").document(item_key)
@@ -137,6 +188,10 @@ def award_verified_event(
 
         event = event_ref.get(transaction=transaction)
         if event.exists:
+            if quiz_result_ref is not None:
+                # A legacy ledger with no immutable result cannot reveal which
+                # answers were originally accepted. Never fabricate one.
+                raise HTTPException(status_code=409, detail="Quiz reward already recorded; reconciliation required")
             # Preserve the historical event/amount. Recover a missing marker
             # without issuing another award (e.g. interrupted old write).
             if marker and (collection_data.get(marker) is not True or source == "collection_rewatch"):
@@ -210,6 +265,10 @@ def award_verified_event(
             if source == "collection_rewatch":
                 marker_update["rewatchPendingIndex"] = firestore.DELETE_FIELD
             transaction.set(item_ref, marker_update, merge=True)
+        if quiz_result_ref is not None and quiz_result is not None:
+            quiz_result = {"quizId": source_id, **quiz_result, "xpEarned": awarded}
+            transaction.set(quiz_result_ref, {**quiz_result, "completedAt": firestore.SERVER_TIMESTAMP})
+            event_result["quizResult"] = quiz_result
         return {
             **event_result,
             "previousXp": previous_xp,
@@ -403,98 +462,28 @@ def get_xp_history(uid: str, limit: int = 50):
 
 
 def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
-    """Score answers against the server-owned quiz document, never client scores."""
-    if not quiz_id or not isinstance(answers, list) or not answers:
+    """Persist the first verified result and its reward in one transaction."""
+    if (not quiz_id or "/" in quiz_id or len(quiz_id) > 128
+            or not isinstance(answers, list) or not 1 <= len(answers) <= 100):
         raise ValueError("Quiz ID and answers are required")
-    client = get_firestore_client()
-    quiz_snapshot = client.collection("quizzes").document(quiz_id).get()
-    if not quiz_snapshot.exists:
+    event = award_verified_event(uid, "quiz_completion", quiz_id, 0, quiz_answers=answers)
+    if event is None:
         return None
-    quiz = quiz_snapshot.to_dict() or {}
-    result_ref = (
-        client.collection("userQuizResults")
-        .document(uid)
-        .collection("results")
-        .document(quiz_id)
-    )
-    existing_result = result_ref.get()
-    if existing_result.exists:
-        badges = check_and_unlock_badges(uid)
-        stored = existing_result.to_dict() or {}
-        return {
-            "quiz_id": quiz_id,
-            "score": stored.get("score"),
-            "correct_answers": stored.get("correctAnswers"),
-            "total_questions": stored.get("totalQuestions"),
-            "xp_earned": stored.get("xpEarned", 0),
-            "max_combo": stored.get("maxCombo", 0),
-            "question_results": stored.get("questionResults"),
-            "new_badges": badges,
-        }
-    questions = quiz.get("questions")
-    if not isinstance(questions, list) or not questions or len(answers) != len(questions):
-        raise ValueError("Answer count does not match the stored quiz")
-    correct = 0
-    question_results = []
-    combo = 0
-    max_combo = 0
-    for index, (answer, question) in enumerate(zip(answers, questions)):
-        if not isinstance(answer, int) or isinstance(answer, bool):
-            raise ValueError("Answers must be integer option indexes")
-        if not isinstance(question, dict):
-            raise ValueError("Stored quiz question is malformed")
-        expected = question.get("correct_answer")
-        options = question.get("options", [])
-        if (
-            not isinstance(expected, int)
-            or not isinstance(options, list)
-            or answer < 0
-            or answer >= len(options)
-        ):
-            raise ValueError("Stored quiz is malformed or answer index is invalid")
-        is_correct = answer == expected
-        if is_correct:
-            correct += 1
-            combo += 1
-            max_combo = max(max_combo, combo)
-        else:
-            combo = 0
-        question_results.append({
-            "index": index,
-            "correct": is_correct,
-            "correct_answer": expected,
-        })
-    total = len(questions)
-    score = round(correct * 100 / total)
-    amount = round(QUIZ_XP_MAX * correct / total)
-    event = award_verified_event(
-        uid,
-        "quiz_completion",
-        quiz_id,
-        amount,
-        increment_field="perfectQuizCount" if correct == total else None,
-    )
-    record_activity(uid)
-    result_ref.set({
-        "quizId": quiz_id,
-        "score": score,
-        "correctAnswers": correct,
-        "totalQuestions": total,
-        "xpEarned": int(event.get("awardedXp", 0)),
-        "maxCombo": max_combo,
-        "questionResults": question_results,
-        "completedAt": firestore.SERVER_TIMESTAMP,
-    }, merge=True)
+    stored = event["quizResult"]
+    first_completion = not event.get("alreadyCompleted")
+    if first_completion:
+        record_activity(uid)
     badges = check_and_unlock_badges(uid)
-    return {
+    result = {
         "quiz_id": quiz_id,
-        "score": score,
-        "correct_answers": correct,
-        "total_questions": total,
-        "xp_earned": int(event.get("awardedXp", 0)),
-        "max_combo": max_combo,
-        "question_results": question_results,
-        "total_xp": event.get("totalXp"),
-        "leveled_up": event.get("leveledUp", False),
+        "score": stored.get("score"),
+        "correct_answers": stored.get("correctAnswers"),
+        "total_questions": stored.get("totalQuestions"),
+        "xp_earned": stored.get("xpEarned", 0),
+        "max_combo": stored.get("maxCombo", 0),
+        "question_results": stored.get("questionResults"),
         "new_badges": badges,
     }
+    if first_completion:
+        result.update({"total_xp": event.get("totalXp"), "leveled_up": event.get("leveledUp", False)})
+    return result
