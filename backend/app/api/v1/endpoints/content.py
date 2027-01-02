@@ -13,7 +13,7 @@ import httpx
 
 from starlette.concurrency import run_in_threadpool
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import get_current_firebase_user
 from app.core.config import settings

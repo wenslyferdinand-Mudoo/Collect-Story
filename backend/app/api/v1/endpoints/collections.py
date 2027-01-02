@@ -153,7 +153,9 @@ async def get_my_collections(
     """Get a stable cursor page from the user's canonical collection."""
     db = await run_in_threadpool(get_db_service)
     try:
-        return await run_in_threadpool(db.get_user_collections, current_user["id"], limit=limit, start_after=start_after)
+        return await run_in_threadpool(
+            db.get_user_collections, current_user["id"], limit=limit, start_after=start_after,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -228,7 +230,8 @@ async def add_to_collection(
             raise HTTPException(status_code=409, detail="Collection identity conflict")
         # A retry may repair a missing reward, but never applies metadata or a
         # requested watch state that was not persisted. Use PUT to change state.
-        return {**existing, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, existing))}
+        progression = await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, existing)
+        return {**existing, **progression}
 
     collection_data = {
         "contentId": item.content_id,
@@ -316,7 +319,8 @@ async def update_collection_item(
     # The pending marker was written transactionally with the increment. A
     # retry can resume an interrupted award, but a watchlist never grants XP.
     markers = await run_in_threadpool(_award_pending_rewatch, current_user["id"], item_id, result)
-    return {**result, **markers, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result))}
+    progression = await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result)
+    return {**result, **markers, **progression}
 
 
 @router.delete("/items/{item_id}")

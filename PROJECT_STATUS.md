@@ -741,3 +741,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 233/233 ; analyse zéro erreur/avertissement |
 | Backend/règles | 225/225 et 25/25 précédents, code inchangé |
 | Fournisseurs, appareil, CI/APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BL : recette CI et Python 3.11
+| Contrôle | Statut |
+|---|---|
+| Lint exact CI (8 constats) | Corrigé, flake8 exit0 sur Python 3.11 et 3.12 |
+| Couverture CI emulator / npm lock | Workflow corrigé, actionlint exit0 local |
+| Backend Python 3.11.18 | 225/225, Auth+Firestore démo, CLI0 |
+| Règles Firestore exactes | 25/25 reproduites, CLI0 |
+| Flutter | 233/233 précédent, code inchangé |
+| CI réelle, Docker, APK, appareil, production | NON VÉRIFIÉ |

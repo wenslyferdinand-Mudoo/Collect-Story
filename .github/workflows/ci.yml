@@ -35,7 +35,7 @@ jobs:
           java-version: 21
 
       - name: Install rule test dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Validate Firebase Firestore configuration and rule safety
         run: |
@@ -77,10 +77,10 @@ jobs:
           PY
 
       - name: Run Firestore rules tests in the Emulator
-        run: npx firebase emulators:exec --project demo-collect-story-rules --only firestore "node --test --test-timeout=15000 tests/firestore.rules.test.js"
+        run: npx --no-install firebase emulators:exec --project demo-collect-story-rules --only firestore "node --test --test-timeout=15000 tests/firestore.rules.test.js"
 
   account-deletion-emulator:
-    name: Account deletion Auth + Firestore emulator integration
+    name: Backend Auth + Firestore integration (full suite)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -95,6 +95,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install locked emulator dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install backend dependencies
         working-directory: backend
         run: |
@@ -109,13 +111,15 @@ jobs:
             echo 'FIREBASE_EMULATOR_KEY'
           } >> "$GITHUB_ENV"
 
-      - name: Run account deletion, collection rewards and persistent sessions against Firebase emulators
+      - name: Run full backend suite against Firebase emulators
         env:
           ENV: testing
           RUN_FIREBASE_EMULATOR_INTEGRATION: "1"
           RUN_AUTH_SESSION_EMULATOR: "1"
           RUN_QUIZ_EMULATOR: "1"
           RUN_COLLECTION_REWARD_EMULATOR: "1"
+          RUN_HISTORY_OWNER_EMULATOR: "1"
+          FIRESTORE_DATABASE_ID: default
           FIREBASE_PROJECT_ID: demo-collect-story-rules-test
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
@@ -125,7 +129,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: npx --yes firebase-tools@13.29.2 emulators:exec --project demo-collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py test_collection_reward_emulator.py test_auth_sessions_emulator.py test_quiz_concurrency_emulator.py"
+        run: npx --no-install firebase emulators:exec --project demo-collect-story-rules-test --only auth,firestore "cd backend && python -m pytest -q"
 
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests

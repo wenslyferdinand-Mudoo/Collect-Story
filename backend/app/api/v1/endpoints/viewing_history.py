@@ -28,7 +28,9 @@ def _validate_emotional_reactions(value):
 
 
 class ViewingHistoryEntry(BaseModel):
-    clientRequestId: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    clientRequestId: Optional[str] = Field(
+        default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
     contentId: str = Field(min_length=1, max_length=128)
     contentType: str = Field(min_length=1, max_length=20)
     title: str = Field(min_length=1, max_length=200)

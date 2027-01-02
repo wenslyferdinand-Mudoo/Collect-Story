@@ -75,8 +75,10 @@ def _catalog_page(uid, limit, cursor):
             "content_id": _text(data.get("content_id")),
             "content_type": _text(data.get("content_type")),
             "total_questions": count,
-            "available": count is not None and 1 <= count <= 100
-                and bool(_text(data.get("content_id"))) and bool(_text(data.get("content_type"))),
+            "available": (
+                count is not None and 1 <= count <= 100
+                and bool(_text(data.get("content_id"))) and bool(_text(data.get("content_type")))
+            ),
             "max_xp": QUIZ_XP_MAX,
             "category_label": _text(data.get("category_label")),
             "difficulty_level": _text(data.get("difficulty_level")),

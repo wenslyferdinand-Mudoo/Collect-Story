@@ -120,7 +120,10 @@ def save_tokens(
         payload["refreshToken"] = encrypt(refresh_token)
 
     client = get_firestore_client()
-    ref = client.collection("users").document(firebase_uid).collection(_INTEGRATION_SUBCOLLECTION).document(_INTEGRATION_DOC)
+    ref = (
+        client.collection("users").document(firebase_uid)
+        .collection(_INTEGRATION_SUBCOLLECTION).document(_INTEGRATION_DOC)
+    )
 
     @firestore.transactional
     def apply(transaction):

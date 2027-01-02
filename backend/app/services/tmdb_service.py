@@ -155,7 +155,10 @@ class TmdbService:
         """Legacy catalog reads only; never forward caller-supplied credentials."""
         clean = endpoint.strip().lstrip("/")
         identifier = r"[1-9][0-9]{0,9}"
-        media_suffix = r"(?:videos|credits|similar|recommendations|watch/providers|images|external_ids|translations|keywords|release_dates|content_ratings)"
+        media_suffix = (
+            r"(?:videos|credits|similar|recommendations|watch/providers|images|"
+            r"external_ids|translations|keywords|release_dates|content_ratings)"
+        )
         allowed = (
             r"trending/(?:all|movie|tv|person)/(?:day|week)",
             r"search/(?:movie|tv|multi|person)",
