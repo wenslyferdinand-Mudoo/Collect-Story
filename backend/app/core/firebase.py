@@ -233,6 +233,17 @@ class FirestoreService:
             "has_more": has_more,
         }
 
+    def get_collection_stat_rows(self, user_id: str, limit: int) -> list:
+        """Fetch only the fields needed for one bounded aggregate snapshot.
+
+        Order by document identity, not addedAt: legacy collection items
+        without a date are still part of the collection. The owner path
+        is derived from the authenticated UID, never from client input.
+        """
+        query = self._user_collection(user_id).select(["contentType", "rating"])
+        docs = query.order_by("__name__").limit(limit).stream()
+        return [doc.to_dict() or {} for doc in docs]
+
     def get_all_user_collections(self, user_id: str) -> list:
         """Read all canonical collection items for trusted aggregate calculations."""
         docs = self._user_collection(user_id).order_by(

@@ -21,6 +21,12 @@ from app.services.authoritative_gamification import (
 
 router = APIRouter()
 
+# The live Flutter collection computes metrics from its own confirmed snapshot.
+# This legacy aggregate endpoint must never read an unbounded collection or
+# return the first N items disguised as a total. Large libraries can use the
+# paginated collection endpoint until a dedicated aggregate design is approved.
+COLLECTION_STATS_MAX_ITEMS = 2000
+
 
 def _award_collection_progression(user_id: str, item_id: str, saved: dict) -> dict:
     """Apply the server contract to persisted watched items only.
@@ -316,30 +322,42 @@ async def get_collection_stats(current_user: dict = Depends(get_current_firebase
 
 def _calculate_collection_stats(uid: str):
     db = get_db_service()
-
-    # Calculate stats in the worker that performs the synchronous read.
-    collections = db.get_all_user_collections(uid)
+    rows = db.get_collection_stat_rows(uid, limit=COLLECTION_STATS_MAX_ITEMS + 1)
+    if len(rows) > COLLECTION_STATS_MAX_ITEMS:
+        raise HTTPException(
+            status_code=422,
+            detail="Collection too large for complete statistics. Use paginated collection.",
+        )
 
     stats: dict[str, Any] = {
-        "total_items": len(collections),
+        "total_items": len(rows),
         "by_type": {},
-        "average_rating": 0,
-        "favorite_genres": []
+        "average_rating": None,
+        "rating_count": 0,
+        # Keep the legacy key but explicitly state that no genre aggregate
+        # is available; no external catalog or user notes are read here.
+        "favorite_genres": [],
+        "favorite_genres_confirmed": False,
     }
 
     total_rating: float = 0.0
-    rating_count = 0
-
-    for item in collections:
-        content_type = item.get("contentType", "unknown")
+    recognized_types = {"movie", "tv", "anime", "manga", "comic"}
+    for item in rows:
+        content_type = item.get("contentType")
+        if content_type == "series":
+            content_type = "tv"
+        if not isinstance(content_type, str) or content_type not in recognized_types:
+            content_type = "unknown"
         stats["by_type"][content_type] = stats["by_type"].get(content_type, 0) + 1
 
         rating = item.get("rating")
-        if isinstance(rating, (int, float)):
+        # Qualitative ratings and malformed historical values are not
+        # numerical measurements. A bool is not a rating, and NaN/Inf
+        # are excluded by the range check.
+        if type(rating) in (int, float) and 0 <= rating <= 10:
             total_rating += rating
-            rating_count += 1
+            stats["rating_count"] += 1
 
-    if rating_count > 0:
-        stats["average_rating"] = round(total_rating / rating_count, 1)
-
+    if stats["rating_count"]:
+        stats["average_rating"] = round(total_rating / stats["rating_count"], 1)
     return stats

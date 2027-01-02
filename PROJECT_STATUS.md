@@ -626,3 +626,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Service, provider, bandeau 320dp/texte 2× | VALIDÉ Flutter |
 | Flutter | 187/187 ; analyse zéro erreur/avertissement |
 | Réseau réel, appareil et CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AY : statistiques backend
+| Contrôle | Statut |
+|---|---|
+| Lecture non bornée, zéro fictif, 500 données historiques | Défauts reproduits/corrigés |
+| Projection minimale et propriétaire, borne 2 000 explicite | VALIDÉ tests HTTP et vrai Firestore démo |
+| Backend | 198/198 Auth+Firestore démo, CLI0 ; lint fatal0 |
+| Grande collection, agrégation scalable, charge/coût réel | NON VÉRIFIÉ |
+| Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
