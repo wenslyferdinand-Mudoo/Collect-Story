@@ -416,3 +416,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Chargement collection sans attendre progression, réponse tardive | VALIDÉ tests synthétiques |
 | Suite Flutter | 132/132 ; analyse 0 erreur/avertissement |
 | Charge réelle, CI, appareil et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AB : journaux d'authentification
+| Contrôle | Statut |
+|---|---|
+| Adresse de réinitialisation dans logs | Défaut reproduit/corrigé |
+| Exceptions SDK/Google, UID et chemin réseau | VALIDÉ marqueurs synthétiques |
+| Suite Flutter | 135/135 ; analyse 0 erreur/avertissement |
+| Journaux backend, SDK réel, CI et appareil | NON VÉRIFIÉ / lot suivant |

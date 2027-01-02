@@ -132,6 +132,22 @@ class SessionAdapter implements HttpClientAdapter {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('network diagnostics do not expose private path or payload marker', () async {
+    final output = <String>[];
+    await runZoned(() async {
+      final adapter = SessionAdapter()..rejectRetry = true;
+      final dio = DioClient(tokenManager: FakeTokens()).dio..httpClientAdapter = adapter;
+      await expectLater(dio.post('/private/SYNTHETIC_PRIVATE_ID', data: {'secret':'SYNTHETIC_BODY'}), throwsA(isA<DioException>()));
+    }, zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
+      output.add(line);
+    },),);
+    expect(output.join(' '), isNot(contains('SYNTHETIC_PRIVATE_ID')));
+    expect(output.join(' '), isNot(contains('SYNTHETIC_BODY')));
+    expect(output.join(' '), isNot(contains('old-access')));
+    expect(output.join(' '), contains('401'));
+  });
+
+
   test('owner-bound collection request fails closed when Firebase unavailable',
       () async {
     final adapter = SessionAdapter();

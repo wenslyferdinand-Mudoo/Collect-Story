@@ -58,8 +58,8 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final user = _firebaseAuth.currentUser;
       return user != null;
-    } catch (e) {
-      _logger.e('Error checking sign in status: $e');
+    } catch (_) {
+      _logger.e('Error checking sign in status');
       return false;
     }
   }
@@ -80,8 +80,8 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Right(null);
       }
       return Right(_mapFirebaseUserToEntity(user));
-    } catch (e) {
-      _logger.e('Error getting current user: $e');
+    } catch (_) {
+      _logger.e('Error getting current user');
       return const Left(
         AuthenticationFailure(message: 'Failed to get current user'),
       );
@@ -117,14 +117,14 @@ class AuthRepositoryImpl implements AuthRepository {
 
       return Right(_mapFirebaseUserToEntity(credential.user!));
     } on FirebaseAuthException catch (e) {
-      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
       return Left(_mapFirebaseAuthError(e));
-    } catch (e, st) {
-      _logger.e('Error signing in: $e\n$st');
+    } catch (_) {
+      _logger.e('Error signing in');
       return Left(
         AuthenticationFailure(
           message:
-              'Connexion impossible (${e.runtimeType}). Vérifiez votre connexion.',
+              'Connexion impossible. Vérifiez votre connexion.',
         ),
       );
     }
@@ -158,14 +158,14 @@ class AuthRepositoryImpl implements AuthRepository {
       if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
       return Right(_mapFirebaseUserToEntity(_firebaseAuth.currentUser!));
     } on FirebaseAuthException catch (e) {
-      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
       return Left(_mapFirebaseAuthError(e));
-    } catch (e, st) {
-      _logger.e('Error signing up: $e\n$st');
+    } catch (_) {
+      _logger.e('Error signing up');
       return Left(
         AuthenticationFailure(
           message:
-              'Inscription impossible (${e.runtimeType}). Vérifiez votre connexion.',
+              'Inscription impossible. Vérifiez votre connexion.',
         ),
       );
     }
@@ -241,19 +241,16 @@ class AuthRepositoryImpl implements AuthRepository {
       if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
       return Right(_mapFirebaseUserToEntity(user));
     } on FirebaseAuthException catch (e) {
-      _logger.e('[Auth] FirebaseAuthException: ${e.code} - ${e.message}');
+      _logger.e('[Auth] FirebaseAuthException: ${_safeFirebaseCode(e.code)}');
       return Left(_mapFirebaseAuthError(e));
     } on PlatformException catch (e) {
       // This is what google_sign_in throws for ApiException: 10, network, etc.
-      _logger.e(
-        '[Auth] PlatformException during Google Sign-In: '
-        'code=${e.code} message=${e.message} details=${e.details}',
-      );
+      _logger.e('[Auth] PlatformException during Google Sign-In');
       return Left(_mapGoogleSignInPlatformError(e));
-    } catch (e, st) {
-      _logger.e('[Auth] Unexpected Google Sign-In error: $e\n$st');
+    } catch (_) {
+      _logger.e('[Auth] Unexpected Google Sign-In error');
       return Left(
-        AuthenticationFailure(message: 'Google Sign-In failed: $e'),
+        const AuthenticationFailure(message: 'Google Sign-In impossible. Réessayez.'),
       );
     }
   }
@@ -307,13 +304,13 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, void>> sendPasswordResetEmail(String email) async {
     try {
       await _firebaseAuth.sendPasswordResetEmail(email: email);
-      _logger.i('Password reset email sent to: $email');
+      _logger.i('Password reset request completed');
       return const Right(null);
     } on FirebaseAuthException catch (e) {
-      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
+      _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
       return Left(_mapFirebaseAuthError(e));
-    } catch (e) {
-      _logger.e('Error sending password reset: $e');
+    } catch (_) {
+      _logger.e('Error sending password reset');
       return const Left(
         AuthenticationFailure(
           message: 'Failed to send password reset email',
@@ -577,9 +574,9 @@ class AuthRepositoryImpl implements AuthRepository {
       return const Right(null);
     } on FirebaseAuthException catch (e) {
       return Left(_mapFirebaseAuthError(e));
-    } catch (e) {
+    } catch (_) {
       return Left(
-        AuthenticationFailure(message: 'Réauthentification impossible: $e'),
+        const AuthenticationFailure(message: 'Réauthentification impossible. Réessayez.'),
       );
     }
   }
@@ -659,7 +656,7 @@ class AuthRepositoryImpl implements AuthRepository {
       _logger.w('[Auth] Account deletion confirmed by backend');
       return const Right(null);
     } on FirebaseAuthException catch (e) {
-      _logger.e('deleteAccount FirebaseAuthException: ${e.code}');
+      _logger.e('deleteAccount FirebaseAuthException: ${_safeFirebaseCode(e.code)}');
       if (e.code == 'requires-recent-login') {
         return const Left(
           AuthenticationFailure(
@@ -682,20 +679,28 @@ class AuthRepositoryImpl implements AuthRepository {
           ),
         );
       }
-      _logger.e('Backend account deletion failed: ${e.message}');
+      _logger.e('Backend account deletion failed: HTTP ${e.response?.statusCode}');
       return Left(
         ServerFailure(
-          message: detail ??
-              'Le serveur n’a pas pu terminer la suppression. Réessayez.',
+          message: detail == 'User data deleted but Firebase Auth deletion failed; retry the request.'
+              ? 'Les données ont été supprimées, mais la suppression du compte reste à confirmer. Réessayez.'
+              : 'Le serveur n’a pas pu terminer la suppression. Réessayez.',
         ),
       );
-    } catch (e) {
-      _logger.e('deleteAccount error: $e');
+    } catch (_) {
+      _logger.e('deleteAccount error');
       return Left(
-        AuthenticationFailure(message: 'Suppression impossible: $e'),
+        const AuthenticationFailure(message: 'Suppression impossible. Réessayez.'),
       );
     }
   }
+
+  static String _safeFirebaseCode(String code) => const {
+    'invalid-email', 'user-disabled', 'user-not-found', 'wrong-password',
+    'email-already-in-use', 'weak-password', 'invalid-credential',
+    'too-many-requests', 'operation-not-allowed', 'network-request-failed',
+    'requires-recent-login', 'internal-error',
+  }.contains(code) ? code : 'unknown';
 
   /// Map Firebase Auth Exception to Failure
   Failure _mapFirebaseAuthError(FirebaseAuthException e) {
@@ -735,10 +740,12 @@ class AuthRepositoryImpl implements AuthRepository {
         return const AuthenticationFailure(
           message: 'This operation is not allowed',
         );
+      case 'network-request-failed':
+        return const NetworkFailure(message: 'Connexion indisponible. Vérifiez votre réseau.');
+      case 'requires-recent-login':
+        return const AuthenticationFailure(message: 'Reconnectez-vous avant de réessayer.');
       default:
-        return AuthenticationFailure(
-          message: e.message ?? 'Authentication failed',
-        );
+        return const AuthenticationFailure(message: 'Authentification impossible. Réessayez.');
     }
   }
 
@@ -782,14 +789,9 @@ class AuthRepositoryImpl implements AuthRepository {
           message: 'Please sign in to your Google account first.',
         );
       case 'sign_in_failed':
-        return AuthenticationFailure(
-          message: 'Google Sign-In failed: ${e.message ?? e.code}',
-        );
+        return const AuthenticationFailure(message: 'Google Sign-In impossible. Réessayez.');
       default:
-        return AuthenticationFailure(
-          message:
-              'Google Sign-In error (${e.code}): ${e.message ?? "unknown"}',
-        );
+        return const AuthenticationFailure(message: 'Google Sign-In indisponible. Réessayez.');
     }
   }
 

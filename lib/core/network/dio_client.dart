@@ -165,7 +165,7 @@ class DioClient {
           }
 
           if (kDebugMode) {
-            print('➡️  REQUEST: ${options.method} ${options.path}');
+            print('➡️  REQUEST: ${options.method}');
           }
 
           return handler.next(options);
@@ -173,7 +173,7 @@ class DioClient {
         onResponse: (response, handler) {
           if (kDebugMode) {
             print(
-              '⬅️  RESPONSE: ${response.statusCode} ${response.requestOptions.path}',
+              '⬅️  RESPONSE: ${response.statusCode}',
             );
           }
           return handler.next(response);
@@ -181,9 +181,8 @@ class DioClient {
         onError: (error, handler) async {
           if (kDebugMode) {
             print(
-              '❌ ERROR: ${error.response?.statusCode} ${error.requestOptions.path}',
+              '❌ ERROR: ${error.response?.statusCode} (${error.type.name})',
             );
-            print('   Message: ${error.message}');
           }
 
           final request = error.requestOptions;

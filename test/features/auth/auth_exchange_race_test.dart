@@ -14,6 +14,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Meta extends Fake implements UserMetadata {
@@ -46,7 +47,19 @@ class _Credential extends Fake implements UserCredential {
   final User? user;
 }
 
+class _LogCapture extends LogOutput {
+  final lines = <String>[];
+  @override
+  void output(OutputEvent event) => lines.addAll(event.lines);
+}
+
 class _Firebase extends Fake implements FirebaseAuth {
+  bool resetFails = false;
+  @override
+  Future<void> sendPasswordResetEmail({required String email, ActionCodeSettings? actionCodeSettings}) async {
+    if (resetFails) throw FirebaseAuthException(code:'internal-error', message:'SYNTHETIC_PRIVATE_MARKER');
+  }
+
   @override
   User? currentUser;
   @override
@@ -133,6 +146,12 @@ class _NotifierRepo extends Fake implements AuthRepositoryImpl {
 }
 
 class _Game extends Fake implements GamificationEngine {}
+class _GoogleErrorRepo extends _NotifierRepo {
+  @override
+  Future<Either<Failure, UserEntity>> signInWithGoogle() async =>
+      throw StateError('SYNTHETIC_PRIVATE_GOOGLE_ERROR');
+}
+
 
 UserEntity _entity(String id) => UserEntity(
       id: id,
@@ -144,6 +163,37 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
+  });
+  test('unexpected Google auth error is not displayed or logged raw', () async {
+    final output = <String>[];
+    final repo = _GoogleErrorRepo();
+    late AuthNotifier notifier;
+    await runZoned(() async {
+      notifier = AuthNotifier(repo, gamification: _Game());
+      await notifier.signInWithGoogle();
+    }, zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
+      output.add(line);
+    },),);
+    addTearDown(notifier.dispose);
+    addTearDown(repo.states.close);
+    expect(notifier.state.error, isNot(contains('SYNTHETIC_PRIVATE_GOOGLE_ERROR')));
+    expect(output.join(' '), isNot(contains('SYNTHETIC_PRIVATE_GOOGLE_ERROR')));
+  });
+  test('password reset never logs email or reveals raw SDK error', () async {
+    final firebase = _Firebase();
+    final output = _LogCapture();
+    final repo = AuthRepositoryImpl(
+      firebaseAuth: firebase, googleSignIn: _Google(),
+      backendApi: _Api(), tokenManager: TokenManager(),
+      firestoreUserService: _Firestore(),
+      logger: Logger(printer: SimplePrinter(), output: output),
+    );
+    expect((await repo.sendPasswordResetEmail('synthetic-private@example.invalid')).isRight(), isTrue);
+    expect(output.lines.join(' '), isNot(contains('synthetic-private@example.invalid')));
+    firebase.resetFails = true;
+    final result = await repo.sendPasswordResetEmail('synthetic-private@example.invalid');
+    expect(result.fold((f) => f.message, (_) => ''), isNot(contains('SYNTHETIC_PRIVATE_MARKER')));
+    expect(output.lines.join(' '), isNot(contains('SYNTHETIC_PRIVATE_MARKER')));
   });
   test('late JWT exchange must not restore credentials after Firebase logout',
       () async {

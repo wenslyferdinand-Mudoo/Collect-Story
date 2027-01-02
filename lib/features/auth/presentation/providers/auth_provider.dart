@@ -69,7 +69,7 @@ class AuthState {
 
   @override
   String toString() =>
-      'AuthState(status: $status, user: ${user?.id}, error: $error)';
+      'AuthState(status: $status, authenticated: $isAuthenticated, hasError: $hasError)';
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -252,17 +252,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       result.fold(
         (failure) {
-          _logger.e('[Auth] signIn failed: ${failure.message}');
+          _logger.e('[Auth] signIn failed');
           _operationFailure(epoch, failure.message);
         },
         (user) {
-          _logger.i('[Auth] signIn success: ${user.id}');
+          _logger.i('[Auth] signIn success');
           _finishLogin(epoch, user);
         },
       );
-    } catch (e, st) {
-      _logger.e('[Auth] signIn unexpected error: $e\n$st');
-      _operationFailure(epoch, 'Erreur de connexion (${e.runtimeType}).');
+    } catch (_) {
+      _logger.e('[Auth] signIn unexpected error');
+      _operationFailure(epoch, 'Erreur de connexion.');
     }
   }
 
@@ -283,17 +283,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       result.fold(
         (failure) {
-          _logger.e('[Auth] signUp failed: ${failure.message}');
+          _logger.e('[Auth] signUp failed');
           _operationFailure(epoch, failure.message);
         },
         (user) {
-          _logger.i('[Auth] signUp success: ${user.id}');
+          _logger.i('[Auth] signUp success');
           _finishLogin(epoch, user);
         },
       );
-    } catch (e, st) {
-      _logger.e('[Auth] signUp unexpected error: $e\n$st');
-      _operationFailure(epoch, "Erreur d'inscription (${e.runtimeType}).");
+    } catch (_) {
+      _logger.e('[Auth] signUp unexpected error');
+      _operationFailure(epoch, "Erreur d'inscription.");
     }
   }
 
@@ -306,21 +306,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final result = await _authRepository.signInWithGoogle();
       result.fold(
         (failure) {
-          _logger.e('[Auth] Google signIn failed: ${failure.message}');
+          _logger.e('[Auth] Google signIn failed');
           _operationFailure(epoch, failure.message);
         },
         (user) {
-          _logger.i('[Auth] Google signIn success: ${user.id}');
+          _logger.i('[Auth] Google signIn success');
           _finishLogin(epoch, user);
         },
       );
-    } catch (e, st) {
-      _logger.e('[Auth] Google signIn unexpected error: $e\n$st');
+    } catch (_) {
+      _logger.e('[Auth] Google signIn unexpected error');
       _operationFailure(
         epoch,
-        'Erreur Google Sign-In (${e.runtimeType}): $e. '
-        'Si le problème persiste, vérifiez que le SHA-1 du keystore est '
-        'enregistré dans Firebase Console.',
+        'Erreur Google Sign-In. Vérifiez votre connexion puis réessayez.',
       );
     }
   }
@@ -334,7 +332,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final result = await _authRepository.signOut();
       result.fold(
         (failure) {
-          _logger.e('[Auth] signOut failed: ${failure.message}');
+          _logger.e('[Auth] signOut failed');
           _operationFailure(epoch, failure.message);
         },
         (_) {
@@ -345,8 +343,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           }
         },
       );
-    } catch (e, st) {
-      _logger.e('[Auth] signOut unexpected error: $e\n$st');
+    } catch (_) {
+      _logger.e('[Auth] signOut unexpected error');
       _operationFailure(epoch, 'Erreur inattendue.');
     }
   }
