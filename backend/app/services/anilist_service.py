@@ -32,7 +32,10 @@ class AniListService:
         async with httpx.AsyncClient() as client:
             response = await client.post(self.url, headers=headers, json=payload)
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            if not isinstance(data, dict) or data.get("errors"):
+                raise RuntimeError("AniList response unavailable")
+            return data
 
     async def search(
         self,
@@ -89,7 +92,10 @@ class AniListService:
         }
 
         result = await self._make_request(graphql_query, variables)
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = (result.get("data") or {}).get("Page") or {}
+        media_list = media_list.get("media")
+        if not isinstance(media_list, list):
+            raise RuntimeError("AniList search response unavailable")
 
         # Transform to standard format
         return [self._transform_media(m) for m in media_list]

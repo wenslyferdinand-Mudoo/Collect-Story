@@ -11,6 +11,7 @@ from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
 from app.services.tmdb_service import TmdbService
 from app.services.anilist_service import AniListService
+from app.services.catalog_search import collect_search
 
 router = APIRouter()
 
@@ -119,29 +120,9 @@ async def search_content(
     """
     Search content across TMDb (movies/TV) and AniList (anime/manga).
     """
-    results = []
-
-    # Search TMDb for movies and TV
-    if media_type in [None, "movie", "tv"]:
-        try:
-            tmdb_results = await tmdb_service.search(query, media_type, page)
-            results.extend(tmdb_results.get("results", []))
-        except Exception:
-            pass  # Continue with other sources
-
-    # Search AniList for anime and manga
-    if media_type in [None, "anime", "manga"]:
-        try:
-            anilist_results = await anilist_service.search(query, media_type, page)
-            results.extend(anilist_results)
-        except Exception:
-            pass
-
-    return {
-        "results": results,
-        "query": query,
-        "total": len(results),
-    }
+    if len(query.strip()) < 2:
+        raise HTTPException(status_code=422, detail="Search query too short")
+    return await collect_search(tmdb_service, anilist_service, query, media_type, page)
 
 
 @router.get("/movie/genres")

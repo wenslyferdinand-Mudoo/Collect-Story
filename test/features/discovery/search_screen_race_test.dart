@@ -57,6 +57,7 @@ class _Api extends Fake implements BackendApiService {
   Future<Response<Map<String, dynamic>>> getSearchSuggestions(
     String query, {
     int limit = 10,
+    String? mediaType,
   }) {
     final completer = Completer<Response<Map<String, dynamic>>>();
     replies[query] = completer;
@@ -172,5 +173,20 @@ void main() {
     await tester.pump();
     expect(find.text('A [title]', findRichText: true), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one-character search is validated locally rather than querying the backend', (tester) async {
+    final auth = _Auth();
+    final content = _Content();
+    final api = _Api();
+    await _pump(tester, auth, content, api);
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(content.queries, isEmpty);
+    expect(find.text('Saisissez entre 2 et 100 caractères.'), findsOneWidget);
+    // Clear the pending suggestion timer before exiting this test.
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
   });
 }

@@ -319,10 +319,11 @@ class BackendApiService {
   Future<Response<Map<String, dynamic>>> getSearchSuggestions(
     String query, {
     int limit = 10,
+    String? mediaType,
   }) async {
     return _dio.get<Map<String, dynamic>>(
       '/api/v1/search/suggestions',
-      queryParameters: {'q': query, 'limit': limit},
+      queryParameters: {'q': query, 'limit': limit, if (mediaType != null) 'type': mediaType},
     );
   }
 

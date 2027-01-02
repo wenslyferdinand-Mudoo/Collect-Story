@@ -366,3 +366,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Dates partielles, échec catalogue vs liste vide, identité | VALIDÉ par fixtures synthétiques |
 | Suite Flutter | 113/113 VALIDÉS ; analyse 206 infos, 0 erreur/avertissement |
 | Catalogue réel, fallback serveur, comics et appareil | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot U1 : recherche backend et suggestions
+| Contrôle | Statut |
+|---|---|
+| Échec fournisseur vs véritable liste vide, résultats partiels | Défauts reproduits puis corrigés |
+| Suggestions AniList, catégorie, filtres avancés | VALIDÉ mock ; fournisseurs réels non testés |
+| Suite backend / Flutter | 130/130 backend démo ; 114/114 Flutter ; 0 erreur/avertissement analyse |
+| Fallback cache, CI, recette physique et production | NON VÉRIFIÉ / U2 |

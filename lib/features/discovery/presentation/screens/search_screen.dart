@@ -63,6 +63,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _submitSearch(String query) {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
+    if (trimmed.length < 2 || trimmed.length > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saisissez entre 2 et 100 caractères.')),
+      );
+      return;
+    }
     _focusNode.unfocus();
     setState(() {
       _invalidateSuggestions();
@@ -89,7 +95,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(_invalidateSuggestions);
     ref.read(discoveryProvider.notifier).clearSearch();
     final query = value.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty || query.length > 50) return;
     final epoch = _suggestionEpoch;
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       await _loadSuggestions(query, epoch);
@@ -104,7 +110,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() => _isSuggesting = true);
     try {
       final api = ref.read(backendApiServiceProvider);
-      final res = await api.getSearchSuggestions(query, limit: 8);
+      final res = await api.getSearchSuggestions(
+        query,
+        limit: 8,
+        mediaType: _categories[_selectedCategory].$3,
+      );
       final raw = (res.data?['suggestions'] as List?)
               ?.whereType<String>()
               .where((s) => s.trim().isNotEmpty)
