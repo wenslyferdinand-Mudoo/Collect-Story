@@ -986,3 +986,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 281/281 ; analyse CI0, 192 infos, zéro erreur/avertissement |
 | Backend/règles | 311/311 et 25/25 précédents, code identique |
 | Appareil, signature APK, GitHub Actions, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CK : persistance des préférences de confidentialité
+| Contrôle | Statut |
+|---|---|
+| Écriture refusée et ordre des changements | 2 défauts reproduits/corrigés |
+| État confirmé, restauration, retry, disposal et feedback | 6 nouveaux tests réussis, 13/13 ciblés avec crash existants |
+| Flutter | 287/287 régression ; analyse CI0 après style, 193 infos, zéro erreur/avertissement |
+| Backend/règles | 311/311 et 25/25 précédents, code inchangé |
+| Persistance Android réelle, signature APK, CI et production | NON VÉRIFIÉ |

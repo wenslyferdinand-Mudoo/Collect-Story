@@ -666,16 +666,18 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     ].every((saved) => saved);
     if (!context.mounted) return;
     final privacy = ref.read(privacyProvider.notifier);
-    await privacy.setPrivateProfile(false);
-    await privacy.setAnalytics(false);
-    await privacy.setCrashReports(false);
-    await privacy.setPersonalization(false);
+    final resetPrivacy = <bool>[
+      await privacy.setPrivateProfile(false),
+      await privacy.setAnalytics(false),
+      await privacy.setCrashReports(false),
+      await privacy.setPersonalization(false),
+    ].every((saved) => saved);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(resetNotifications
+            content: Text(resetNotifications && resetPrivacy
                 ? 'Préférences réinitialisées.'
-                : 'Certaines préférences de notification n’ont pas été enregistrées.',),),
+                : 'Certaines préférences de notification ou de confidentialité n’ont pas été enregistrées.',),),
       );
     }
   }

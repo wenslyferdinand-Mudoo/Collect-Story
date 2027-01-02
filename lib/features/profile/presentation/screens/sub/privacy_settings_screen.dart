@@ -19,23 +19,27 @@ class PrivacyState {
     this.analytics = false,
     this.crashReports = false,
     this.personalization = false,
+    this.ready = false,
   });
   final bool privateProfile;
   final bool analytics;
   final bool crashReports;
   final bool personalization;
+  final bool ready;
 
   PrivacyState copyWith({
     bool? privateProfile,
     bool? analytics,
     bool? crashReports,
     bool? personalization,
+    bool? ready,
   }) =>
       PrivacyState(
         privateProfile: privateProfile ?? this.privateProfile,
         analytics: analytics ?? this.analytics,
         crashReports: crashReports ?? this.crashReports,
         personalization: personalization ?? this.personalization,
+        ready: ready ?? this.ready,
       );
 }
 
@@ -48,6 +52,7 @@ class PrivacyNotifier extends StateNotifier<PrivacyState> {
 
   final CrashReportService _crashService;
   late final Future<void> ready;
+  Future<void> _pending = Future<void>.value();
 
   Future<void> _restore() async {
     await _crashService.initialize();
@@ -59,29 +64,55 @@ class PrivacyNotifier extends StateNotifier<PrivacyState> {
         analytics: p.getBool(_kPrefAnalytics) ?? false,
         crashReports: _crashService.consented,
         personalization: p.getBool(_kPrefPersonalization) ?? false,
+        ready: true,
       );
     } catch (_) {
-      if (mounted) state = state.copyWith(crashReports: false);
+      if (mounted) state = state.copyWith(crashReports: false, ready: true);
     }
   }
 
-  Future<void> _save(String key, bool value) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setBool(key, value);
+  Future<bool> _save(
+    String key,
+    bool value,
+    PrivacyState Function(PrivacyState) update,
+  ) {
+    final operation = _pending.then((_) async {
+      await ready;
+      if (!mounted) return false;
+      SharedPreferences? prefs;
+      try {
+        prefs = await SharedPreferences.getInstance();
+        if (!mounted) return false;
+        if (!await prefs.setBool(key, value)) {
+          // The legacy plugin updates its cache before the platform confirms.
+          await prefs.reload();
+          return false;
+        }
+        if (!mounted) return false;
+        state = update(state);
+        return true;
+      } catch (_) {
+        try {
+          await prefs?.reload();
+        } catch (_) {
+          // Do not present an unconfirmed preference as saved.
+        }
+        return false;
+      }
+    });
+    _pending = operation.then<void>((_) {});
+    return operation;
   }
 
-  Future<void> setPrivateProfile(bool v) async {
-    state = state.copyWith(privateProfile: v);
-    await _save(_kPrefPrivateProfile, v);
-  }
+  Future<bool> setPrivateProfile(bool v) =>
+      _save(_kPrefPrivateProfile, v, (s) => s.copyWith(privateProfile: v));
 
-  Future<void> setAnalytics(bool v) async {
-    state = state.copyWith(analytics: v);
-    await _save(_kPrefAnalytics, v);
-  }
+  Future<bool> setAnalytics(bool v) =>
+      _save(_kPrefAnalytics, v, (s) => s.copyWith(analytics: v));
 
   Future<bool> setCrashReports(bool v) async {
     await ready;
+    if (!mounted) return false;
     final success = await _crashService.setConsent(v);
     if (mounted) state = state.copyWith(crashReports: _crashService.consented);
     return success;
@@ -89,10 +120,8 @@ class PrivacyNotifier extends StateNotifier<PrivacyState> {
 
   Future<CrashSendResult> sendCrashReports() => _crashService.sendManually();
 
-  Future<void> setPersonalization(bool v) async {
-    state = state.copyWith(personalization: v);
-    await _save(_kPrefPersonalization, v);
-  }
+  Future<bool> setPersonalization(bool v) =>
+      _save(_kPrefPersonalization, v, (s) => s.copyWith(personalization: v));
 }
 
 final privacyProvider = StateNotifierProvider<PrivacyNotifier, PrivacyState>(
@@ -114,6 +143,16 @@ class PrivacySettingsScreen extends ConsumerWidget {
     final s = ref.watch(privacyProvider);
     final n = ref.read(privacyProvider.notifier);
     final historyCount = ref.watch(searchHistoryProvider).length;
+    Future<void> change(Future<bool> Function(bool) setter, bool value) async {
+      if (!await setter(value) && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Préférence non enregistrée. Réessayez.'),
+          ),
+        );
+      }
+    }
+
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
@@ -137,7 +176,7 @@ class PrivacySettingsScreen extends ConsumerWidget {
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.privateProfile,
-            onChanged: n.setPrivateProfile,
+            onChanged: s.ready ? (v) => change(n.setPrivateProfile, v) : null,
           ),
           SwitchListTile(
             title: Text(
@@ -150,7 +189,7 @@ class PrivacySettingsScreen extends ConsumerWidget {
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.analytics,
-            onChanged: n.setAnalytics,
+            onChanged: s.ready ? (v) => change(n.setAnalytics, v) : null,
           ),
           SwitchListTile(
             title: Text(
@@ -163,16 +202,20 @@ class PrivacySettingsScreen extends ConsumerWidget {
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.crashReports,
-            onChanged: (value) async {
-              final success = await n.setCrashReports(value);
-              if (!success && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text(
-                          'Préférence non confirmée ; aucun envoi demandé.',),),
-                );
-              }
-            },
+            onChanged: !s.ready
+                ? null
+                : (value) async {
+                    final success = await n.setCrashReports(value);
+                    if (!success && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Préférence non confirmée ; aucun envoi demandé.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
           ),
           if (s.crashReports)
             ListTile(
@@ -192,7 +235,7 @@ class PrivacySettingsScreen extends ConsumerWidget {
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.personalization,
-            onChanged: n.setPersonalization,
+            onChanged: s.ready ? (v) => change(n.setPersonalization, v) : null,
           ),
           Divider(color: context.palette.surfaceVariant, height: 32),
           ListTile(
@@ -267,7 +310,9 @@ class PrivacySettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _sendReports(
-      BuildContext context, PrivacyNotifier notifier,) async {
+    BuildContext context,
+    PrivacyNotifier notifier,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
