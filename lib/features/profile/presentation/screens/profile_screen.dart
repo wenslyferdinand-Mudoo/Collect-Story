@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
-import 'sub/privacy_settings_screen.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
+import 'sub/privacy_settings_screen.dart';
 
 /// Parité Kotlin `ProfileScreen` : identité, XP, résumé, premium,
 /// activité récente réelle, menu compte et déconnexion confirmée.
@@ -26,8 +27,11 @@ class ProfileScreen extends ConsumerWidget {
     final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
-      confirmedQuizAttempts: quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
-      availableQuizCount: quizCatalog?.quizzesComplete == true ? quizCatalog!.quizzes.length : null,
+      confirmedQuizAttempts:
+          quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true
+          ? quizCatalog!.quizzes.length
+          : null,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,
@@ -68,8 +72,7 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     IconButton(
                       tooltip: 'Paramètres',
-                      onPressed: () =>
-                          context.push(AppConstants.routeSettings),
+                      onPressed: () => context.push(AppConstants.routeSettings),
                       icon: Icon(
                         Icons.settings_outlined,
                         color: context.palette.textPrimary,
@@ -160,7 +163,8 @@ class ProfileScreen extends ConsumerWidget {
 
           if (gState.error != null)
             TextButton.icon(
-              onPressed: () => ref.read(gamificationProvider.notifier).refresh(),
+              onPressed: () =>
+                  ref.read(gamificationProvider.notifier).refresh(),
               icon: const Icon(Icons.refresh),
               label: const Text('Progression non actualisée. Réessayer'),
             ),
@@ -178,7 +182,7 @@ class ProfileScreen extends ConsumerWidget {
                     '${insights.unlockedBadges.length}',
                     'Badges',
                   ),
-                  _SummaryMetric(insights.totalTimeText, 'Temps vu'),
+                  _SummaryMetric(insights.totalTimeText, 'Durée films'),
                 ],
               ),
             ),
@@ -258,11 +262,7 @@ class ProfileScreen extends ConsumerWidget {
                           _ActivityRow(
                             event: insights.recentActivities[i],
                           ),
-                          if (i <
-                              insights.recentActivities
-                                      .take(5)
-                                      .length -
-                                  1)
+                          if (i < insights.recentActivities.take(5).length - 1)
                             Divider(
                               height: 0.5,
                               thickness: 0.5,
@@ -288,8 +288,8 @@ class ProfileScreen extends ConsumerWidget {
                   const _RowDivider(),
                   _MenuRow(
                     'Notifications',
-                    onTap: () => context
-                        .push(AppConstants.routeSettingsNotifications),
+                    onTap: () =>
+                        context.push(AppConstants.routeSettingsNotifications),
                   ),
                   const _RowDivider(),
                   _MenuRow(
@@ -446,7 +446,8 @@ class _Avatar extends StatelessWidget {
 }
 
 class _TagChip extends StatelessWidget {
-  const _TagChip(this.label, {required this.background, required this.foreground});
+  const _TagChip(this.label,
+      {required this.background, required this.foreground,});
 
   final String label;
   final Color background;
@@ -489,7 +490,8 @@ class _FlatButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: context.palette.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
+          border:
+              Border.all(color: context.palette.surfaceVariant, width: 0.75),
         ),
         child: Text(
           label,
@@ -564,7 +566,11 @@ class _XpCard extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.actionLabel, this.onAction});
+  const _Section(
+      {required this.title,
+      required this.child,
+      this.actionLabel,
+      this.onAction,});
 
   final String title;
   final Widget child;

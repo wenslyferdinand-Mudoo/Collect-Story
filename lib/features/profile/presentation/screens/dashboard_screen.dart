@@ -140,7 +140,7 @@ class DashboardScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Temps de visionnage',
+                    'Durée estimée (non mesurée)',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
@@ -149,7 +149,9 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    user?.formattedWatchTime ?? '0m',
+                    user != null && user.totalWatchTimeMinutes > 0
+                        ? user.formattedWatchTime
+                        : '—',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,

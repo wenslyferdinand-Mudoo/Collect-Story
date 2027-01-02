@@ -512,3 +512,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Curseur, UID, limites, état partiel, score/XP inconnus | VALIDÉ tests + Firestore démo |
 | Suite backend / Flutter | 177/177 démo ; 145/145 Flutter ; analyse 0 erreur/avertissement |
 | Quota réel, ancienne app, CI et appareil | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AN1 : statistiques de collection sincères
+| Contrôle | Statut |
+|---|---|
+| Durées estimées fictives, liste A voir et épisodes | Défauts reproduits/corrigés |
+| Dates, métadonnées, genres et boutique conceptuelle | VALIDÉ tests locaux |
+| Suite Flutter | 150/150 après lint ; analyse 0 erreur/avertissement |
+| Mesure de lecture, badge serveur, appareil et CI | NON VÉRIFIÉ |

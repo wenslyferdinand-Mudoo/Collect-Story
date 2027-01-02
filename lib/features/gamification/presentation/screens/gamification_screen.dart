@@ -47,8 +47,11 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
-      confirmedQuizAttempts: quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
-      availableQuizCount: quizCatalog?.quizzesComplete == true ? quizCatalog!.quizzes.length : null,
+      confirmedQuizAttempts:
+          quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true
+          ? quizCatalog!.quizzes.length
+          : null,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,
@@ -85,7 +88,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                 _buildHeader(insights),
                 if (gState.error != null)
                   TextButton.icon(
-                    onPressed: () => ref.read(gamificationProvider.notifier).refresh(),
+                    onPressed: () =>
+                        ref.read(gamificationProvider.notifier).refresh(),
                     icon: const Icon(Icons.refresh),
                     label: const Text('Progression non actualisée. Réessayer'),
                   )
@@ -167,7 +171,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       _OverviewStatsGrid(insights: i),
       const SizedBox(height: 16),
       _SectionTitle('Évolution annuelle',
-          actionLabel: 'Année ${DateTime.now().year}'),
+          actionLabel: 'Année ${DateTime.now().year}',),
       _LineCard(values: i.monthlyCounts),
       const SizedBox(height: 16),
       const _SectionTitle('Objectifs du mois', actionLabel: 'Voir tout'),
@@ -263,7 +267,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionTitle('Temps par catégorie'),
+                const _SectionTitle('Titres par catégorie'),
                 _DonutLegendCard(data: i.categoryPercents),
               ],
             ),
@@ -322,7 +326,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      const _SectionTitle('Boutique de récompenses', actionLabel: 'Voir tout'),
+      const _SectionTitle('Récompenses envisagées · non disponibles'),
       const SizedBox(height: 10),
       const _RewardShopRow(),
     ];
@@ -414,7 +418,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const _SectionTitle('Répartition par genre', actionLabel: 'Voir tout'),
       _DonutLegendCard(data: i.genrePercents),
       const SizedBox(height: 14),
-      const _SectionTitle('Temps passé'),
+      const _SectionTitle('Durées des films renseignées'),
       const SizedBox(height: 10),
       _ActivityTimeGrid(insights: i),
       const SizedBox(height: 14),
@@ -520,8 +524,7 @@ class _SectionTitle extends StatelessWidget {
             onTap: onAction,
             behavior: HitTestBehavior.opaque,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text(
                 actionLabel!,
                 style: TextStyle(
@@ -779,13 +782,13 @@ class _OverviewStatsGrid extends StatelessWidget {
           iconColor: context.palette.statPurple,
         ),
         _MetricCard(
-          label: 'Temps',
+          label: 'Durée films',
           value: insights.totalTimeText,
           icon: Icons.schedule,
           iconColor: context.palette.statBlue,
         ),
         _MetricCard(
-          label: 'Note',
+          label: 'Note catalogue',
           value: insights.avgRatingText,
           icon: Icons.star_border,
           iconColor: context.palette.accentGold,
@@ -817,7 +820,7 @@ class _StatisticsTopGrid extends StatelessWidget {
       childAspectRatio: 0.88,
       children: [
         _MetricCard(
-          label: 'Temps total',
+          label: 'Durée films',
           value: insights.totalTimeText,
           icon: Icons.access_time,
         ),
@@ -829,12 +832,12 @@ class _StatisticsTopGrid extends StatelessWidget {
         ),
         _MetricCard(
           label: 'Contenus vus',
-          value: '${insights.totalItems}',
+          value: '${insights.watchedCount}',
           icon: Icons.play_circle_outline,
           iconColor: context.palette.statGreen,
         ),
         _MetricCard(
-          label: 'Note moyenne',
+          label: 'Note catalogue',
           value: insights.avgRatingText,
           icon: Icons.auto_graph,
           iconColor: context.palette.statPurple,
@@ -1110,41 +1113,41 @@ class _DonutLegendCard extends StatelessWidget {
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(data.length, (index) {
-                final value = data[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: colors[index % colors.length],
-                          borderRadius: BorderRadius.circular(999),
-                        ),
+              final value = data[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors[index % colors.length],
+                        borderRadius: BorderRadius.circular(999),
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          value.label,
-                          style: TextStyle(
-                            color: context.palette.textSecondary,
-                            fontSize: 11,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        '${value.value.round()}%',
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        value.label,
                         style: TextStyle(
-                          color: context.palette.textTertiary,
+                          color: context.palette.textSecondary,
                           fontSize: 11,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                  ),
-                );
-              }),
+                    ),
+                    Text(
+                      '${value.value.round()}%',
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ),
         ],
       ),
@@ -1388,7 +1391,8 @@ class _HeatmapCard extends StatelessWidget {
                                     margin:
                                         const EdgeInsets.symmetric(vertical: 1),
                                     decoration: BoxDecoration(
-                                      color: heatmapColors[intensity.clamp(0, 4)],
+                                      color:
+                                          heatmapColors[intensity.clamp(0, 4)],
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
@@ -1441,7 +1445,9 @@ class _GoalMiniCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            goal.isVerified ? '${goal.current}/${goal.target} • ${goal.periodLabel}' : 'Progression non actualisée',
+            goal.isVerified
+                ? '${goal.current}/${goal.target} • ${goal.periodLabel}'
+                : 'Progression non actualisée',
             style:
                 TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
@@ -1515,7 +1521,9 @@ class _GoalCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  goal.isVerified ? '${goal.current}/${goal.target} • ${goal.periodLabel}' : 'Progression non actualisée',
+                  goal.isVerified
+                      ? '${goal.current}/${goal.target} • ${goal.periodLabel}'
+                      : 'Progression non actualisée',
                   style: TextStyle(
                     color: context.palette.textSecondary,
                     fontSize: 12,
@@ -1535,24 +1543,25 @@ class _GoalCard extends StatelessWidget {
             ),
           ),
           if (goal.rewardXp != null) ...[
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'Récompense',
-                style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '★ ${goal.rewardXp} XP',
-                style: TextStyle(
-                  color: context.palette.accentGold,
-                  fontWeight: FontWeight.w700,
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  'Récompense',
+                  style: TextStyle(
+                      color: context.palette.textTertiary, fontSize: 11,),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  '★ ${goal.rewardXp} XP',
+                  style: TextStyle(
+                    color: context.palette.accentGold,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ],
         ],
       ),
@@ -1573,7 +1582,9 @@ class _GoalDoneCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              goal.rewardXp == null ? goal.title : '${goal.title} • +${goal.rewardXp} XP',
+              goal.rewardXp == null
+                  ? goal.title
+                  : '${goal.title} • +${goal.rewardXp} XP',
               style: TextStyle(
                 color: context.palette.textPrimary,
                 fontWeight: FontWeight.w600,
@@ -1582,8 +1593,8 @@ class _GoalDoneCard extends StatelessWidget {
           ),
           Text(
             'Terminé',
-            style:
-                TextStyle(color: context.palette.accentGreen.withValues(alpha: 0.9)),
+            style: TextStyle(
+                color: context.palette.accentGreen.withValues(alpha: 0.9),),
           ),
         ],
       ),
@@ -1595,11 +1606,9 @@ class _RewardShopRow extends StatelessWidget {
   const _RewardShopRow();
 
   static const _items = [
-    ('�', 'Titre exclusif', 'Maître Cinéphile', 2000),
-    ('🟪', 'Cadre de profil', 'Édition Otaku', 1500),
-    ('�', 'Thème d\'app', 'Rouge Sombre', 1000),
-    ('⚡', 'Boost XP', '+20% pendant 7j', 700),
-    ('☁️', 'Sauvegarde cloud', '30 jours premium', 1800),
+    (Icons.emoji_events_outlined, 'Titre exclusif', 'Maître Cinéphile'),
+    (Icons.account_circle_outlined, 'Cadre de profil', 'Édition Otaku'),
+    (Icons.palette_outlined, 'Thème d’app', 'Rouge Sombre'),
   ];
 
   @override
@@ -1623,7 +1632,7 @@ class _RewardShopRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.$1, style: const TextStyle(fontSize: 22)),
+                Icon(item.$1, color: context.palette.textSecondary, size: 22),
                 const SizedBox(height: 6),
                 Text(
                   item.$2,
@@ -1653,7 +1662,7 @@ class _RewardShopRow extends StatelessWidget {
                     border: Border.all(color: context.palette.border),
                   ),
                   child: Text(
-                    '★ ${item.$4} XP',
+                    'Concept',
                     style: TextStyle(
                       color: context.palette.accentGold,
                       fontWeight: FontWeight.w700,
@@ -1695,7 +1704,9 @@ class _BadgeTile extends StatelessWidget {
             unlocked
                 ? Icons.workspace_premium_rounded
                 : Icons.workspace_premium_outlined,
-            color: unlocked ? context.palette.primary : context.palette.textTertiary,
+            color: unlocked
+                ? context.palette.primary
+                : context.palette.textTertiary,
           ),
           const SizedBox(height: 8),
           Text(
@@ -1746,16 +1757,16 @@ class _BadgesFilterChips extends StatelessWidget {
           return GestureDetector(
             onTap: () => onChanged(chip),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
               decoration: BoxDecoration(
                 color: selected
                     ? context.palette.primary.withValues(alpha: 0.16)
                     : context.palette.surface,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color:
-                      selected ? context.palette.primary : context.palette.border,
+                  color: selected
+                      ? context.palette.primary
+                      : context.palette.border,
                 ),
               ),
               child: Text(
@@ -1793,7 +1804,9 @@ class _BadgeProgressCard extends StatelessWidget {
         children: [
           Icon(
             unlocked ? Icons.verified : Icons.workspace_premium_outlined,
-            color: unlocked ? context.palette.accentGreen : context.palette.textSecondary,
+            color: unlocked
+                ? context.palette.accentGreen
+                : context.palette.textSecondary,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1823,7 +1836,9 @@ class _BadgeProgressCard extends StatelessWidget {
                     value: progress,
                     backgroundColor: context.palette.surfaceVariant,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      unlocked ? context.palette.accentGreen : context.palette.primary,
+                      unlocked
+                          ? context.palette.accentGreen
+                          : context.palette.primary,
                     ),
                   ),
                 ),
@@ -2129,7 +2144,7 @@ class _QuizStudioCard extends StatelessWidget {
           Row(
             children: [
               Icon(Icons.quiz_outlined,
-                  color: context.palette.accentPurple, size: 20),
+                  color: context.palette.accentPurple, size: 20,),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2143,12 +2158,16 @@ class _QuizStudioCard extends StatelessWidget {
               ),
               Flexible(
                 child: Text(
-                  !i.quizHistoryConfirmed ? 'Historique non actualisé'
-                    : i.quizAttemptsCount == 0
-                        ? (i.availableQuizCount == null ? 'Catalogue non actualisé' : '${i.availableQuizCount} quiz au catalogue')
-                        : '${i.quizAttemptsCount} terminés • Précision ${i.quizAverageScore}%',
+                  !i.quizHistoryConfirmed
+                      ? 'Historique non actualisé'
+                      : i.quizAttemptsCount == 0
+                          ? (i.availableQuizCount == null
+                              ? 'Catalogue non actualisé'
+                              : '${i.availableQuizCount} quiz au catalogue')
+                          : '${i.quizAttemptsCount} terminés • Précision ${i.quizAverageScore}%',
                   textAlign: TextAlign.end,
-                  style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
+                  style: TextStyle(
+                      color: context.palette.textTertiary, fontSize: 11,),
                 ),
               ),
             ],
@@ -2158,24 +2177,32 @@ class _QuizStudioCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _QuizMetric(
-                    label: 'Joués', value: i.quizHistoryConfirmed ? '${i.quizAttemptsCount}' : '—'),
+                    label: 'Joués',
+                    value: i.quizHistoryConfirmed
+                        ? '${i.quizAttemptsCount}'
+                        : '—',),
               ),
               Expanded(
                 child: _QuizMetric(
                   label: 'Moyenne',
-                  value:
-                      !i.quizHistoryConfirmed || i.quizAttemptsCount == 0 ? '—' : '${i.quizAverageScore}%',
+                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0
+                      ? '—'
+                      : '${i.quizAverageScore}%',
                 ),
               ),
               Expanded(
                 child: _QuizMetric(
                   label: 'Record',
-                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0 ? '—' : '${i.quizBestScore}%',
+                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0
+                      ? '—'
+                      : '${i.quizBestScore}%',
                 ),
               ),
               Expanded(
                 child: _QuizMetric(
-                    label: 'Solides', value: i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—'),
+                    label: 'Solides',
+                    value:
+                        i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—',),
               ),
             ],
           ),
@@ -2188,7 +2215,7 @@ class _QuizStudioCard extends StatelessWidget {
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                    borderRadius: BorderRadius.circular(10),),
               ),
               onPressed: () => context.push('/quiz'),
               icon: const Icon(Icons.play_arrow_rounded, size: 18),
@@ -2225,8 +2252,7 @@ class _QuizMetric extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           label,
-          style:
-              TextStyle(color: context.palette.textTertiary, fontSize: 11),
+          style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
         ),
       ],
     );

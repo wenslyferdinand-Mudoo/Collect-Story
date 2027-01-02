@@ -33,46 +33,213 @@ void main() {
   }
 
   test('local goals do not invent an XP payment', () {
-    final insights=ProgressionInsights.from(
-      items: const [], gamificationState: const GamificationState(),
-      allBadges: const [], unlockedBadges: const [],
+    final insights = ProgressionInsights.from(
+      items: const [],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
     );
-    expect(insights.activeGoals.every((goal)=>goal.rewardXp == null),isTrue);
-    expect(insights.aiRecommendations.every((item)=>!item.description.contains('+60 XP')),isTrue);
+    expect(insights.activeGoals.every((goal) => goal.rewardXp == null), isTrue);
+    expect(
+        insights.aiRecommendations
+            .every((item) => !item.description.contains('+60 XP')),
+        isTrue,);
   });
   test('legacy collection quiz fields are not authoritative attempts', () {
-    final insights=ProgressionInsights.from(
-      items: [const CollectionItemEntity(id:'legacy',userId:'u1',contentId:'42',contentType:'movie',quizCompleted:true,quizScore:90)],
-      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+    final insights = ProgressionInsights.from(
+      items: [
+        const CollectionItemEntity(
+            id: 'legacy',
+            userId: 'u1',
+            contentId: '42',
+            contentType: 'movie',
+            quizCompleted: true,
+            quizScore: 90,),
+      ],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
     );
-    expect(insights.quizAttemptsCount,0);
+    expect(insights.quizAttemptsCount, 0);
   });
   test('confirmed quiz history is used without legacy duplication', () {
-    final insights=ProgressionInsights.from(
-      items: [const CollectionItemEntity(id:'legacy',userId:'u1',contentId:'42',contentType:'movie',quizCompleted:true,quizScore:100)],
+    final insights = ProgressionInsights.from(
+      items: [
+        const CollectionItemEntity(
+            id: 'legacy',
+            userId: 'u1',
+            contentId: '42',
+            contentType: 'movie',
+            quizCompleted: true,
+            quizScore: 100,),
+      ],
       confirmedQuizAttempts: [
-        {'quiz_id':'a','score':80}, {'quiz_id':'b','score':60},
+        {'quiz_id': 'a', 'score': 80},
+        {'quiz_id': 'b', 'score': 60},
       ],
       availableQuizCount: 4,
-      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
     );
-    expect(insights.quizHistoryConfirmed,isTrue);
-    expect(insights.quizAttemptsCount,2);
-    expect(insights.quizAverageScore,70);
-    expect(insights.quizBestScore,80);
-    expect(insights.availableQuizCount,4);
-    expect(insights.activeGoals.firstWhere((g)=>g.id=='quiz_expert').current,1);
+    expect(insights.quizHistoryConfirmed, isTrue);
+    expect(insights.quizAttemptsCount, 2);
+    expect(insights.quizAverageScore, 70);
+    expect(insights.quizBestScore, 80);
+    expect(insights.availableQuizCount, 4);
+    expect(
+        insights.activeGoals.firstWhere((g) => g.id == 'quiz_expert').current,
+        1,);
   });
-  test('malformed or duplicate quiz history is not presented as verified zero', () {
-    final insights=ProgressionInsights.from(
+  test('malformed or duplicate quiz history is not presented as verified zero',
+      () {
+    final insights = ProgressionInsights.from(
       items: const [],
-      confirmedQuizAttempts:[
-        {'quiz_id':'a','score':90}, {'quiz_id':'a','score':90},
+      confirmedQuizAttempts: [
+        {'quiz_id': 'a', 'score': 90},
+        {'quiz_id': 'a', 'score': 90},
       ],
-      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
     );
-    expect(insights.quizHistoryConfirmed,isFalse);
-    expect(insights.activeGoals.firstWhere((g)=>g.id=='quiz_expert').isVerified,isFalse);
+    expect(insights.quizHistoryConfirmed, isFalse);
+    expect(
+        insights.activeGoals
+            .firstWhere((g) => g.id == 'quiz_expert')
+            .isVerified,
+        isFalse,);
+  });
+  test('unknown metadata and watchlist never invent viewing time or activity',
+      () {
+    const missing = CollectionItemEntity(
+        id: 'a',
+        userId: 'u1',
+        contentId: 'a',
+        contentType: 'movie',
+        rating: 'adoré',);
+    const queued = CollectionItemEntity(
+        id: 'b',
+        userId: 'u1',
+        contentId: 'b',
+        contentType: 'movie',
+        watchlist: true,
+        content: ContentEntity(
+            id: 'b',
+            title: 'Queued',
+            type: 'movie',
+            runtime: 120,
+            originalLanguage: 'en',),);
+    final insights = ProgressionInsights.from(
+        items: [missing, queued],
+        gamificationState: const GamificationState(),
+        allBadges: const [],
+        unlockedBadges: const [],);
+    expect(insights.totalRuntimeMinutes, 0);
+    expect(insights.totalTimeText, '—');
+    expect(insights.averageRating, 0);
+    expect(insights.recentActivities, isEmpty);
+    expect(insights.activeDays, 0);
+    expect(insights.topOrigins, isEmpty);
+  });
+  test('known durations count only watched films, not series episode length',
+      () {
+    final now = DateTime.now();
+    final film = CollectionItemEntity(
+        id: 'a',
+        userId: 'u1',
+        contentId: 'a',
+        contentType: 'movie',
+        watchedDate: DateTime(now.year, now.month, now.day),
+        content: const ContentEntity(
+            id: 'a',
+            title: 'Known film',
+            type: 'movie',
+            runtime: 90,
+            rating: 7.5,
+            productionCountries: ['FR'],),);
+    const series = CollectionItemEntity(
+        id: 's',
+        userId: 'u1',
+        contentId: 's',
+        contentType: 'tv',
+        content:
+            ContentEntity(id: 's', title: 'Series', type: 'tv', runtime: 40),);
+    final insights = ProgressionInsights.from(
+        items: [film, series],
+        gamificationState: const GamificationState(),
+        allBadges: const [],
+        unlockedBadges: const [],);
+    expect(insights.totalRuntimeMinutes, 90);
+    expect(insights.todayRuntimeMinutes, 90);
+    expect(insights.averageRating, 7.5);
+    expect(insights.topOrigins.map((r) => r.label), ['FR']);
+  });
+  test('future dates and missing watched dates do not create period durations',
+      () {
+    final future = DateTime.now().add(const Duration(days: 3));
+    final item = CollectionItemEntity(
+      id: 'future',
+      userId: 'u1',
+      contentId: 'future',
+      contentType: 'movie',
+      addedAt: future,
+      watchedDate: future,
+      updatedAt: future,
+      content: const ContentEntity(
+          id: 'future', title: 'Film', type: 'movie', runtime: 100,),
+    );
+    final insights = ProgressionInsights.from(
+      items: [item],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
+    );
+    expect(insights.totalRuntimeMinutes, 100);
+    expect(insights.todayRuntimeMinutes, 0);
+    expect(insights.todayTimeText, '—');
+    expect(insights.recentActivities, isEmpty);
+    expect(insights.activeDays, 0);
+  });
+
+  test('genre shares include the omitted genres in the denominator', () {
+    final insights = ProgressionInsights.from(
+      items: List.generate(
+          8,
+          (i) => makeItem(
+              id: '$i', type: 'movie', genre: 'Genre $i', favorite: false,),),
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
+    );
+    expect(insights.genrePercents.length, 6);
+    expect(insights.genrePercents.first.value, 12.5);
+    expect(insights.genrePercents.last.label, 'Autres');
+    expect(insights.genrePercents.last.value, 37.5);
+    expect(
+        insights.genrePercents
+            .fold<double>(0, (sum, entry) => sum + entry.value),
+        100,);
+  });
+
+  test('recent update does not falsely claim a review or favorite event', () {
+    final now = DateTime.now();
+    final item = CollectionItemEntity(
+      id: 'review',
+      userId: 'u1',
+      contentId: 'review',
+      contentType: 'movie',
+      isFavorite: true,
+      addedAt: now.subtract(const Duration(days: 2)),
+      updatedAt: now.subtract(const Duration(days: 1)),
+    );
+    final insights = ProgressionInsights.from(
+      items: [item],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
+    );
+    expect(insights.recentActivities.single.subtitle, 'Contenu mis à jour');
   });
   test('computes score in valid range', () {
     final insights = ProgressionInsights.from(

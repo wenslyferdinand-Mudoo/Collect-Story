@@ -44,8 +44,7 @@ class ScorePillar {
   final int maxScore;
   final String detail;
 
-  double get ratio =>
-      maxScore <= 0 ? 0 : (score / maxScore).clamp(0.0, 1.0);
+  double get ratio => maxScore <= 0 ? 0 : (score / maxScore).clamp(0.0, 1.0);
 }
 
 class AiRecommendation {
@@ -115,6 +114,8 @@ class ProgressionInsights {
     required this.comics,
     required this.favorites,
     required this.totalRuntimeMinutes,
+    required this.knownMovieRuntimeCount,
+    required this.knownDatedMovieRuntimeCount,
     required this.averageRating,
     required this.watchedCount,
     required this.watchlistCount,
@@ -173,6 +174,8 @@ class ProgressionInsights {
   final int comics;
   final int favorites;
   final int totalRuntimeMinutes;
+  final int knownMovieRuntimeCount;
+  final int knownDatedMovieRuntimeCount;
   final double averageRating;
 
   final int watchedCount;
@@ -224,13 +227,20 @@ class ProgressionInsights {
 
   String get totalXpText => totalXp.toString();
 
-  String get totalTimeText => _formatMinutes(totalRuntimeMinutes);
+  String get totalTimeText =>
+      knownMovieRuntimeCount == 0 ? '—' : _formatMinutes(totalRuntimeMinutes);
 
-  String get monthTimeText => _formatMinutes(monthRuntimeMinutes);
+  String get monthTimeText => knownDatedMovieRuntimeCount == 0
+      ? '—'
+      : _formatMinutes(monthRuntimeMinutes);
 
-  String get weekTimeText => _formatMinutes(weekRuntimeMinutes);
+  String get weekTimeText => knownDatedMovieRuntimeCount == 0
+      ? '—'
+      : _formatMinutes(weekRuntimeMinutes);
 
-  String get todayTimeText => _formatMinutes(todayRuntimeMinutes);
+  String get todayTimeText => knownDatedMovieRuntimeCount == 0
+      ? '—'
+      : _formatMinutes(todayRuntimeMinutes);
 
   String get avgRatingText =>
       averageRating == 0 ? '--' : averageRating.toStringAsFixed(1);
@@ -309,6 +319,8 @@ class ProgressionInsights {
     var comics = 0;
     var favorites = 0;
     var totalRuntime = 0;
+    var knownMovieRuntimeCount = 0;
+    var knownDatedMovieRuntimeCount = 0;
     var monthRuntime = 0;
     var weekRuntime = 0;
     var todayRuntime = 0;
@@ -342,11 +354,16 @@ class ProgressionInsights {
     final quizScores = <int>[];
     final quizIds = <String>{};
     var quizHistoryConfirmed = confirmedQuizAttempts != null;
-    for (final attempt in confirmedQuizAttempts ?? const <Map<String, dynamic>>[]) {
+    for (final attempt
+        in confirmedQuizAttempts ?? const <Map<String, dynamic>>[]) {
       final id = attempt['quiz_id'];
       final score = attempt['score'];
-      if (id is! String || id.isEmpty || !quizIds.add(id) ||
-          score is! int || score < 0 || score > 100) {
+      if (id is! String ||
+          id.isEmpty ||
+          !quizIds.add(id) ||
+          score is! int ||
+          score < 0 ||
+          score > 100) {
         quizHistoryConfirmed = false;
         break;
       }
@@ -355,8 +372,8 @@ class ProgressionInsights {
     if (!quizHistoryConfirmed) quizScores.clear();
 
     final monthStart = DateTime(now.year, now.month);
-    final weekStart = now.subtract(Duration(days: now.weekday - 1));
     final dayStart = DateTime(now.year, now.month, now.day);
+    final weekStart = DateTime(now.year, now.month, now.day - now.weekday + 1);
 
     for (final item in normalizedItems) {
       final type = _normalizeType(item.contentType);
@@ -402,26 +419,34 @@ class ProgressionInsights {
         }
       }
 
-      final runtime = item.content?.runtime ?? _runtimeForType(type);
-      totalRuntime += runtime;
+      // Catalog film length is not measured playback time. Episode length,
+      // watchlist entries and unknown metadata cannot contribute.
+      final runtime = item.content?.runtime;
+      final watchedDate =
+          item.watchlist ? null : _validDate(item.watchedDate, now);
+      if (!item.watchlist &&
+          type == 'movie' &&
+          runtime != null &&
+          runtime > 0) {
+        totalRuntime += runtime;
+        knownMovieRuntimeCount++;
+        if (watchedDate != null) {
+          knownDatedMovieRuntimeCount++;
+          if (!watchedDate.isBefore(monthStart)) monthRuntime += runtime;
+          if (!watchedDate.isBefore(weekStart)) weekRuntime += runtime;
+          if (!watchedDate.isBefore(dayStart)) todayRuntime += runtime;
+        }
+      }
 
-      final sourceDate = item.watchedDate ?? item.addedAt ?? now;
-      if (sourceDate.year == now.year) {
-        monthlyCount[sourceDate.month - 1] += 1;
-      }
-      yearlyCount[sourceDate.year] = (yearlyCount[sourceDate.year] ?? 0) + 1;
-      weekdayActivity[sourceDate.weekday - 1] += 1;
-      final day = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
-      dayCount[day] = (dayCount[day] ?? 0) + 1;
-
-      if (sourceDate.isAfter(monthStart)) {
-        monthRuntime += runtime;
-      }
-      if (sourceDate.isAfter(weekStart)) {
-        weekRuntime += runtime;
-      }
-      if (sourceDate.isAfter(dayStart)) {
-        todayRuntime += runtime;
+      final sourceDate = watchedDate ?? _validDate(item.addedAt, now);
+      if (sourceDate != null) {
+        if (sourceDate.year == now.year) {
+          monthlyCount[sourceDate.month - 1] += 1;
+        }
+        yearlyCount[sourceDate.year] = (yearlyCount[sourceDate.year] ?? 0) + 1;
+        weekdayActivity[sourceDate.weekday - 1] += 1;
+        final day = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
+        dayCount[day] = (dayCount[day] ?? 0) + 1;
       }
 
       for (final genre in item.content?.genres ?? const <String>[]) {
@@ -430,8 +455,13 @@ class ProgressionInsights {
         genreCount[g] = (genreCount[g] ?? 0) + 1;
       }
 
-      final origin = _readOrigin(item);
-      originCount[origin] = (originCount[origin] ?? 0) + 1;
+      for (final origin in {
+        for (final country
+            in item.content?.productionCountries ?? const <String>[])
+          if (country.trim().isNotEmpty) country.trim(),
+      }) {
+        originCount[origin] = (originCount[origin] ?? 0) + 1;
+      }
 
       switch (item.rating?.toLowerCase().trim()) {
         case 'adoré':
@@ -505,8 +535,7 @@ class ProgressionInsights {
     final quizAverageScore = quizScores.isEmpty
         ? 0
         : (quizScores.reduce((a, b) => a + b) / quizScores.length).round();
-    final quizBestScore =
-        quizScores.isEmpty ? 0 : quizScores.reduce(math.max);
+    final quizBestScore = quizScores.isEmpty ? 0 : quizScores.reduce(math.max);
     final quizSolidCount = quizScores.where((s) => s >= 80).length;
 
     final watchGoal = GoalProgress(
@@ -556,9 +585,8 @@ class ProgressionInsights {
     final diversityPillar = math
         .min(25, distinctTypes * 3 + math.min(10, genreCount.length))
         .toInt();
-    final regularityPillar = math
-        .min(25, currentStreak * 2 + math.min(11, activeDays))
-        .toInt();
+    final regularityPillar =
+        math.min(25, currentStreak * 2 + math.min(11, activeDays)).toInt();
     final masteryPillar = math
         .min(
           25,
@@ -595,7 +623,9 @@ class ProgressionInsights {
         label: 'Maîtrise',
         score: masteryPillar,
         maxScore: 25,
-        detail: quizHistoryConfirmed ? '$reviewedCount avis • $quizSolidCount quiz ≥80%' : '$reviewedCount avis • Quiz non actualisés',
+        detail: quizHistoryConfirmed
+            ? '$reviewedCount avis • $quizSolidCount quiz ≥80%'
+            : '$reviewedCount avis • Quiz non actualisés',
       ),
     ];
 
@@ -626,7 +656,7 @@ class ProgressionInsights {
       quizAttempts: quizAttemptsCount,
     );
 
-    final recentActivities = _buildRecentActivities(normalizedItems);
+    final recentActivities = _buildRecentActivities(normalizedItems, now);
 
     return ProgressionInsights(
       username: displayName?.trim().isNotEmpty ?? false
@@ -646,6 +676,8 @@ class ProgressionInsights {
       comics: comics,
       favorites: favorites,
       totalRuntimeMinutes: totalRuntime,
+      knownMovieRuntimeCount: knownMovieRuntimeCount,
+      knownDatedMovieRuntimeCount: knownDatedMovieRuntimeCount,
       averageRating: avgRating,
       watchedCount: watchedCount,
       watchlistCount: watchlistCount,
@@ -717,71 +749,15 @@ class ProgressionInsights {
     return value[0].toUpperCase() + value.substring(1);
   }
 
-  static int _runtimeForType(String type) {
-    switch (type) {
-      case 'movie':
-        return 120;
-      case 'series':
-        return 45;
-      case 'anime':
-        return 24;
-      case 'manga':
-        return 35;
-      case 'comic':
-        return 25;
-      default:
-        return 60;
-    }
-  }
-
   static double _readRating(CollectionItemEntity item) {
-    final contentRating = item.content?.rating;
-    if (contentRating != null && contentRating > 0) {
-      return contentRating;
-    }
-
-    final value = item.rating?.toLowerCase().trim();
-    switch (value) {
-      case 'adoré':
-      case 'adore':
-      case 'loved':
-        return 9;
-      case 'aimé':
-      case 'aime':
-      case 'liked':
-        return 7;
-      case 'neutre':
-      case 'ok':
-        return 5;
-      case 'détesté':
-      case 'deteste':
-      case 'disliked':
-        return 2;
-      default:
-        return 0;
-    }
+    final rating = item.content?.rating;
+    return rating != null && rating.isFinite && rating > 0 && rating <= 10
+        ? rating
+        : 0;
   }
 
-  static String _readOrigin(CollectionItemEntity item) {
-    final countries = item.content?.productionCountries;
-    if (countries != null && countries.isNotEmpty) {
-      return countries.first;
-    }
-    final language = item.content?.originalLanguage;
-    if (language == null || language.isEmpty) return 'Monde';
-    switch (language) {
-      case 'en':
-        return 'USA/UK';
-      case 'fr':
-        return 'France';
-      case 'ja':
-        return 'Japon';
-      case 'ko':
-        return 'Corée';
-      default:
-        return language.toUpperCase();
-    }
-  }
+  static DateTime? _validDate(DateTime? date, DateTime now) =>
+      date == null || date.isAfter(now) ? null : date.toLocal();
 
   static List<RankValue> _topRankValues(Map<String, int> source, int limit) {
     final list = source.entries.toList()
@@ -794,11 +770,16 @@ class ProgressionInsights {
 
   static List<RankValue> _toPercentages(Map<String, int> source, int limit) {
     final top = _topRankValues(source, limit);
-    final total = top.fold<double>(0, (sum, e) => sum + e.value);
-    if (total <= 0) return top;
-    return top
-        .map((e) => RankValue(label: e.label, value: (e.value / total) * 100))
-        .toList(growable: false);
+    final total = source.values.fold<int>(0, (sum, value) => sum + value);
+    if (total <= 0) return const [];
+    final shown = top.fold<double>(0, (sum, e) => sum + e.value);
+    return [
+      for (final e in top)
+        if (e.value > 0)
+          RankValue(label: e.label, value: e.value / total * 100),
+      if (shown < total)
+        RankValue(label: 'Autres', value: (total - shown) / total * 100),
+    ];
   }
 
   static List<List<int>> _buildHeatmap(
@@ -806,12 +787,11 @@ class ProgressionInsights {
     required DateTime now,
     required int weeks,
   }) {
-    final start = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: (weeks * 7) - 1));
+    final startDay = now.day - (weeks * 7) + 1;
 
     final grid = List.generate(weeks, (_) => List<int>.filled(7, 0));
     for (var d = 0; d < weeks * 7; d++) {
-      final date = start.add(Duration(days: d));
+      final date = DateTime(now.year, now.month, startDay + d);
       final count = dayCount[date] ?? 0;
       final intensity = count == 0
           ? 0
@@ -962,42 +942,40 @@ class ProgressionInsights {
 
   static List<ActivityEvent> _buildRecentActivities(
     List<CollectionItemEntity> items,
+    DateTime now,
   ) {
-    final sorted = [...items]..sort((a, b) {
-        final ad = a.updatedAt ??
-            a.addedAt ??
-            a.watchedDate ??
-            DateTime.fromMillisecondsSinceEpoch(0);
-        final bd = b.updatedAt ??
-            b.addedAt ??
-            b.watchedDate ??
-            DateTime.fromMillisecondsSinceEpoch(0);
-        return bd.compareTo(ad);
-      });
-
-    return sorted.take(8).map((item) {
+    final events = <ActivityEvent>[];
+    for (final item in items) {
+      final added = _validDate(item.addedAt, now);
+      final updated = _validDate(item.updatedAt, now);
+      final watched = item.watchlist ? null : _validDate(item.watchedDate, now);
       final date =
-          item.updatedAt ?? item.addedAt ?? item.watchedDate ?? DateTime.now();
-      final title = item.title.isNotEmpty
-          ? item.title
-          : item.content?.title ?? 'Contenu #${item.contentId}';
-      final subtitle = item.hasReview
-          ? 'Review ajoutée'
-          : item.isFavorite
-              ? 'Ajouté aux favoris'
-              : 'Ajout à la collection';
-      final icon = item.hasReview
-          ? '📝'
-          : item.isFavorite
-              ? '❤️'
-              : '🎬';
-      return ActivityEvent(
-        title: title,
+          [added, updated, watched].whereType<DateTime>().fold<DateTime?>(
+                null,
+                (latest, date) =>
+                    latest == null || date.isAfter(latest) ? date : latest,
+              );
+      if (date == null) continue;
+      final isUpdate =
+          updated == date && (added == null || updated!.isAfter(added));
+      final subtitle = isUpdate
+          ? 'Contenu mis à jour'
+          : watched == date && added != date
+              ? 'Visionnage enregistré'
+              : item.watchlist
+                  ? 'Ajouté à voir'
+                  : 'Ajout à la collection';
+      events.add(ActivityEvent(
+        title: item.title.isNotEmpty
+            ? item.title
+            : item.content?.title ?? 'Contenu #${item.contentId}',
         subtitle: subtitle,
         date: date,
-        icon: icon,
-      );
-    }).toList(growable: false);
+        icon: '🎬',
+      ),);
+    }
+    events.sort((a, b) => b.date.compareTo(a.date));
+    return events.take(8).toList(growable: false);
   }
 
   static String _formatMinutes(int minutes) {
