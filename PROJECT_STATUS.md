@@ -692,3 +692,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 213/213 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Recette physique/CI, corruption système, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BG : tableau de bord
+| Contrôle | Statut |
+|---|---|
+| Compteurs cumulés interprétés à tort, XP non confirmé, état partiel, overflow | Défauts reproduits/corrigés |
+| Snapshot/partiel et progression serveur, durée catalogue réelle | VALIDÉ widgets |
+| 320dp texte x2 clair/sombre, 390dp trois colonnes | VALIDÉ widgets |
+| Flutter | 218/218 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Appareil, APK, CI/production | NON VÉRIFIÉ |
