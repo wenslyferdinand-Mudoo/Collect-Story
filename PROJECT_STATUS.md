@@ -480,3 +480,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Preuve request-scoped liée au bearer, Firebase-only/admin | VALIDÉ tests synthétiques |
 | Suite backend | 171/171 démo ; lint fatal OK |
 | Charge réelle et admission avant auth, CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AJ : proxies legacy
+| Contrôle | Statut |
+|---|---|
+| Chemins/params TMDb arbitraires et GraphQL non approuvé | Défauts reproduits/corrigés |
+| Lecture catalogue bornée, hash query explicite, mutations refusées | VALIDÉ tests synthétiques |
+| Suite backend | 175/175 démo ; lint fatal OK |
+| Anciennes apps, quota provider et production | NON VÉRIFIÉ |

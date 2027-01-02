@@ -58,3 +58,33 @@ async def test_proxy_request_allows_valid_endpoints():
             res = await service.proxy_request(endpoint)
             assert res == {"success": True}
             mock_make.assert_called()
+
+
+@pytest.mark.asyncio
+async def test_proxy_rejects_non_catalog_operations_and_credential_params():
+    service = TmdbService()
+    with patch.object(service, "_make_request", new_callable=AsyncMock) as make:
+        for endpoint, params in [
+            ("authentication/token/new", None),
+            ("account/42", None),
+            ("movie/42", "api_key=SYNTHETIC_PRIVATE"),
+            ("movie/42", "session_id=SYNTHETIC_PRIVATE"),
+            ("movie/42", "append_to_response=account_states"),
+            ("search/movie", "query=synthetic&page=501"),
+            ("search/movie", "query=synthetic&query=duplicate"),
+            ("search/movie", "query=synthetic&include_adult=true"),
+        ]:
+            with pytest.raises(ValueError):
+                await service.proxy_request(endpoint, params)
+        make.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_proxy_public_catalog_params_remain_available():
+    service = TmdbService()
+    with patch.object(service, "_make_request", new_callable=AsyncMock) as make:
+        await service.proxy_request("search/movie", "query=Synthetic+movie&page=2&language=fr-FR")
+        endpoint, params = make.call_args.args
+        assert endpoint == "search/movie"
+        assert params["query"] == "Synthetic movie" and params["page"] == "2"
+        assert params["include_adult"] == "false"

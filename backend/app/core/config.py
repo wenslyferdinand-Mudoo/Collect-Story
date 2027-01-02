@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     # ====================
     TMDB_BASE_URL: str = Field(default="https://api.themoviedb.org/3", env="TMDB_BASE_URL")
     TMDB_IMAGE_BASE_URL: str = Field(default="https://image.tmdb.org/t/p", env="TMDB_IMAGE_BASE_URL")
+    ANILIST_PROXY_QUERY_HASHES: str = Field(default="", env="ANILIST_PROXY_QUERY_HASHES")
     ANILIST_GRAPHQL_URL: str = Field(default="https://graphql.anilist.co", env="ANILIST_GRAPHQL_URL")
     YOUTUBE_API_BASE_URL: str = Field(default="https://www.googleapis.com/youtube/v3", env="YOUTUBE_API_BASE_URL")
     CACHE_TTL_YOUTUBE: int = Field(default=3600, env="CACHE_TTL_YOUTUBE")  # 1h — trailers don't change often

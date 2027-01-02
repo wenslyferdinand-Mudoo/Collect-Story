@@ -1,5 +1,6 @@
 """Provider errors, cache isolation and fail-closed metadata identity."""
 import os
+import hashlib
 from unittest.mock import AsyncMock
 
 os.environ.setdefault("JWT_SECRET", "synthetic_test_secret_long_enough_12345")
@@ -16,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app.api.v1.endpoints import content, youtube
+from app.core.config import settings
 
 
 class Cache:
@@ -39,6 +41,8 @@ class Cache:
 @pytest.fixture
 def qa(monkeypatch):
     cache = Cache()
+    query = "query ($id: Int) { Media(id: $id, type: ANIME) { id } }"
+    monkeypatch.setattr(settings, "ANILIST_PROXY_QUERY_HASHES", hashlib.sha256(query.encode()).hexdigest())
     tmdb, ani, yt = AsyncMock(), AsyncMock(), AsyncMock()
     monkeypatch.setattr(content, "tmdb_service", tmdb)
     monkeypatch.setattr(content, "anilist_service", ani)
@@ -85,7 +89,7 @@ def test_provider_failure_never_claims_not_found_or_reveals_raw_exception(qa):
         ("GET", "/movie/42/similar", {}),
         ("GET", "/anime/42", {}),
         ("GET", "/internal/tmdb-proxy", {"params": {"endpoint": "movie/42"}}),
-        ("POST", "/internal/anilist-proxy", {"params": {"query": "synthetic"}}),
+        ("POST", "/internal/anilist-proxy", {"params": {"query": "query ($id: Int) { Media(id: $id, type: ANIME) { id } }"}}),
         ("GET", "/youtube/trailer", {"params": {"title": "Synthetic"}}),
     ]:
         response = http.request(method, url, **kwargs)

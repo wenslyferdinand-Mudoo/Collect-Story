@@ -4,6 +4,9 @@ Proxy to TMDb and AniList APIs with caching
 """
 
 from datetime import date
+import hashlib
+import json
+import re
 from typing import Optional, Literal
 
 import httpx
@@ -13,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.security import get_current_firebase_user
+from app.core.config import settings
 from app.core.firebase import get_db_service
 from app.services.tmdb_service import TmdbService
 from app.services.anilist_service import AniListService, AniListContentNotFound
@@ -597,19 +601,57 @@ async def tmdb_proxy_endpoint(
         raise _provider_error(exc) from None
 
 
+def _approved_anilist_variables(variables: Optional[dict]) -> dict:
+    if variables is None:
+        return {}
+    if not isinstance(variables, dict) or len(variables) > 12:
+        raise ValueError("Invalid variables")
+    if len(json.dumps(variables, ensure_ascii=False).encode("utf-8")) > 2048:
+        raise ValueError("Invalid variables")
+    for key, value in variables.items():
+        if key in {"id", "mediaId"}:
+            valid = type(value) is int and 1 <= value <= 2147483647
+        elif key == "page":
+            valid = type(value) is int and 1 <= value <= 500
+        elif key in {"perPage", "limit"}:
+            valid = type(value) is int and 1 <= value <= 50
+        elif key in {"search", "query"}:
+            valid = isinstance(value, str) and 2 <= len(value.strip()) <= 100
+        elif key in {"year", "seasonYear"}:
+            valid = type(value) is int and 1870 <= value <= 2100
+        elif key == "type":
+            valid = value in ("ANIME", "MANGA")
+        elif key == "season":
+            valid = value in ("WINTER", "SPRING", "SUMMER", "FALL")
+        elif key == "isAdult":
+            valid = value is False
+        else:
+            valid = False
+        if not valid:
+            raise ValueError("Invalid variables")
+    return variables
+
+
 @router.post("/internal/anilist-proxy")
 async def anilist_proxy_endpoint(
     query: str,
     variables: Optional[dict] = None,
     current_user: dict = Depends(get_current_firebase_user),
 ):
-    """
-    Internal endpoint for Flutter to proxy AniList GraphQL requests.
-    Requires a valid Firebase ID token.
-    """
-    # This ensures AniList rate limits are managed server-side
+    """Legacy compatibility only: owner-approved exact GraphQL read documents."""
+    approved = {
+        value.strip() for value in settings.ANILIST_PROXY_QUERY_HASHES.split(",")
+        if re.fullmatch(r"[a-f0-9]{64}", value.strip())
+    }
+    if (not approved or len(query.encode("utf-8")) > 4096
+            or hashlib.sha256(query.encode("utf-8")).hexdigest() not in approved
+            or not re.match(r"^\s*query(?:\s|\()", query)):
+        raise HTTPException(status_code=403, detail="Legacy query not approved; use catalog endpoints")
     try:
-        data = await anilist_service._make_request(query, variables)
-        return data
+        safe_variables = _approved_anilist_variables(variables)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid proxy variables") from None
+    try:
+        return await anilist_service._make_request(query, safe_variables)
     except Exception as exc:
         raise _provider_error(exc) from None
