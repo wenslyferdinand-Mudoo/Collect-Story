@@ -16,9 +16,9 @@ const _kPrefPersonalization = 'privacy_personalization_enabled';
 class PrivacyState {
   const PrivacyState({
     this.privateProfile = false,
-    this.analytics = true,
+    this.analytics = false,
     this.crashReports = false,
-    this.personalization = true,
+    this.personalization = false,
   });
   final bool privateProfile;
   final bool analytics;
@@ -56,9 +56,9 @@ class PrivacyNotifier extends StateNotifier<PrivacyState> {
       if (!mounted) return;
       state = PrivacyState(
         privateProfile: p.getBool(_kPrefPrivateProfile) ?? false,
-        analytics: p.getBool(_kPrefAnalytics) ?? true,
+        analytics: p.getBool(_kPrefAnalytics) ?? false,
         crashReports: _crashService.consented,
-        personalization: p.getBool(_kPrefPersonalization) ?? true,
+        personalization: p.getBool(_kPrefPersonalization) ?? false,
       );
     } catch (_) {
       if (mounted) state = state.copyWith(crashReports: false);
@@ -128,11 +128,11 @@ class PrivacySettingsScreen extends ConsumerWidget {
         children: [
           SwitchListTile(
             title: Text(
-              'Profil privé',
+              'Préférence de profil privé',
               style: TextStyle(color: context.palette.textPrimary),
             ),
             subtitle: Text(
-              'Préférence locale et badge de confidentialité ; la visibilité du compte serveur reste à valider.',
+              'Préférence locale uniquement. La publication d’un profil nécessite un mécanisme serveur et un consentement ; elle n’est pas activée dans ce projet.',
               style:
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
@@ -167,7 +167,9 @@ class PrivacySettingsScreen extends ConsumerWidget {
               final success = await n.setCrashReports(value);
               if (!success && context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Préférence non confirmée ; aucun envoi demandé.')),
+                  const SnackBar(
+                      content: Text(
+                          'Préférence non confirmée ; aucun envoi demandé.',),),
                 );
               }
             },
@@ -264,7 +266,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _sendReports(BuildContext context, PrivacyNotifier notifier) async {
+  Future<void> _sendReports(
+      BuildContext context, PrivacyNotifier notifier,) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -294,7 +297,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
       CrashSendResult.notAllowed => 'Envoi non autorisé ou indisponible.',
       CrashSendResult.failed => 'Envoi non confirmé. Réessayez.',
     };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmClearHistory(

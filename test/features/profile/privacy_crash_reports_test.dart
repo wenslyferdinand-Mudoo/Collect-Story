@@ -57,9 +57,35 @@ void main() {
     expect(notifier.state.crashReports, isFalse);
   });
 
+  test('new local privacy preferences default off without inferring consent',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = PrivacyNotifier();
+    addTearDown(notifier.dispose);
+    await notifier.ready;
+    expect(notifier.state.analytics, isFalse);
+    expect(notifier.state.personalization, isFalse);
+  });
+
+  test('explicit historical local preferences are preserved', () async {
+    SharedPreferences.setMockInitialValues({
+      'privacy_analytics_enabled': true,
+      'privacy_personalization_enabled': true,
+      'privacy_private_profile': true,
+    });
+    final notifier = PrivacyNotifier();
+    addTearDown(notifier.dispose);
+    await notifier.ready;
+    expect(notifier.state.analytics, isTrue);
+    expect(notifier.state.personalization, isTrue);
+    expect(notifier.state.privateProfile, isTrue);
+    expect(notifier.state.crashReports, isFalse);
+  });
+
   test('legacy preference true is not an explicit new consent', () async {
     SharedPreferences.setMockInitialValues(
-        {'privacy_crash_reports_enabled': true},);
+      {'privacy_crash_reports_enabled': true},
+    );
     final notifier = PrivacyNotifier();
     addTearDown(notifier.dispose);
     await Future<void>.delayed(Duration.zero);
@@ -70,7 +96,8 @@ void main() {
       'manual permission keeps automatic collection disabled and does not send on opt in',
       () async {
     SharedPreferences.setMockInitialValues(
-        {'privacy_crash_reports_enabled': true},);
+      {'privacy_crash_reports_enabled': true},
+    );
     final transport = _Transport();
     final service = CrashReportService(transport);
     await service.initialize();
@@ -84,8 +111,9 @@ void main() {
     expect(transport.enabled, isFalse);
     expect(transport.sends, 0);
     expect(
-        (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
-        isTrue,);
+      (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
+      isTrue,
+    );
     await service.record('Framework failure', StackTrace.current);
     expect(transport.records, 1);
     expect(await service.sendManually(), CrashSendResult.requested);
@@ -107,8 +135,9 @@ void main() {
     expect(transport.sends, 0);
     expect(service.consented, isFalse);
     expect(
-        (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
-        isFalse,);
+      (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
+      isFalse,
+    );
   });
 
   test(
@@ -127,7 +156,8 @@ void main() {
     expect(transport.sends, 0);
     expect(await service.setConsent(false), isTrue);
     expect(
-        (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
-        isFalse,);
+      (await SharedPreferences.getInstance()).getBool(crashReportConsentKey),
+      isFalse,
+    );
   });
 }

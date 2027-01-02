@@ -559,3 +559,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Prix et achat fictifs, statut, accessibilité | VALIDÉ tests locaux |
 | Suite Flutter | 164/164 ; analyse zéro erreur/avertissement |
 | Paiement, tarifs, entitlement serveur, release | BLOQUÉ — décisions et validation |
+
+### 2027-01-02 — Lot AQ : profil privé et ergonomie
+| Contrôle | Statut |
+|---|---|
+| Endpoint profil cross-account | Défaut reproduit/corrigé (404 avant lecture) |
+| Choix locaux par défaut et conservation | VALIDÉ tests |
+| Profil 320 dp texte x2 clair/sombre | VALIDÉ widgets |
+| Suite backend / Flutter | 184/184 démo ; 168/168 Flutter ; analyse 0 erreur/avertissement |
+| Publication profil, appareil, CI | NON VÉRIFIÉ / non activé |

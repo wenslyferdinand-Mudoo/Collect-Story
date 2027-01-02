@@ -41,9 +41,11 @@ class ProfileScreen extends ConsumerWidget {
     );
 
     final displayName = user?.displayName ?? 'Novice Cinéphile';
-    final levelTitle = user?.levelTitle.isNotEmpty == true
-        ? user!.levelTitle
-        : _titleForLevel(insights.currentLevel);
+    final levelTitle = gState.hasConfirmedStats && gState.levelTitle.isNotEmpty
+        ? gState.levelTitle
+        : user?.levelTitle.isNotEmpty == true
+            ? user!.levelTitle
+            : _titleForLevel(insights.currentLevel);
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -63,7 +65,8 @@ class ProfileScreen extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
+                    Expanded(
+                        child: Text(
                       'Profil',
                       style: TextStyle(
                         fontSize: 28,
@@ -71,7 +74,7 @@ class ProfileScreen extends ConsumerWidget {
                         letterSpacing: -0.4,
                         color: context.palette.textPrimary,
                       ),
-                    ),
+                    ),),
                     IconButton(
                       tooltip: 'Paramètres',
                       onPressed: () => context.push(AppConstants.routeSettings),
@@ -96,38 +99,30 @@ class ProfileScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: context.palette.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              if (premium.active) ...[
-                                const SizedBox(width: 8),
-                                _TagChip(
-                                  'PRO',
-                                  background: context.palette.accentGold,
-                                  foreground: Colors.white,
-                                ),
-                              ],
-                              if (isPrivate) ...[
-                                const SizedBox(width: 8),
-                                _TagChip(
-                                  'PRIVÉ',
-                                  background: context.palette.surfaceVariant,
-                                  foreground: context.palette.textSecondary,
-                                ),
-                              ],
-                            ],
+                          Text(
+                            displayName,
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: context.palette.textPrimary,),
                           ),
+                          if (premium.active || isPrivate)
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                if (premium.active)
+                                  _TagChip('PRO',
+                                      background: context.palette.accentGold,
+                                      foreground: Colors.white,),
+                                if (isPrivate)
+                                  _TagChip('PRIVÉ · LOCAL',
+                                      background:
+                                          context.palette.surfaceVariant,
+                                      foreground:
+                                          context.palette.textSecondary,),
+                              ],
+                            ),
                           if ((user?.email ?? '').isNotEmpty)
                             Text(
                               user!.email,
@@ -318,21 +313,21 @@ class ProfileScreen extends ConsumerWidget {
           // 6. Déconnexion
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-            child: SizedBox(
-              height: 48,
-              child: OutlinedButton(
-                onPressed: () => _confirmLogout(context, ref),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.palette.error,
-                  side: BorderSide(color: context.palette.surfaceVariant),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+            child: OutlinedButton(
+              onPressed: () => _confirmLogout(context, ref),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.palette.error,
+                minimumSize: const Size(48, 48),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                side: BorderSide(color: context.palette.surfaceVariant),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text(
-                  'Se déconnecter',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+              ),
+              child: const Text(
+                'Se déconnecter',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -491,7 +486,8 @@ class _FlatButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 48,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: context.palette.surface,
@@ -501,6 +497,7 @@ class _FlatButton extends StatelessWidget {
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -522,8 +519,11 @@ class _XpCard extends StatelessWidget {
     return _FlatBlock(
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 '${insights.totalXp} XP',
@@ -591,8 +591,11 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 title,
@@ -607,8 +610,7 @@ class _Section extends StatelessWidget {
                   onPressed: onAction,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(48, 48),
                   ),
                   child: Text(
                     actionLabel!,
@@ -662,6 +664,7 @@ class _SummaryMetric extends StatelessWidget {
         children: [
           Text(
             value,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -671,6 +674,7 @@ class _SummaryMetric extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
               color: context.palette.textTertiary,
@@ -709,8 +713,6 @@ class _ActivityRow extends StatelessWidget {
               children: [
                 Text(
                   event.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
@@ -719,22 +721,16 @@ class _ActivityRow extends StatelessWidget {
                 ),
                 Text(
                   event.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     color: context.palette.textSecondary,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(date,
+                    style: TextStyle(
+                        fontSize: 11, color: context.palette.textTertiary,),),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            date,
-            style: TextStyle(
-              fontSize: 11,
-              color: context.palette.textTertiary,
             ),
           ),
         ],
@@ -758,13 +754,15 @@ class _MenuRow extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
+            Expanded(
+                child: Text(
               label,
               style: TextStyle(
                 fontSize: 14,
                 color: context.palette.textPrimary,
               ),
-            ),
+            ),),
+            const SizedBox(width: 8),
             Icon(
               Icons.chevron_right,
               size: 18,

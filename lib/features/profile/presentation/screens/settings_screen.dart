@@ -84,8 +84,8 @@ class SettingsScreen extends ConsumerWidget {
             icon: Icons.security_outlined,
             title: 'Confidentialité',
             subtitle: privacyState.privateProfile
-                ? 'Profil privé'
-                : 'Profil standard',
+                ? 'Préférence privée locale'
+                : 'Préférences locales',
             onTap: () => context.push(AppConstants.routeSettingsPrivacy),
           ),
           const _ThemeTile(),
@@ -638,9 +638,9 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     await notifs.setRecommendations(false);
     final privacy = ref.read(privacyProvider.notifier);
     await privacy.setPrivateProfile(false);
-    await privacy.setAnalytics(true);
+    await privacy.setAnalytics(false);
     await privacy.setCrashReports(false);
-    await privacy.setPersonalization(true);
+    await privacy.setPersonalization(false);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Préférences réinitialisées.')),

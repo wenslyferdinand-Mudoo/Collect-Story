@@ -181,3 +181,32 @@ async def test_anilist_search_passes_page_500_to_graphql_variables(monkeypatch):
     await service.search("anime", "anime", page=500)
     assert "Page(page: $page" in captured["query"]
     assert captured["variables"]["page"] == 500
+
+
+def test_public_profile_route_is_private_until_server_opt_in_exists(monkeypatch):
+    import asyncio
+    app = FastAPI()
+    app.include_router(users.router, prefix="/users")
+    app.dependency_overrides[get_current_user] = lambda: {"id": "alice"}
+    reads = []
+
+    def read(self, uid):
+        reads.append(uid)
+        return {"id": uid, "displayName": "Synthetic", "photoUrl": "https://example.invalid/photo",
+                "publicStats": {"somePrivateField": "synthetic"}, "email": "private@example.invalid"} if uid != "absent" else None
+
+    monkeypatch.setattr(users, "get_db_service", lambda: type("DB", (), {"get_user_doc": read})())
+
+    async def run():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            other = await client.get("/users/bob")
+            absent = await client.get("/users/absent")
+            assert other.status_code == absent.status_code == 404
+            assert other.json() == absent.json()
+            assert reads == []
+            own = await client.get("/users/alice")
+            assert own.status_code == 200
+            assert own.json()["id"] == "alice"
+            assert "email" not in own.json()
+    asyncio.run(run())
+    assert reads == ["alice"]

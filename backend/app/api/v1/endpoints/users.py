@@ -81,7 +81,13 @@ async def update_my_profile(
 
 @router.get("/{user_id}")
 async def get_user_profile(user_id: str, current_user: dict = Depends(get_current_user)):
-    """Get public profile of another user"""
+    """Read the legacy profile view for the authenticated owner only.
+
+    Firestore is owner-only and there is no server-verified public-profile
+    consent contract. Deny before fetching to avoid account enumeration.
+    """
+    if user_id != current_user.get("id"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     db = get_db_service()
     user_data = db.get_user_doc(user_id)
 
@@ -91,7 +97,7 @@ async def get_user_profile(user_id: str, current_user: dict = Depends(get_curren
             detail="User not found"
         )
 
-    # Return only public fields
+    # Preserve the legacy owner view without returning account email or secrets.
     return {
         "id": user_data.get("id"),
         "displayName": user_data.get("displayName"),
