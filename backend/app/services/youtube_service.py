@@ -7,6 +7,9 @@ Architecture:
 """
 
 import logging
+import re
+import time
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -16,7 +19,41 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 # In-memory cache: {cache_key: {"data": ..., "expires": timestamp}}
-_cache: Dict[str, Dict[str, Any]] = {}
+_MAX_CACHE_ENTRIES = 256
+_cache: OrderedDict[str, Dict[str, Any]] = OrderedDict()
+
+
+class YouTubeUnavailable(RuntimeError):
+    """A provider failure, distinct from a verified empty result."""
+
+
+def _valid_video_id(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", value) is not None
+
+
+def _safe_text(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _snippet_fields(snippet: dict) -> dict:
+    thumbnails = snippet.get("thumbnails")
+    thumbnails = thumbnails if isinstance(thumbnails, dict) else {}
+    images = {}
+    for size in ("default", "medium", "high", "maxres"):
+        image = thumbnails.get(size)
+        url = image.get("url") if isinstance(image, dict) else None
+        images[size] = url if isinstance(url, str) and url.startswith("https://") else ""
+    return {
+        "title": _safe_text(snippet.get("title")),
+        "description": _safe_text(snippet.get("description"))[:200],
+        "channelTitle": _safe_text(snippet.get("channelTitle")),
+        "publishedAt": _safe_text(snippet.get("publishedAt")),
+        "thumbnails": images,
+    }
+
+
+def _count(value):
+    return value if isinstance(value, str) and value.isascii() and value.isdigit() else None
 
 
 class YouTubeService:
@@ -85,17 +122,22 @@ class YouTubeService:
 
         search_results = await self._search(query, max_results)
         if not search_results:
+            self._set_cache(cache_key, [])
             return []
 
-        video_ids = [item["videoId"] for item in search_results if item.get("videoId")]
-        details = await self._get_video_details(video_ids)
+        video_ids = [item["videoId"] for item in search_results]
+        try:
+            details = await self._get_video_details(video_ids)
+        except YouTubeUnavailable:
+            details = {}
         enriched = self._merge_search_and_details(search_results, details)
 
         # Tag each result with its category
         for item in enriched:
             item["category"] = category
 
-        self._set_cache(cache_key, enriched)
+        if all(item["detailsConfirmed"] for item in enriched):
+            self._set_cache(cache_key, enriched)
         return enriched
 
     async def search_trailers(
@@ -118,13 +160,18 @@ class YouTubeService:
         search_results = await self._search(query, max_results)
 
         if not search_results:
+            self._set_cache(cache_key, [])
             return []
 
-        video_ids = [item["videoId"] for item in search_results if item.get("videoId")]
-        details = await self._get_video_details(video_ids)
+        video_ids = [item["videoId"] for item in search_results]
+        try:
+            details = await self._get_video_details(video_ids)
+        except YouTubeUnavailable:
+            details = {}
 
         enriched = self._merge_search_and_details(search_results, details)
-        self._set_cache(cache_key, enriched)
+        if all(item["detailsConfirmed"] for item in enriched):
+            self._set_cache(cache_key, enriched)
         return enriched
 
     async def get_video_details(
@@ -142,7 +189,8 @@ class YouTubeService:
         if cached is not None:
             return cached
 
-        result = await self._get_video_details(video_ids)
+        details = await self._get_video_details(video_ids)
+        result = [details[vid] for vid in video_ids if vid in details]
         self._set_cache(cache_key, result)
         return result
 
@@ -188,31 +236,25 @@ class YouTubeService:
                 data = response.json()
         except httpx.HTTPStatusError as e:
             logger.error(f"YouTube search.list HTTP error: {e.response.status_code}")
-            return []
+            raise YouTubeUnavailable("YouTube search unavailable") from None
         except Exception:
             logger.error("YouTube search.list unavailable")
-            return []
+            raise YouTubeUnavailable("YouTube search unavailable") from None
 
-        items = data.get("items", [])
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            raise YouTubeUnavailable("YouTube search response invalid")
         results = []
-        for item in items:
-            video_id = item.get("id", {}).get("videoId")
-            snippet = item.get("snippet", {})
-            if not video_id:
-                continue
-            results.append({
-                "videoId": video_id,
-                "title": snippet.get("title", ""),
-                "description": snippet.get("description", "")[:200],
-                "channelTitle": snippet.get("channelTitle", ""),
-                "publishedAt": snippet.get("publishedAt", ""),
-                "thumbnails": {
-                    "default": snippet.get("thumbnails", {}).get("default", {}).get("url", ""),
-                    "medium": snippet.get("thumbnails", {}).get("medium", {}).get("url", ""),
-                    "high": snippet.get("thumbnails", {}).get("high", {}).get("url", ""),
-                    "maxres": snippet.get("thumbnails", {}).get("maxres", {}).get("url", ""),
-                },
-            })
+        seen = set()
+        for item in data["items"]:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), dict):
+                raise YouTubeUnavailable("YouTube search response invalid")
+            video_id = item["id"].get("videoId")
+            snippet = item.get("snippet")
+            if not _valid_video_id(video_id) or not isinstance(snippet, dict):
+                raise YouTubeUnavailable("YouTube search response invalid")
+            if video_id not in seen:
+                seen.add(video_id)
+                results.append({"videoId": video_id, **_snippet_fields(snippet)})
         return results
 
     async def _get_video_details(
@@ -226,7 +268,7 @@ class YouTubeService:
             return {}
 
         params = {
-            "part": "contentDetails,statistics",
+            "part": "contentDetails,statistics,snippet",
             "id": ",".join(video_ids),
             "key": self._api_key,
         }
@@ -241,21 +283,36 @@ class YouTubeService:
                 data = response.json()
         except httpx.HTTPStatusError as e:
             logger.error(f"YouTube videos.list HTTP error: {e.response.status_code}")
-            return {}
+            raise YouTubeUnavailable("YouTube details unavailable") from None
         except Exception:
             logger.error("YouTube videos.list unavailable")
-            return {}
+            raise YouTubeUnavailable("YouTube details unavailable") from None
 
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            raise YouTubeUnavailable("YouTube details response invalid")
+        requested = set(video_ids)
         details: Dict[str, Dict[str, Any]] = {}
-        for item in data.get("items", []):
-            vid = item.get("id", "")
-            content_details = item.get("contentDetails", {})
-            statistics = item.get("statistics", {})
+        for item in data["items"]:
+            if not isinstance(item, dict) or not _valid_video_id(item.get("id")) or item["id"] not in requested:
+                raise YouTubeUnavailable("YouTube details response invalid")
+            vid = item["id"]
+            content_details = item.get("contentDetails")
+            statistics = item.get("statistics")
+            snippet = item.get("snippet")
+            content_details = content_details if isinstance(content_details, dict) else {}
+            statistics = statistics if isinstance(statistics, dict) else {}
+            snippet = snippet if isinstance(snippet, dict) else {}
+            iso = _safe_text(content_details.get("duration"))
             details[vid] = {
-                "duration": self._parse_iso_duration(content_details.get("duration", "")),
-                "durationISO": content_details.get("duration", ""),
-                "viewCount": statistics.get("viewCount", "0"),
-                "likeCount": statistics.get("likeCount", "0"),
+                "videoId": vid,
+                **_snippet_fields(snippet),
+                "youtubeUrl": f"https://www.youtube.com/watch?v={vid}",
+                "embedUrl": f"https://www.youtube.com/embed/{vid}",
+                "duration": self._parse_iso_duration(iso),
+                "durationISO": iso,
+                "viewCount": _count(statistics.get("viewCount")),
+                "likeCount": _count(statistics.get("likeCount")),
+                "detailsConfirmed": True,
             }
         return details
 
@@ -275,8 +332,9 @@ class YouTubeService:
                 "embedUrl": f"https://www.youtube.com/embed/{vid}",
                 "duration": extra.get("duration", ""),
                 "durationISO": extra.get("durationISO", ""),
-                "viewCount": extra.get("viewCount", "0"),
-                "likeCount": extra.get("likeCount", "0"),
+                "viewCount": extra.get("viewCount"),
+                "likeCount": extra.get("likeCount"),
+                "detailsConfirmed": vid in details,
             })
         return enriched
 
@@ -285,9 +343,8 @@ class YouTubeService:
         """Convert ISO 8601 duration (PT2M30S) to human-readable (2:30)."""
         if not iso or not iso.startswith("PT"):
             return ""
-        import re
-        match = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso)
-        if not match:
+        match = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso)
+        if not match or not any(match.groups()):
             return ""
         hours = int(match.group(1) or 0)
         minutes = int(match.group(2) or 0)
@@ -301,17 +358,22 @@ class YouTubeService:
     # ------------------------------------------------------------------
 
     def _get_cache(self, key: str) -> Optional[Any]:
-        import time
         entry = _cache.get(key)
-        if entry and entry["expires"] > time.time():
+        if entry and entry["expires"] > time.monotonic():
+            _cache.move_to_end(key)
             return entry["data"]
         if entry:
             del _cache[key]
         return None
 
     def _set_cache(self, key: str, data: Any) -> None:
-        import time
-        _cache[key] = {"data": data, "expires": time.time() + self._cache_ttl}
+        now = time.monotonic()
+        for expired in [k for k, entry in _cache.items() if entry["expires"] <= now]:
+            _cache.pop(expired, None)
+        _cache[key] = {"data": data, "expires": now + self._cache_ttl}
+        _cache.move_to_end(key)
+        while len(_cache) > _MAX_CACHE_ENTRIES:
+            _cache.popitem(last=False)
 
 
 # Singleton instance

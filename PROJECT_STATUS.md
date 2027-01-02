@@ -440,3 +440,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Distinction 404/503, aucune exception brute, identité provider | VALIDÉ tests synthétiques |
 | Suite backend | 145/145 démo ; lint fatal OK |
 | Provider réel, YouTube détails/quota, proxies et Sentry | NON VÉRIFIÉ / lots suivants |
+
+### 2027-01-02 — Lot AE : YouTube et cache
+| Contrôle | Statut |
+|---|---|
+| Panne confondue avec vide, format détail et compteurs | Défauts reproduits/corrigés |
+| Cache borné, absence de faux zéro, ID et indisponibilité | VALIDÉ tests synthétiques |
+| Suite backend | 151/151 démo ; lint fatal OK |
+| Quota réel, fournisseur, cache distribué, CI | NON VÉRIFIÉ |

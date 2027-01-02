@@ -2,6 +2,7 @@
 import os
 import logging
 import asyncio
+import pytest
 
 os.environ.setdefault("JWT_SECRET", "synthetic_test_secret_long_enough_12345")
 os.environ.setdefault("INTERNAL_API_KEY", "synthetic_local_test_key")
@@ -17,7 +18,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 from app.core.middleware import RequestIdMiddleware, RequestLoggingMiddleware
-from app.services.youtube_service import YouTubeService
+from app.services.youtube_service import YouTubeService, YouTubeUnavailable
 
 
 def test_request_logging_uses_route_template_not_private_request_data():
@@ -58,8 +59,10 @@ def test_upstream_failure_does_not_log_private_body_or_url(monkeypatch, caplog):
     service = YouTubeService()
     service._api_key = marker
     with caplog.at_level(logging.ERROR):
-        assert asyncio.run(service._search(marker, 1)) == []
-        assert asyncio.run(service._get_video_details([marker])) == {}
+        with pytest.raises(YouTubeUnavailable):
+            asyncio.run(service._search(marker, 1))
+        with pytest.raises(YouTubeUnavailable):
+            asyncio.run(service._get_video_details([marker]))
     assert marker not in caplog.text
     assert "403" in caplog.text
 

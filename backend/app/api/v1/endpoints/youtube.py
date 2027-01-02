@@ -5,7 +5,7 @@ Proxy for YouTube Data API v3.
 API key is kept server-side — never returned to the client.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.core.security import get_current_firebase_user
 from app.services.youtube_service import youtube_service
@@ -48,7 +48,7 @@ async def get_trailer(
 
 @router.get("/video/{video_id}")
 async def get_video_details(
-    video_id: str,
+    video_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$"),
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """
