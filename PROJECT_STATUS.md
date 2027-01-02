@@ -968,3 +968,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 270/270 ; ciblé final 15/15, analyse CI0, 202 infos historiques |
 | Backend/règles | 311/311 et 25/25 précédents |
 | Firebase protection réelle, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CI : parcours de visionnage premium
+| Contrôle | Statut |
+|---|---|
+| Débordement note et altération de métadonnées par édition | 3 défauts reproduits/corrigés |
+| Accessible 300/320dp, texte 2x, clair/sombre, clavier et annulation | 7/7 widgets VALIDÉ |
+| Flutter | 277/277 ; analyse CI0, 196 infos, zéro erreur/avertissement |
+| Backend/règles | Identiques au parent vérifié : 311/311 et 25/25 |
+| Galaxy S9+, signature APK, Firebase réel, production | NON VÉRIFIÉ |
