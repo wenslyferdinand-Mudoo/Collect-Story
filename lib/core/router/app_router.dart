@@ -149,7 +149,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppConstants.routeSearch,
             name: 'search',
-            builder: (context, state) => const SearchScreen(),
+            builder: (context, state) {
+              final type = state.uri.queryParameters['type'];
+              return SearchScreen(
+                key: ValueKey(type ?? 'movie'),
+                initialType: type,
+              );
+            },
           ),
           GoRoute(
             path: AppConstants.routeCollection,

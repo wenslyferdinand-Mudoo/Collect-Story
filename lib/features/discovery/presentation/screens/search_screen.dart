@@ -7,12 +7,14 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/search_history_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.initialType});
+
+  final String? initialType;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -25,6 +27,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<String> _suggestions = [];
   bool _isSuggesting = false;
   int _selectedCategory = 0;
+  int _suggestionEpoch = 0;
 
   static const _categories = [
     ('Film', Icons.movie, 'movie'),
@@ -34,69 +37,95 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialType == 'series' ? 'tv' : widget.initialType;
+    final index = _categories.indexWhere((category) => category.$3 == initial);
+    _selectedCategory = index < 0 ? 0 : index;
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
+    ++_suggestionEpoch;
     _focusNode.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _invalidateSuggestions() {
+    _debounce?.cancel();
+    ++_suggestionEpoch;
+    _suggestions = [];
+    _isSuggesting = false;
   }
 
   void _submitSearch(String query) {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
     _focusNode.unfocus();
+    setState(() {
+      _invalidateSuggestions();
+      _searchController.value = TextEditingValue(
+        text: trimmed,
+        selection: TextSelection.collapsed(offset: trimmed.length),
+      );
+    });
     ref.read(searchHistoryProvider.notifier).add(trimmed);
     final type = _categories[_selectedCategory].$3;
     ref.read(discoveryProvider.notifier).search(trimmed, type: type);
   }
 
-  void _clearSearch() {
-    _searchController.clear();
-    _suggestions = [];
-    _isSuggesting = false;
-    ref.read(discoveryProvider.notifier).search('');
-    _focusNode.requestFocus();
-    setState(() {});
+  void _clearSearch({bool focus = true}) {
+    setState(() {
+      _searchController.clear();
+      _invalidateSuggestions();
+    });
+    ref.read(discoveryProvider.notifier).clearSearch();
+    if (focus) _focusNode.requestFocus();
   }
 
   void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    if (value.trim().isEmpty) {
-      setState(() {
-        _suggestions = [];
-        _isSuggesting = false;
-      });
-      return;
-    }
+    setState(_invalidateSuggestions);
+    ref.read(discoveryProvider.notifier).clearSearch();
+    final query = value.trim();
+    if (query.isEmpty) return;
+    final epoch = _suggestionEpoch;
     _debounce = Timer(const Duration(milliseconds: 300), () async {
-      await _loadSuggestions(value.trim());
+      await _loadSuggestions(query, epoch);
     });
   }
 
-  Future<void> _loadSuggestions(String query) async {
-    if (query.isEmpty) return;
+  bool _currentSuggestion(String query, int epoch) =>
+      mounted && epoch == _suggestionEpoch && _searchController.text.trim() == query;
+
+  Future<void> _loadSuggestions(String query, int epoch) async {
+    if (!_currentSuggestion(query, epoch)) return;
     setState(() => _isSuggesting = true);
     try {
-      final api = BackendApiService();
+      final api = ref.read(backendApiServiceProvider);
       final res = await api.getSearchSuggestions(query, limit: 8);
       final raw = (res.data?['suggestions'] as List?)
               ?.whereType<String>()
               .where((s) => s.trim().isNotEmpty)
               .toList() ??
           [];
-      if (mounted) {
+      if (_currentSuggestion(query, epoch)) {
         setState(() => _suggestions = raw.take(8).toList());
       }
-    } catch (e) {
-      if (mounted) {
+    } catch (_) {
+      if (_currentSuggestion(query, epoch)) {
         setState(() => _suggestions = []);
       }
     } finally {
-      if (mounted) setState(() => _isSuggesting = false);
+      if (_currentSuggestion(query, epoch)) {
+        setState(() => _isSuggesting = false);
+      }
     }
   }
 
   void _selectCategory(int index) {
+    if (_selectedCategory == index) return;
     setState(() => _selectedCategory = index);
     if (_searchController.text.trim().isNotEmpty) {
       _submitSearch(_searchController.text);
@@ -105,13 +134,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authProvider.select((auth) => auth.user?.id), (_, __) {
+      if (mounted) _clearSearch(focus: false);
+    });
     final discovery = ref.watch(discoveryProvider);
     final results = discovery.searchResults;
-    final isLoading = discovery.isLoading;
-    final hasQuery = _searchController.text.isNotEmpty;
+    final query = _searchController.text.trim();
+    final hasQuery = query.isNotEmpty;
+    final submitted = hasQuery && discovery.searchQuery == query &&
+        discovery.searchType == _categories[_selectedCategory].$3;
+    final isLoading = submitted && discovery.isSearching;
     final history = ref.watch(searchHistoryProvider);
     final trending = ref.watch(trendingSearchesProvider);
-    final showResults = hasQuery && results.isNotEmpty;
+    final showResults = submitted && !isLoading && results.isNotEmpty;
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -138,10 +173,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       focusNode: _focusNode,
                       hintText: 'Films, séries, anime, manga...',
                       onSubmitted: _submitSearch,
-                      onChanged: (value) {
-                        setState(() {});
-                        _onSearchChanged(value);
-                      },
+                      onChanged: _onSearchChanged,
                       onClear: _clearSearch,
                     ),
                     const SizedBox(height: 20),
@@ -167,7 +199,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-            if (hasQuery && _suggestions.isNotEmpty && !showResults)
+            if (hasQuery && !submitted && (_suggestions.isNotEmpty || _isSuggesting))
               SliverToBoxAdapter(
                 child: _SearchSuggestions(
                   suggestions: _suggestions,
@@ -187,20 +219,33 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 child: _SearchBody(
                   child: isLoading
                       ? Padding(
-                          padding: EdgeInsets.all(40),
+                          padding: const EdgeInsets.all(40),
                           child: Center(
                             child: CircularProgressIndicator(
                               color: context.palette.primary,
                             ),
                           ),
                         )
-                      : _EmptyState(
-                          icon: Icons.search_off,
-                          title:
-                              'Aucun résultat pour "${_searchController.text}"',
-                          subtitle:
-                              'Essayez une autre recherche ou changez de catégorie.',
-                        ),
+                      : submitted && discovery.searchError != null
+                          ? Column(
+                              children: [
+                                const Text('Recherche indisponible.'),
+                                TextButton.icon(
+                                  onPressed: () => _submitSearch(query),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Réessayer'),
+                                ),
+                              ],
+                            )
+                          : _EmptyState(
+                              icon: submitted ? Icons.search_off : Icons.search,
+                              title: submitted
+                                  ? 'Aucun résultat pour "$query"'
+                                  : 'Rechercher un titre',
+                              subtitle: submitted
+                                  ? 'Essayez une autre recherche ou catégorie.'
+                                  : 'Validez votre recherche pour afficher les résultats.',
+                            ),
                 ),
               )
             else if (!hasQuery && history.isNotEmpty)
@@ -256,7 +301,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       final item = results[index];
                       return GestureDetector(
                         onTap: () => context.push(
-                          '${AppConstants.routeMedia}/${item.type}/${item.id}',
+                          '${AppConstants.routeMedia}/${item.type == 'series' ? 'tv' : item.type}/${item.id}',
                         ),
                         child: PosterCard(
                           title: item.title,
@@ -404,23 +449,28 @@ class _SuggestionTile extends StatelessWidget {
   final VoidCallback onTap;
 
   TextSpan _highlight(BuildContext context, String text, String match) {
-    final lowerText = text.toLowerCase();
-    final lowerMatch = match.toLowerCase();
-    final index = lowerText.indexOf(lowerMatch);
-    if (index < 0) {
-      return TextSpan(text: text);
+    final style = DefaultTextStyle.of(context).style.copyWith(
+      color: context.palette.textPrimary,
+    );
+    final found = match.isEmpty
+        ? null
+        : RegExp(RegExp.escape(match), caseSensitive: false, unicode: true)
+            .firstMatch(text);
+    if (found == null) {
+      return TextSpan(text: text, style: style);
     }
     return TextSpan(
+      style: style,
       children: [
-        TextSpan(text: text.substring(0, index)),
+        TextSpan(text: text.substring(0, found.start)),
         TextSpan(
-          text: text.substring(index, index + match.length),
+          text: text.substring(found.start, found.end),
           style: TextStyle(
             color: context.palette.primary,
             fontWeight: FontWeight.bold,
           ),
         ),
-        TextSpan(text: text.substring(index + match.length)),
+        TextSpan(text: text.substring(found.end)),
       ],
     );
   }

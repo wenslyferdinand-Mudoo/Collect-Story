@@ -849,9 +849,13 @@ class _CategoryChip extends StatelessWidget {
       context.go(AppConstants.routeCollection);
       return;
     }
-    // Push search screen (it will handle category selection in P2 via query
-    // params). For now we just go there so the chip is no longer dead.
-    context.go(AppConstants.routeSearch);
+    final type = data.type == 'series' ? 'tv' : data.type;
+    context.go(
+      Uri(
+        path: AppConstants.routeSearch,
+        queryParameters: {'type': type},
+      ).toString(),
+    );
   }
 
   @override

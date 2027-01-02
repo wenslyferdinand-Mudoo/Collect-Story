@@ -340,3 +340,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Marqueur privé, cascade compte | VALIDÉ : 23/23 règles + tests Auth/Firestore démo |
 | Suite backend / Flutter | 124/124 backend + 3/3 ciblés finaux ; 95/95 Flutter, 0 erreur/avertissement analyse |
 | Rétention des marqueurs, reprise après redémarrage, Native et production | NON VÉRIFIÉ / décision propriétaire |
+
+### 2027-01-02 — Lot R : recherche et découverte
+| Contrôle | Statut |
+|---|---|
+| Requête tardive, effacement, panne réseau | Défauts reproduits puis corrigés |
+| Suggestion périmée, changement de compte, tendances saisies | VALIDÉ widget |
+| Catégorie route, normalisation série→tv, Unicode | VALIDÉ sur modèle et widget ; route réelle à recetter |
+| Suite Flutter | 102/102 VALIDÉS ; analyse 215 infos, 0 erreur/avertissement |
+| Catalogue réel, appareil et production | NON VÉRIFIÉ |
