@@ -12,6 +12,7 @@ import '../../../../core/theme/theme_provider.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../discovery/presentation/providers/search_history_provider.dart';
+import '../../../premium/presentation/providers/premium_provider.dart';
 import 'sub/language_settings_screen.dart';
 import 'sub/notifications_settings_screen.dart';
 import 'sub/privacy_settings_screen.dart';
@@ -23,6 +24,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final premium = ref.watch(premiumStatusProvider);
     final notifState = ref.watch(notificationsProvider);
     final privacyState = ref.watch(privacyProvider);
     final enabledNotifs = <String>[
@@ -60,12 +62,14 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: 'Statistiques et progression',
               onTap: () => context.push(AppConstants.routeDashboard),
             ),
-            if (!user.isPremium)
+            if (!premium.active)
               _SettingsTile(
                 icon: Icons.workspace_premium_outlined,
                 iconColor: context.palette.accentGold,
-                title: 'Passer Premium',
-                subtitle: 'Débloquer toutes les fonctionnalités',
+                title: premium.reported
+                    ? 'Premium non confirmé'
+                    : 'Premium à venir',
+                subtitle: 'Achats non disponibles',
                 onTap: () => context.push(AppConstants.routePremium),
               ),
           ],

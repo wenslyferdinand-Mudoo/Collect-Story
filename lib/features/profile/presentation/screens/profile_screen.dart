@@ -10,6 +10,7 @@ import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
+import '../../../premium/presentation/providers/premium_provider.dart';
 import 'sub/privacy_settings_screen.dart';
 
 /// Parité Kotlin `ProfileScreen` : identité, XP, résumé, premium,
@@ -23,6 +24,7 @@ class ProfileScreen extends ConsumerWidget {
     final cState = ref.watch(collectionProvider);
     final gState = ref.watch(gamificationProvider);
     final isPrivate = ref.watch(privacyProvider).privateProfile;
+    final premium = ref.watch(premiumStatusProvider);
 
     final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
@@ -108,7 +110,7 @@ class ProfileScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                              if (user?.isPremium == true) ...[
+                              if (premium.active) ...[
                                 const SizedBox(width: 8),
                                 _TagChip(
                                   'PRO',
@@ -189,7 +191,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
 
           // 3. Carte Premium
-          if (user?.isPremium != true)
+          if (!premium.active)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 16,
@@ -206,7 +208,9 @@ class ProfileScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Collect Story Premium',
+                              premium.reported
+                                  ? 'Premium non confirmé'
+                                  : 'Collect Story Premium',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -215,8 +219,7 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Collection illimitée, statistiques avancées '
-                              'et badges exclusifs.',
+                              'Découvrez le projet Premium. Achats non disponibles.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: context.palette.textSecondary,
@@ -446,8 +449,11 @@ class _Avatar extends StatelessWidget {
 }
 
 class _TagChip extends StatelessWidget {
-  const _TagChip(this.label,
-      {required this.background, required this.foreground,});
+  const _TagChip(
+    this.label, {
+    required this.background,
+    required this.foreground,
+  });
 
   final String label;
   final Color background;
@@ -566,11 +572,12 @@ class _XpCard extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section(
-      {required this.title,
-      required this.child,
-      this.actionLabel,
-      this.onAction,});
+  const _Section({
+    required this.title,
+    required this.child,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String title;
   final Widget child;

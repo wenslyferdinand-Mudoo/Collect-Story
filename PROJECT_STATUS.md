@@ -551,3 +551,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Quota IP distinct, HMAC, fail closed, CORS | VALIDÉ local/simulation Redis |
 | Suite backend | 183/183 Auth+Firestore démo |
 | Redis réel, charge, NAT, proxy réel, CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AP : Premium avant activation
+| Contrôle | Statut |
+|---|---|
+| Gate local fondé sur flag isPremium non vérifié | Défaut reproduit/corrigé |
+| Prix et achat fictifs, statut, accessibilité | VALIDÉ tests locaux |
+| Suite Flutter | 164/164 ; analyse zéro erreur/avertissement |
+| Paiement, tarifs, entitlement serveur, release | BLOQUÉ — décisions et validation |
