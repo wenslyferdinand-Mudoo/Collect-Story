@@ -55,9 +55,10 @@ class _LogCapture extends LogOutput {
 
 class _Firebase extends Fake implements FirebaseAuth {
   bool resetFails = false;
+  String resetCode = 'internal-error';
   @override
   Future<void> sendPasswordResetEmail({required String email, ActionCodeSettings? actionCodeSettings}) async {
-    if (resetFails) throw FirebaseAuthException(code:'internal-error', message:'SYNTHETIC_PRIVATE_MARKER');
+    if (resetFails) throw FirebaseAuthException(code: resetCode, message: 'SYNTHETIC_PRIVATE_MARKER');
   }
 
   @override
@@ -194,6 +195,24 @@ void main() {
     final result = await repo.sendPasswordResetEmail('synthetic-private@example.invalid');
     expect(result.fold((f) => f.message, (_) => ''), isNot(contains('SYNTHETIC_PRIVATE_MARKER')));
     expect(output.lines.join(' '), isNot(contains('SYNTHETIC_PRIVATE_MARKER')));
+  });
+  test('password recovery treats unknown account without enumeration', () async {
+    final firebase = _Firebase()
+      ..resetFails = true
+      ..resetCode = 'user-not-found';
+    final output = _LogCapture();
+    final repo = AuthRepositoryImpl(
+      firebaseAuth: firebase,
+      googleSignIn: _Google(),
+      backendApi: _Api(),
+      tokenManager: TokenManager(),
+      firestoreUserService: _Firestore(),
+      logger: Logger(printer: SimplePrinter(), output: output),
+    );
+    final result = await repo.sendPasswordResetEmail('synthetic-unknown@example.invalid');
+    expect(result.isRight(), isTrue);
+    expect(output.lines.join(' '), isNot(contains('user-not-found')));
+    expect(output.lines.join(' '), isNot(contains('synthetic-unknown@example.invalid')));
   });
   test('late JWT exchange must not restore credentials after Firebase logout',
       () async {

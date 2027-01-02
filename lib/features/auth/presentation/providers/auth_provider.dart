@@ -422,24 +422,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> resetPassword(String email) async {
+  Future<bool> resetPassword(String email) async {
     _logger.i('[Auth] resetPassword');
     final epoch = ++_operationEpoch;
     final previous = state;
     state = AuthState.loading();
     try {
       final result = await _authRepository.sendPasswordResetEmail(email);
-      result.fold(
-        (failure) => _operationFailure(epoch, failure.message),
+      return result.fold(
+        (failure) {
+          _operationFailure(epoch, failure.message);
+          return false;
+        },
         (_) {
           if (_operationCurrent(epoch) &&
               _authRepository.currentFirebaseUid == previous.user?.id) {
             state = previous;
+            return true;
           }
+          return false;
         },
       );
-    } catch (e) {
+    } catch (_) {
       _operationFailure(epoch, 'Erreur inattendue.');
+      return false;
     }
   }
 

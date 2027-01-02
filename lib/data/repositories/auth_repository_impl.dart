@@ -308,6 +308,12 @@ class AuthRepositoryImpl implements AuthRepository {
       _logger.i('Password reset request completed');
       return const Right(null);
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found') {
+        // Keep the same acknowledgement for unknown addresses; the screen
+        // explicitly states a link is sent only if an account exists.
+        _logger.i('Password reset request completed');
+        return const Right(null);
+      }
       _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
       return Left(_mapFirebaseAuthError(e));
     } catch (_) {

@@ -932,3 +932,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 258/258 ; analyse CI0, 198 infos historiques |
 | Règles | 25/25 précédentes |
 | Appareil, jour local réel, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CE : accès et récupération premium
+| Contrôle | Statut |
+|---|---|
+| Débordement Login 320dp 2x, Apple non fonctionnel visible | Défauts reproduits/corrigés |
+| Google loading, affichage clavier, acceptation récupération conditionnelle | VALIDÉ widget/synthétique |
+| Flutter | 264/264 ; analyse CI0, 199 infos, zéro erreur/avertissement |
+| Backend/règles | 311/311 et 25/25 précédents |
+| Fournisseurs réels, appareil, CI/production | NON VÉRIFIÉ |
