@@ -959,3 +959,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 269/269 ; ciblé final 4/4, analyse CI0, 202 infos |
 | Backend/règles | 311/311 et 25/25 précédents |
 | Persistance sur OS réel, lecteur écran, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CH : messages d’authentification
+| Contrôle | Statut |
+|---|---|
+| Messages de connexion discriminants et diagnostics exposés | Défaut reproduit/corrigé |
+| Erreurs génériques FR et non-énumération côté UI/log | VALIDÉ SDK simulé |
+| Flutter | 270/270 ; ciblé final 15/15, analyse CI0, 202 infos historiques |
+| Backend/règles | 311/311 et 25/25 précédents |
+| Firebase protection réelle, appareil, CI/production | NON VÉRIFIÉ |

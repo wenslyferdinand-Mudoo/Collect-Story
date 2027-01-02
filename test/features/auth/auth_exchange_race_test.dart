@@ -54,6 +54,7 @@ class _LogCapture extends LogOutput {
 }
 
 class _Firebase extends Fake implements FirebaseAuth {
+  String? signInErrorCode;
   bool resetFails = false;
   String resetCode = 'internal-error';
   @override
@@ -68,6 +69,9 @@ class _Firebase extends Fake implements FirebaseAuth {
     required String email,
     required String password,
   }) async {
+    if (signInErrorCode != null) {
+      throw FirebaseAuthException(code: signInErrorCode!, message: 'SYNTHETIC_PRIVATE_MARKER');
+    }
     currentUser = _User(email);
     return _Credential(currentUser);
   }
@@ -214,6 +218,30 @@ void main() {
     expect(output.lines.join(' '), isNot(contains('user-not-found')));
     expect(output.lines.join(' '), isNot(contains('synthetic-unknown@example.invalid')));
   });
+  test('login errors do not distinguish account existence or password validity', () async {
+    final firebase = _Firebase();
+    final output = _LogCapture();
+    final repo = AuthRepositoryImpl(
+      firebaseAuth: firebase,
+      googleSignIn: _Google(),
+      backendApi: _Api(),
+      tokenManager: TokenManager(),
+      firestoreUserService: _Firestore(),
+      logger: Logger(printer: SimplePrinter(), output: output),
+    );
+    final messages = <String>[];
+    for (final code in ['user-not-found', 'wrong-password', 'invalid-credential', 'user-disabled']) {
+      firebase.signInErrorCode = code;
+      final result = await repo.signInWithEmailAndPassword(email: 'synthetic@example.invalid', password: 'synthetic');
+      messages.add(result.fold((f) => f.message, (_) => 'UNEXPECTED_SUCCESS'));
+    }
+    expect(messages.toSet(), {'Connexion impossible. Vérifiez vos identifiants.'});
+    final logs = output.lines.join(' ');
+    expect(logs, isNot(contains('user-not-found')));
+    expect(logs, isNot(contains('wrong-password')));
+    expect(logs, isNot(contains('SYNTHETIC_PRIVATE_MARKER')));
+  });
+
   test('late JWT exchange must not restore credentials after Firebase logout',
       () async {
     final firebase = _Firebase();

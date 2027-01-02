@@ -102,7 +102,7 @@ class AuthRepositoryImpl implements AuthRepository {
       );
 
       if (credential.user == null) {
-        return const Left(AuthenticationFailure(message: 'Sign in failed'));
+        return const Left(AuthenticationFailure(message: 'Connexion impossible. Réessayez.'));
       }
 
       final user = credential.user!;
@@ -118,7 +118,11 @@ class AuthRepositoryImpl implements AuthRepository {
 
       return Right(_mapFirebaseUserToEntity(credential.user!));
     } on FirebaseAuthException catch (e) {
-      _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
+      if (_credentialRejectedCodes.contains(e.code)) {
+        _logger.w('[Auth] credentials rejected');
+      } else {
+        _logger.e('Firebase Auth Error: ${_safeFirebaseCode(e.code)}');
+      }
       return Left(_mapFirebaseAuthError(e));
     } catch (_) {
       _logger.e('Error signing in');
@@ -145,7 +149,7 @@ class AuthRepositoryImpl implements AuthRepository {
       );
 
       if (credential.user == null) {
-        return const Left(AuthenticationFailure(message: 'Sign up failed'));
+        return const Left(AuthenticationFailure(message: 'Inscription impossible. Réessayez.'));
       }
 
       final user = credential.user!;
@@ -191,7 +195,7 @@ class AuthRepositoryImpl implements AuthRepository {
       if (googleUser == null) {
         _logger.w('[Auth] Google Sign-In cancelled by user');
         return const Left(
-          AuthenticationFailure(message: 'Google sign in cancelled'),
+          AuthenticationFailure(message: 'Connexion Google annulée.'),
         );
       }
 
@@ -203,20 +207,10 @@ class AuthRepositoryImpl implements AuthRepository {
       }
 
       if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
-        _logger.e(
-          '[Auth] Google idToken is NULL. This almost always means the '
-          'SHA-1/SHA-256 fingerprint of the debug keystore is NOT registered '
-          'in Firebase Console for package com.wensly.collectstory, OR the '
-          'google-services.json was not regenerated after adding the SHA. '
-          'Check the configured Google Sign-In client.',
-        );
-        return const Left(
-          AuthenticationFailure(
-            message:
-                'Google Sign-In configuration error. The SHA-1 fingerprint is '
-                'not registered in Firebase Console. Please contact support.',
-          ),
-        );
+        _logger.w('[Auth] Google token unavailable');
+        return const Left(AuthenticationFailure(
+          message: 'La connexion Google est indisponible pour cette version. Contactez le support.',
+        ),);
       }
 
       _logger.i('[Auth] Google credentials received');
@@ -232,7 +226,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
       if (userCredential.user == null) {
         return const Left(
-          AuthenticationFailure(message: 'Google sign in failed'),
+          AuthenticationFailure(message: 'Connexion Google impossible. Réessayez.'),
         );
       }
 
@@ -707,6 +701,10 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  static const _credentialRejectedCodes = {
+    'user-not-found', 'wrong-password', 'invalid-credential', 'user-disabled',
+  };
+
   static String _safeFirebaseCode(String code) => const {
     'invalid-email', 'user-disabled', 'user-not-found', 'wrong-password',
     'email-already-in-use', 'weak-password', 'invalid-credential',
@@ -719,38 +717,33 @@ class AuthRepositoryImpl implements AuthRepository {
     switch (e.code) {
       case 'invalid-email':
         return const ValidationFailure(
-          message: 'Invalid email address',
+          message: 'Adresse e-mail invalide',
           errors: {},
         );
       case 'user-disabled':
-        return const AuthenticationFailure(
-          message: 'This account has been disabled',
-        );
       case 'user-not-found':
-        return const NotFoundFailure(
-          message: 'No account found with this email',
-        );
       case 'wrong-password':
-        return const AuthenticationFailure(message: 'Incorrect password');
+      case 'invalid-credential':
+        return const AuthenticationFailure(
+          message: 'Connexion impossible. Vérifiez vos identifiants.',
+        );
       case 'email-already-in-use':
         return const ValidationFailure(
-          message: 'An account already exists with this email',
+          message: 'Inscription impossible. Si vous avez déjà un compte, utilisez la connexion ou la récupération.',
           errors: {},
         );
       case 'weak-password':
         return const ValidationFailure(
-          message: 'Password is too weak',
+          message: 'Le mot de passe est trop faible.',
           errors: {},
         );
-      case 'invalid-credential':
-        return const AuthenticationFailure(message: 'Invalid credentials');
       case 'too-many-requests':
         return const RateLimitFailure(
-          message: 'Too many attempts. Please try again later',
+          message: 'Trop de tentatives. Réessayez plus tard.',
         );
       case 'operation-not-allowed':
         return const AuthenticationFailure(
-          message: 'This operation is not allowed',
+          message: 'Cette méthode de connexion est indisponible.',
         );
       case 'network-request-failed':
         return const NetworkFailure(message: 'Connexion indisponible. Vérifiez votre réseau.');
@@ -778,10 +771,7 @@ class AuthRepositoryImpl implements AuthRepository {
     if (isDeveloperError) {
       return const AuthenticationFailure(
         message:
-            'Google Sign-In is not configured for this build. The debug SHA-1 '
-            'fingerprint is missing in Firebase Console (DEVELOPER_ERROR / '
-            'ApiException: 10). Add it to Project Settings → Your Android app, '
-            'then download the new google-services.json and rebuild.',
+            'La connexion Google est indisponible pour cette version. Contactez le support.',
       );
     }
 
@@ -789,16 +779,16 @@ class AuthRepositoryImpl implements AuthRepository {
       case 'sign_in_canceled':
       case 'canceled':
         return const AuthenticationFailure(
-          message: 'Google sign in cancelled',
+          message: 'Connexion Google annulée.',
         );
       case 'network_error':
         return const NetworkFailure(
           message:
-              'Network error during Google Sign-In. Check your connection.',
+              'Connexion réseau indisponible. Vérifiez votre connexion.',
         );
       case 'sign_in_required':
         return const AuthenticationFailure(
-          message: 'Please sign in to your Google account first.',
+          message: 'Connectez-vous d’abord à votre compte Google.',
         );
       case 'sign_in_failed':
         return const AuthenticationFailure(message: 'Google Sign-In impossible. Réessayez.');
