@@ -47,8 +47,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
-      confirmedQuizAttempts: quizCatalog?.attempts,
-      availableQuizCount: quizCatalog?.quizzes.length,
+      confirmedQuizAttempts: quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true ? quizCatalog!.quizzes.length : null,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,

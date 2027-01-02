@@ -504,3 +504,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Historique confirmé / état inconnu, max XP serveur | VALIDÉ tests synthétiques |
 | Suite backend / Flutter | 175/175 démo ; 144/144 Flutter ; analyse 0 erreur/avertissement |
 | Pagination et autres métriques, CI/appareil | NON VÉRIFIÉ / lots suivants |
+
+### 2027-01-02 — Lot AM : pagination catalogue Quiz
+| Contrôle | Statut |
+|---|---|
+| Lecture non bornée et historique absent transformé en zéro | Défaut reproduit/corrigé |
+| Curseur, UID, limites, état partiel, score/XP inconnus | VALIDÉ tests + Firestore démo |
+| Suite backend / Flutter | 177/177 démo ; 145/145 Flutter ; analyse 0 erreur/avertissement |
+| Quota réel, ancienne app, CI et appareil | NON VÉRIFIÉ |

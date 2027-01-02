@@ -581,12 +581,18 @@ class BackendApiService {
   // Quiz
   // ====================
 
-  Future<Response<Map<String, dynamic>>> getAvailableQuizzes() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/available', options: _ownerOptions);
+  Future<Response<Map<String, dynamic>>> getAvailableQuizzes({int limit = 50, String? cursor}) async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/available',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+      options: _ownerOptions,
+    );
   }
 
-  Future<Response<Map<String, dynamic>>> getQuizHistory() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/history', options: _ownerOptions);
+  Future<Response<Map<String, dynamic>>> getQuizHistory({int limit = 50, String? cursor}) async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/quiz/history',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+      options: _ownerOptions,
+    );
   }
 
   Future<Response<Map<String, dynamic>>> getQuizDetails(String quizId) async {

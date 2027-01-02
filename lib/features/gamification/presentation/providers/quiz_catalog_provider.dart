@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../data/datasources/remote/backend_api_service.dart';
@@ -14,10 +15,18 @@ String? canonicalQuizType(Object? type) {
 }
 
 class QuizCatalog {
-  const QuizCatalog({required this.quizzes, required this.attempts});
+  const QuizCatalog({required this.quizzes, required this.attempts,
+    this.quizzesComplete = true, this.attemptsComplete = true,
+  });
 
   final List<QuizEntry> quizzes;
   final List<QuizAttempt> attempts;
+  final bool quizzesComplete;
+  final bool attemptsComplete;
+  bool get hasConfirmedScores => attemptsComplete && attempts.every((item) =>
+      item['score'] is int && (item['score'] as int) >= 0 && (item['score'] as int) <= 100,);
+  bool get hasConfirmedXp => attemptsComplete && attempts.every((item) =>
+      item['xp_earned'] is int && (item['xp_earned'] as int) >= 0,);
 
   int? bestScoreFor(String quizId) {
     int? best;
@@ -35,8 +44,10 @@ class QuizCatalog {
 
   QuizEntry? quizForContent(String contentId,
       {String? contentType, int? tmdbId,}) {
+    if (!quizzesComplete) return null;
     final type = canonicalQuizType(contentType);
     final matches = quizzes.where((quiz) {
+      if (quiz['available'] == false) return false;
       final quizType = canonicalQuizType(quiz['content_type']);
       if (type != null && type != quizType) return false;
       if (quiz['content_id'] == contentId) return true;
@@ -82,21 +93,47 @@ class QuizCatalogNotifier extends StateNotifier<AsyncValue<QuizCatalog>> {
   Future<QuizCatalog?>? _pending;
   bool get _active => mounted && _ownerId != null && _isCurrentOwner();
 
-  List<Map<String, dynamic>> _verified(
-    Map<String, dynamic>? data,
-    int? status,
-    String key,
-  ) {
-    if (status != 200 ||
-        data == null ||
-        data['userId'] != _ownerId ||
-        data[key] is! List ||
-        (data[key] as List).any((item) => item is! Map)) {
-      throw StateError('Catalogue non confirmé pour ce compte.');
+  static const _pageSize = 50;
+  static const _maximumPages = 10;
+
+  Future<(List<Map<String,dynamic>>, bool)> _pages(
+    int epoch, String key, String identityKey,
+    Future<Response<Map<String,dynamic>>> Function({int limit, String? cursor}) fetch,
+  ) async {
+    String? cursor;
+    final seen = <String>{};
+    final rows = <Map<String,dynamic>>[];
+    for (var page = 0; page < _maximumPages; page++) {
+      if (!_active || _epoch != epoch) throw StateError('Compte modifié.');
+      final response = await fetch(limit: _pageSize, cursor: cursor);
+      if (!_active || _epoch != epoch) throw StateError('Compte modifié.');
+      final data = response.data;
+      if (response.statusCode != 200 || data == null || data['userId'] != _ownerId ||
+          data[key] is! List || (data[key] as List).length > _pageSize ||
+          data['has_more'] is! bool) {
+        throw StateError('Catalogue non confirmé pour ce compte.');
+      }
+      final pageRows = <Map<String,dynamic>>[];
+      for (final raw in data[key] as List) {
+        if (raw is! Map || raw[identityKey] is! String ||
+            (raw[identityKey] as String).isEmpty || !seen.add(raw[identityKey] as String)) {
+          throw StateError('Page non confirmée.');
+        }
+        pageRows.add(Map<String,dynamic>.from(raw));
+      }
+      rows.addAll(pageRows);
+      final next = data['next_cursor'];
+      if (data['has_more'] == false) {
+        if (next != null) throw StateError('Page non confirmée.');
+        return (List<Map<String, dynamic>>.unmodifiable(rows), true);
+      }
+      if (next is! String || next.isEmpty || next == cursor ||
+          pageRows.isEmpty || next != pageRows.last[identityKey]) {
+        throw StateError('Page non confirmée.');
+      }
+      cursor = next;
     }
-    return List<Map<String, dynamic>>.from(
-      (data[key] as List).map((item) => Map<String, dynamic>.from(item as Map)),
-    );
+    return (List<Map<String, dynamic>>.unmodifiable(rows), false);
   }
 
   Future<QuizCatalog?> load() async {
@@ -115,14 +152,14 @@ class QuizCatalogNotifier extends StateNotifier<AsyncValue<QuizCatalog>> {
     if (!_active) return null;
     try {
       final responses = await Future.wait([
-        _api.getAvailableQuizzes(),
-        _api.getQuizHistory(),
+        _pages(epoch, 'quizzes', 'id', _api.getAvailableQuizzes),
+        _pages(epoch, 'attempts', 'quiz_id', _api.getQuizHistory),
       ]);
       final catalog = QuizCatalog(
-        quizzes:
-            _verified(responses[0].data, responses[0].statusCode, 'quizzes'),
-        attempts:
-            _verified(responses[1].data, responses[1].statusCode, 'attempts'),
+        quizzes: responses[0].$1,
+        attempts: responses[1].$1,
+        quizzesComplete: responses[0].$2,
+        attemptsComplete: responses[1].$2,
       );
       if (!_active || _epoch != epoch) return null;
       state = AsyncData(catalog);

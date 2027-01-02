@@ -24,11 +24,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _FakeApi extends Fake implements BackendApiService {
   @override
-  Future<Response<Map<String,dynamic>>> getAvailableQuizzes() async =>
-      Response(requestOptions: RequestOptions(path:'/quiz/available'),statusCode:200,data:{'userId':'synthetic','quizzes':[]});
+  Future<Response<Map<String,dynamic>>> getAvailableQuizzes({int limit = 50, String? cursor}) async =>
+      Response(requestOptions: RequestOptions(path:'/quiz/available'),statusCode:200,data:{'userId':'synthetic','quizzes':[], 'has_more':false, 'next_cursor': null});
   @override
-  Future<Response<Map<String,dynamic>>> getQuizHistory() async =>
-      Response(requestOptions: RequestOptions(path:'/quiz/history'),statusCode:200,data:{'userId':'synthetic','attempts':[]});
+  Future<Response<Map<String,dynamic>>> getQuizHistory({int limit = 50, String? cursor}) async =>
+      Response(requestOptions: RequestOptions(path:'/quiz/history'),statusCode:200,data:{'userId':'synthetic','attempts':[], 'has_more':false, 'next_cursor':null});
 }
 
 class _FakeContent extends Fake implements ContentRepository {}

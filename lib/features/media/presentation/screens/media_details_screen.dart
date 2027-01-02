@@ -617,7 +617,7 @@ class _QuizEntry extends ConsumerWidget {
                   ),
                   Text(
                     '${quiz['total_questions'] ?? '?'} questions'
-                    '${completed ? ' • Déjà validé' : maximum is int && maximum > 0 ? ' • Jusqu’à $maximum XP' : ''}',
+                    '${completed ? ' • Déjà validé' : catalog?.attemptsComplete == true && maximum is int && maximum > 0 ? ' • Jusqu’à $maximum XP' : ''}',
                     style: TextStyle(
                       color: context.palette.textSecondary,
                       fontSize: 11,

@@ -56,7 +56,9 @@ class GamificationEngine {
   Future<List<Map<String, dynamic>>> getAvailableQuizzes() async {
     final response = await _api.getAvailableQuizzes();
     final raw = response.data?['quizzes'];
-    if (raw is! List) return const [];
+    if (response.statusCode != 200 || raw is! List || response.data?['has_more'] != false) {
+      throw StateError('Catalogue incomplet. Utilisez le catalogue associé au compte.');
+    }
     return raw
         .whereType<Map<dynamic, dynamic>>()
         .map(Map<String, dynamic>.from)
@@ -66,7 +68,9 @@ class GamificationEngine {
   Future<List<Map<String, dynamic>>> getQuizHistory() async {
     final response = await _api.getQuizHistory();
     final raw = response.data?['attempts'];
-    if (raw is! List) return const [];
+    if (response.statusCode != 200 || raw is! List || response.data?['has_more'] != false) {
+      throw StateError('Historique incomplet. Utilisez le catalogue associé au compte.');
+    }
     return raw
         .whereType<Map<dynamic, dynamic>>()
         .map(Map<String, dynamic>.from)

@@ -61,24 +61,18 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
         ),
         data: (catalog) {
           final attempts = catalog.attempts;
-          final avg = attempts.isEmpty
-              ? 0
-              : (attempts
-                          .map((a) => (a['score'] as num?)?.toInt() ?? 0)
-                          .fold<int>(0, (s, v) => s + v) /
-                      attempts.length)
-                  .round();
-          final perfect =
-              attempts.where((a) => a['score'] == 100).length;
-          final totalXp = attempts.fold<int>(
-              0, (s, a) => s + ((a['xp_earned'] as num?)?.toInt() ?? 0));
+          final avg = catalog.hasConfirmedScores && attempts.isNotEmpty
+              ? (attempts.fold<int>(0, (sum, a) => sum + (a['score'] as int)) / attempts.length).round()
+              : null;
+          final perfect = catalog.hasConfirmedScores
+              ? attempts.where((a) => a['score'] == 100).length : null;
+          final totalXp = catalog.hasConfirmedXp
+              ? attempts.fold<int>(0, (sum, a) => sum + (a['xp_earned'] as int)) : null;
           final quizzes = _selectedType.isEmpty
               ? catalog.quizzes
               : catalog.quizzes
                   .where((q) =>
-                      (q['content_type'] as String? ?? '')
-                          .toLowerCase() ==
-                      _selectedType)
+                      canonicalQuizType(q['content_type']) == _selectedType)
                   .toList();
 
           return RefreshIndicator(
@@ -96,15 +90,22 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                   ),
                   child: Row(
                     children: [
-                      _Kpi(label: 'Joués', value: '${attempts.length}'),
+                      _Kpi(label: 'Joués', value: catalog.attemptsComplete ? '${attempts.length}' : '${attempts.length}+'),
                       _Kpi(
                           label: 'Précision',
-                          value: attempts.isEmpty ? '--' : '$avg%'),
-                      _Kpi(label: 'Parfaits', value: '$perfect'),
-                      _Kpi(label: 'XP Quiz', value: '+$totalXp'),
+                          value: avg == null ? '—' : '$avg%'),
+                      _Kpi(label: 'Parfaits', value: perfect == null ? '—' : '$perfect'),
+                      _Kpi(label: 'XP Quiz', value: totalXp == null ? '—' : '+$totalXp'),
                     ],
                   ),
                 ),
+                if (!catalog.quizzesComplete || !catalog.attemptsComplete || !catalog.hasConfirmedScores)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text('Catalogue ou historique partiellement confirmé. Les totaux non confirmés ne sont pas affichés.',
+                      style: TextStyle(color: context.palette.textSecondary),
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 SizedBox(
                   height: 40,
@@ -152,7 +153,7 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
-                        'Aucun quiz dans cette catégorie.',
+                        catalog.quizzesComplete ? 'Aucun quiz dans cette catégorie.' : 'Aucun quiz chargé dans cette catégorie.',
                         style: TextStyle(color: context.palette.textTertiary),
                       ),
                     ),
@@ -163,9 +164,10 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _QuizCard(
                         quiz: quiz,
-                        bestScore:
-                            catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
-                        onTap: () => context.push(
+                        bestScore: catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
+                        attemptKnown: attempts.any((attempt) => attempt['quiz_id'] == quiz['id']),
+                        historyComplete: catalog.attemptsComplete,
+                        onTap: quiz['available'] == false ? null : () => context.push(
                           '/quiz/${Uri.encodeComponent(quiz['content_id'].toString())}?type=${Uri.encodeQueryComponent(quiz['content_type'].toString())}',
                           extra: quiz,
                         ),
@@ -218,12 +220,16 @@ class _QuizCard extends StatelessWidget {
   const _QuizCard({
     required this.quiz,
     required this.bestScore,
+    required this.attemptKnown,
+    required this.historyComplete,
     required this.onTap,
   });
 
   final QuizEntry quiz;
   final int? bestScore;
-  final VoidCallback onTap;
+  final bool attemptKnown;
+  final bool historyComplete;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -234,16 +240,18 @@ class _QuizCard extends StatelessWidget {
       'manga': context.palette.accentPink,
       'comic': context.palette.accentOrange,
     };
-    final type = (quiz['content_type'] as String? ?? '').toLowerCase();
+    final type = canonicalQuizType(quiz['content_type']) ?? '';
     final accent = typeColors[type] ?? context.palette.accentCyan;
-    final total = quiz['total_questions'] as int? ?? 0;
+    final total = quiz['total_questions'] as int?;
     final difficulty = quiz['difficulty_level'] as String? ?? '';
     final minutes = quiz['estimated_minutes'] as int?;
     final category = quiz['category_label'] as String? ??
         type.toUpperCase();
 
-    final (badgeText, badgeColor) = switch (bestScore) {
-      null => ('Nouveau', context.palette.primary),
+    final (badgeText, badgeColor) = quiz['available'] == false
+        ? ('Indisponible', context.palette.textTertiary)
+        : switch (bestScore) {
+      null => (attemptKnown ? 'Résultat enregistré' : historyComplete ? 'Nouveau' : 'À confirmer', context.palette.primary),
       100 => ('100% ★', context.palette.accentGreen),
       final score => ('Record $score%', context.palette.accentGold),
     };
@@ -321,7 +329,7 @@ class _QuizCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '$total questions  •  $difficulty'
+                    '${total ?? '—'} questions  •  $difficulty'
                     '${minutes != null ? '  •  ~$minutes min' : ''}',
                     style: TextStyle(
                       color: context.palette.textTertiary,

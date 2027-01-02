@@ -49,17 +49,52 @@ class _Api extends Fake implements BackendApiService {
 
   final history = <Completer<Response<Map<String, dynamic>>>>[];
   @override
-  Future<Response<Map<String, dynamic>>> getAvailableQuizzes() async =>
-      _response({'userId': owner, 'quizzes': []});
+  Future<Response<Map<String, dynamic>>> getAvailableQuizzes({int limit = 50, String? cursor}) async =>
+      _response({'userId': owner, 'quizzes': [], 'has_more': false, 'next_cursor': null});
   @override
-  Future<Response<Map<String, dynamic>>> getQuizHistory() {
+  Future<Response<Map<String, dynamic>>> getQuizHistory({int limit = 50, String? cursor}) {
     final pending = Completer<Response<Map<String, dynamic>>>();
     history.add(pending);
     return pending.future;
   }
 }
 
+class _PagedApi extends Fake implements BackendApiService {
+  final cursors = <String?>[];
+  bool endless = false;
+  @override
+  Future<Response<Map<String,dynamic>>> getAvailableQuizzes({int limit=50,String? cursor}) async {
+    cursors.add(cursor);
+    final index = cursor == null ? 0 : int.parse(cursor.substring(1)) + 1;
+    final id = 'q$index';
+    final more = endless || index == 0;
+    return _response({'userId':'a','quizzes':[{'id':id,'content_id':'$index','content_type':'movie'}],
+      'has_more':more,'next_cursor':more ? id : null,});
+  }
+  @override
+  Future<Response<Map<String,dynamic>>> getQuizHistory({int limit=50,String? cursor}) async =>
+      _response({'userId':'a','attempts':[],'has_more':false,'next_cursor':null});
+}
+
 void main() {
+  test('catalog follows cursor and explicitly marks bounded partial result', () async {
+    final api=_PagedApi();
+    final notifier=QuizCatalogNotifier(api,ownerId:'a',isCurrentOwner:()=>true);
+    addTearDown(notifier.dispose);
+    await notifier.refresh();
+    final result = notifier.state.valueOrNull!;
+    expect(result.quizzesComplete,isTrue);
+    expect(result.quizzes.map((q)=>q['id']),['q0','q1']);
+    expect(api.cursors,[null,'q0']);
+    api.endless=true;
+    api.cursors.clear();
+    await notifier.refresh();
+    final partial=notifier.state.valueOrNull!;
+    expect(api.cursors.length,10);
+    expect(partial.quizzesComplete,isFalse);
+    expect(partial.quizForContent('0',contentType:'movie'),isNull);
+  });
+
   testWidgets('quiz drops delayed submission and clears questions on account change', (tester) async {
     final auth = _Auth();
     final a = _Api('a');
@@ -107,6 +142,7 @@ void main() {
     container.read(quizCatalogProvider);
     a.history[0].complete(_response({
       'userId': 'a',
+      'has_more': false, 'next_cursor': null,
       'attempts': [
         {'quiz_id': 'q', 'score': 100},
       ],
@@ -119,6 +155,7 @@ void main() {
     expect(container.read(quizCatalogProvider).valueOrNull, isNull);
     b.history[0].complete(_response({
       'userId': 'b',
+      'has_more': false, 'next_cursor': null,
       'attempts': [
         {'quiz_id': 'q', 'score': 25},
       ],
@@ -126,6 +163,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     a.history[1].complete(_response({
       'userId': 'a',
+      'has_more': false, 'next_cursor': null,
       'attempts': [
         {'quiz_id': 'q', 'score': 99},
       ],
@@ -136,6 +174,7 @@ void main() {
     final wrong = container.read(quizCatalogProvider.notifier).refresh();
     b.history[1].complete(_response({
       'userId': 'a',
+      'has_more': false, 'next_cursor': null,
       'attempts': [
         {'quiz_id': 'q', 'score': 100},
       ],
