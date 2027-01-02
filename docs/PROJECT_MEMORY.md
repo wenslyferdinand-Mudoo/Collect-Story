@@ -249,3 +249,30 @@ Les commentaires doivent être factuels, non redondants et ne jamais annoncer un
 - Le commit de ce registre `9c83dd359401b3377fcca17084d8707b3ef7c301` a été contrôlé par le run [#244](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465228059) : 5/5 jobs PASS.
 - Le commit du plan de perfectionnement `512eb668a9de6e44d6d33504b04150c266dda704` a été contrôlé par le run [#243](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/49465224115) : 5/5 jobs PASS.
 - Cette réussite CI porte sur les commits documentaires et ne démontre pas le déploiement en production des règles Firestore.
+
+### 2027-01-01 — Lot A : contrat XP serveur (candidat en branche)
+
+- Autorisation du propriétaire à 21 h 31 (Haïti) après audit en lecture seule.
+- Base vérifiée : `360fe0b491bc1aa0c1c1b791d2190c67fff67cd7` ; #34 conservée séparément.
+- Référence : [contrat serveur de collection v1](COLLECTION_CONTRACT_V1.md).
+- Le barème 0/10/12 est appliqué à l'état persisté. Les clés historiques
+  d'événements restent stables ; les récompenses existantes ne sont pas
+  recalculées et les bonus de métadonnées sont protégés par transaction.
+- La wishlist ne déclenche pas la progression via les routes collection.
+  Compatibilité du champ memoryTag canonique (chaîne) et historique (liste).
+- Validation locale : 14 contrôles HTTP de contrat et deux tests de
+  transactions réelles sur émulateur isolé (demo, boucle locale, pas de
+  Firebase réel) ont réussi. Le test initial a reproduit six échecs de
+  conformité sur neuf cas. L'ancienne CI smoke #34 est un faux vert connu ;
+  ni le lot A ni la CI historique ne valide une release.
+- Aucune fusion, règle Firebase publiée, migration, utilisation de données
+  réelles, modification Android Native ou dépense. #14 demeure ouverte.
+
+Validation consolidée du lot A : 52 tests pytest réussis avec 5 ignorés
+(3 Auth/Firestore Emulator historiques et 2 tests opt-in du lot A). Les
+2 tests opt-in ont été exécutés séparément avec succès sur Firestore Emulator
+1.19.8, projet demo et base nommée `default`. Quatre contrôles HTTP locaux
+historiques également reproduits avec vérification explicite de leurs retours.
+Flake8 complet app/main : succès. Mypy historique : 62 erreurs sur la base,
+62 sur le candidat, comparaison normalisée : aucune nouvelle erreur.
+Aucune activation de workflow ni recette sur appareil revendiquée.

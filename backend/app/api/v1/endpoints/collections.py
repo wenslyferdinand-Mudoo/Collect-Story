@@ -6,7 +6,7 @@ User collection management
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
@@ -14,46 +14,45 @@ from app.api.v1.endpoints.content import tmdb_service, anilist_service
 from app.services.authoritative_gamification import (
     award_verified_event,
     check_and_unlock_badges,
-    MEMORY_TAG_XP,
     record_activity,
-    REVIEW_XP,
 )
 
 router = APIRouter()
 
 
-def _award_collection_metadata(
-    user_id: str,
-    item_id: str,
-    notes: Optional[str],
-    memory_tags,
-    marker_data: dict,
-    db,
-):
-    """Award one-time metadata bonuses from persisted collection state."""
-    marker_updates = {}
-    if notes and not marker_data.get("reviewXpAwarded", False):
-        award_verified_event(
-            user_id,
-            "collection_review",
-            item_id,
-            REVIEW_XP,
-            increment_field="totalReviews",
-        )
-        marker_updates["reviewXpAwarded"] = True
-    has_memory_tag = bool(memory_tags)
-    if has_memory_tag and not marker_data.get("memoryTagXpAwarded", False):
-        award_verified_event(
-            user_id,
-            "collection_memory_tag",
-            item_id,
-            MEMORY_TAG_XP,
-            increment_field="totalMemoryTags",
-        )
-        marker_updates["memoryTagXpAwarded"] = True
-    if marker_updates:
-        db.update_collection(user_id, item_id, marker_updates)
-    return marker_updates
+def _award_collection_progression(user_id: str, item_id: str, saved: dict) -> dict:
+    """Apply the server contract to persisted watched items only.
+
+    The transaction in award_verified_event re-checks the latest item, identity
+    and metadata, including on retries or a concurrent state change.
+    """
+    if saved.get("watchlist") is not False or saved.get("deleted") is True:
+        return {"gamification": None, "new_badges": []}
+
+    event = award_verified_event(
+        user_id, "collection_item", item_id, 0, require_watched_collection=True,
+    )
+    if event is None:
+        return {"gamification": None, "new_badges": []}
+
+    markers = {}
+    for field, source, marker in (
+        ("review", "collection_review", "reviewXpAwarded"),
+        ("memoryTag", "collection_memory_tag", "memoryTagXpAwarded"),
+    ):
+        if saved.get(field):
+            bonus = award_verified_event(
+                user_id, source, item_id, 0, require_watched_collection=True,
+            )
+            if bonus is not None:
+                markers[marker] = True
+
+    record_activity(user_id)
+    return {
+        **markers,
+        "gamification": event,
+        "new_badges": check_and_unlock_badges(user_id),
+    }
 
 
 class CollectionItemCreate(BaseModel):
@@ -69,6 +68,15 @@ class CollectionItemCreate(BaseModel):
     isRewatched: bool = False
     rewatchCount: int = 0
     watchedDate: Optional[str] = None
+
+    @field_validator("memory_tags", mode="before")
+    @classmethod
+    def accept_canonical_memory_tag(cls, value):
+        # Flutter serializes memoryTag as a single string. Keep the older
+        # list-shaped input compatible and continue storing one canonical tag.
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return value
 
     class Config:
         allow_population_by_field_name = True
@@ -160,20 +168,9 @@ async def add_to_collection(
     item_id = f"{item.content_type}_{item.content_id}"
     existing = db.get_collection_by_id(current_user["id"], item_id)
     if existing:
-        # A previous request may have persisted the item but failed before its
-        # gamification transaction. Replaying the stable event key repairs that
-        # partial success without duplicating XP/counters.
-        from app.core.config import settings
-        event = award_verified_event(
-            current_user["id"], "collection_item", item_id,
-            max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
-        )
-        metadata_markers = _award_collection_metadata(
-            current_user["id"], item_id, item.notes, item.memory_tags, existing, db
-        )
-        record_activity(current_user["id"])
-        badges = check_and_unlock_badges(current_user["id"])
-        return {**existing, **metadata_markers, "gamification": event, "new_badges": badges}
+        # A retry may repair a missing reward, but never applies metadata or a
+        # requested watch state that was not persisted. Use PUT to change state.
+        return {**existing, **_award_collection_progression(current_user["id"], item_id, existing)}
 
     collection_data = {
         "contentId": item.content_id,
@@ -193,29 +190,9 @@ async def add_to_collection(
 
     result = db.create_collection(current_user["id"], collection_data)
 
-    # XP and per-type counters are calculated and committed by the trusted
-    # backend transaction. The client never submits an XP amount.
-    from app.core.config import settings
-    event = award_verified_event(
-        current_user["id"], "collection_item", str(result["id"]),
-        max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
-    )
-    metadata_markers = _award_collection_metadata(
-        current_user["id"],
-        str(result["id"]),
-        item.notes,
-        item.memory_tags,
-        result,
-        db,
-    )
-    record_activity(current_user["id"])
-    badges = check_and_unlock_badges(current_user["id"])
-    return {
-        **result,
-        **metadata_markers,
-        "gamification": event,
-        "new_badges": badges,
-    }
+    # The create helper can return a competing request's already-saved item.
+    # Always use its actual state, not the incoming item's requested state.
+    return {**result, **_award_collection_progression(current_user["id"], item_id, result)}
 
 
 @router.get("/items/{item_id}")
@@ -249,7 +226,9 @@ async def update_collection_item(
             detail="Item not found"
         )
 
-    updates = item.dict(exclude_unset=True)
+    updates = item.model_dump(exclude_unset=True)
+    if "watchlist" in updates and updates["watchlist"] is None:
+        raise HTTPException(status_code=422, detail="watchlist must be a boolean")
     if not updates:
         return existing
 
@@ -265,18 +244,9 @@ async def update_collection_item(
         updates["posterPath"] = updates.pop("poster_url")
 
     result = db.update_collection(current_user["id"], item_id, updates)
-    merged_data = {**existing, **updates}
-    metadata_markers = _award_collection_metadata(
-        current_user["id"],
-        item_id,
-        merged_data.get("review"),
-        merged_data.get("memoryTag"),
-        merged_data,
-        db,
-    )
-    record_activity(current_user["id"])
-    badges = check_and_unlock_badges(current_user["id"])
-    return {**result, **metadata_markers, "new_badges": badges}
+    # A watched transition, or a retry after partial success, uses the same
+    # canonical award key as a direct watched creation. Never double award.
+    return {**result, **_award_collection_progression(current_user["id"], item_id, result)}
 
 
 @router.delete("/items/{item_id}")

@@ -147,3 +147,19 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 - **État PR :** ouverte, non fusionnée, non draft ; GitHub indiquait `mergeable=true` au contrôle initial. Aucune review ni conversation de revue n'était enregistrée au premier contrôle.
 - **CI :** run #168 (ID `48986463165`) déclenché sur la PR, EN COURS au moment du relevé ; résultat final NON VÉRIFIÉ.
 - **Décision :** laisser la PR en attente de revue ; aucune fusion ni aucun déploiement.
+
+## 2027-01-01 — Lot A en branche (candidat, pas de production)
+
+- [x] Contrat XP 0 / 10 / 12 documenté et testé sur état persisté.
+- [x] Retry, transition wishlist/Vu, idempotence des récompenses, concurrence
+  et marqueurs historiques vérifiés localement avec données fictives.
+- [x] Compatibilité du format memoryTag Flutter.
+- [ ] Intégrer en sécurité le candidat #34 et recetter le gate Android
+  (faux positif de sortie 0 malgré échecs dans les logs smoke).
+- [ ] Contrat multi-appareils et Android Native via AI Studio.
+- [ ] Aligner les règles réellement déployées (ancienne version du 08/07/2026
+  observée, issue #14), après conservation des données et accord distinct.
+- [ ] Fusion, production, release physique et vérification des droits réels.
+
+**Statut global : NO-GO production.** Les preuves portent sur une copie isolée,
+pas sur une modification du projet Firebase ou des données existantes.
