@@ -38,14 +38,14 @@ class MediaDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
-  late final String _key = '${widget.contentId}:${widget.contentType}';
+  String get _key => '${widget.contentId}:${widget.contentType == 'series' ? 'tv' : widget.contentType}';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(mediaDetailsProvider(_key).notifier).load();
-      ref.read(viewingHistoryProvider(_key).notifier).load();
     });
   }
 
@@ -1146,13 +1146,19 @@ class _ViewingHistorySection extends ConsumerWidget {
         ),
       );
     }
-    if (state.entries.isEmpty) return const SizedBox.shrink();
+    if (state.entries.isEmpty && state.error == null) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Historique de visionnage',
             style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
+        if (state.error != null)
+          TextButton.icon(
+            onPressed: () => ref.read(viewingHistoryProvider(keyString).notifier).load(),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Historique non actualisé. Réessayer'),
+          ),
         ...state.entries
             .map((entry) => _HistoryCard(entry: entry, keyString: keyString)),
       ],
@@ -1167,7 +1173,13 @@ class _HistoryCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final date = entry.createdAt;
+    final date = DateTime.tryParse(entry.viewingDate ?? '');
+    final period = switch (entry.viewingDate) {
+      'childhood' => 'Enfance',
+      'adolescence' => 'Adolescence',
+      'adulthood' => 'Âge adulte',
+      _ => 'Date inconnue',
+    };
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -1184,7 +1196,7 @@ class _HistoryCard extends ConsumerWidget {
               Text(
                 date != null
                     ? DateFormat.yMMMd('fr_FR').format(date)
-                    : 'Date inconnue',
+                    : period,
                 style: TextStyle(
                   color: context.palette.textPrimary,
                   fontWeight: FontWeight.bold,
@@ -1244,31 +1256,36 @@ class _HistoryCard extends ConsumerWidget {
   }
 
   Future<void> _onEdit(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(viewingHistoryProvider(keyString).notifier);
     final updated = await showModalBottomSheet<ViewingHistoryEntryModel>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => ViewingExperienceModal(existingEntry: entry),
     );
-    if (updated == null) return;
+    if (updated == null || !context.mounted ||
+        !identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+      return;
+    }
     try {
-      await ref
-          .read(viewingHistoryProvider(keyString).notifier)
-          .updateEntry(updated);
-    } catch (e) {
-      if (context.mounted) {
+      await notifier.updateEntry(updated);
+    } catch (_) {
+      if (context.mounted && identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
+              content: const Text('Modification non confirmée. Réessayez.'),
+              backgroundColor: context.palette.error,
+          ),
         );
       }
     }
   }
 
   Future<void> _onDelete(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(viewingHistoryProvider(keyString).notifier);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: context.palette.surface,
         title: Text('Supprimer ?',
             style: TextStyle(color: context.palette.textPrimary)),
@@ -1278,27 +1295,30 @@ class _HistoryCard extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Annuler'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: Text('Supprimer',
                 style: TextStyle(color: context.palette.error)),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted ||
+        !identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+      return;
+    }
     try {
-      await ref
-          .read(viewingHistoryProvider(keyString).notifier)
-          .deleteEntry(entry.id);
-    } catch (e) {
-      if (context.mounted) {
+      await notifier.deleteEntry(entry.id);
+    } catch (_) {
+      if (context.mounted && identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
+              content: const Text('Modification non confirmée. Réessayez.'),
+              backgroundColor: context.palette.error,
+          ),
         );
       }
     }

@@ -139,6 +139,7 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     String? posterPath,
     bool isFavorite = false,
     DateTime? watchedAt,
+    bool watched = false,
   }) =>
       _collection.addToCollection(
         CollectionItemEntity(
@@ -148,7 +149,7 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
           contentType: _contentType,
           title: title ?? '',
           posterPath: posterPath,
-          watchlist: watchedAt == null,
+          watchlist: !watched,
           watchedDate: watchedAt,
           isFavorite: isFavorite,
           addedAt: DateTime.now(),
@@ -165,14 +166,14 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
             _canonicalType(entry.contentType) != _contentType) {
           throw StateError('Titre différent de la fiche ouverte.');
         }
-        final watchedAt =
-            DateTime.tryParse(entry.viewingDate ?? '') ?? DateTime.now();
+        final watchedAt = DateTime.tryParse(entry.viewingDate ?? '');
         final item = _findCollectionItem();
         if (item == null) {
           await _add(
             title: entry.title,
             posterPath: entry.posterPath,
             watchedAt: watchedAt,
+            watched: true,
           );
         }
         _requireActive();

@@ -313,3 +313,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Échec collection, historique partiel, reprise sans répétition du changement de statut | VALIDÉ en tests |
 | Suite Flutter | 87/87 VALIDÉS ; analyse 0 erreur / 0 avertissement (217 infos) |
 | Sécurité API historique et déduplication, recette physique | NON VÉRIFIÉ, lot Q2 |
+
+### 2027-01-02 — Lot Q2 : confidentialité historique
+| Contrôle | Statut |
+|---|---|
+| UID attendu sur les 4 méthodes ; lecture ancienne | Défauts reproduits puis corrigés |
+| Compte changé, mauvaise identité, mutation non confirmée | VALIDÉ avec API et Auth simulées |
+| Date exacte / période inconnue | VALIDÉ en tests d'état ; recette UI physique non vérifiée |
+| Suite Flutter | 94/94 VALIDÉS ; analyse 0 erreur / 0 avertissement (215 infos) |
+| Idempotence POST historique, atomicité serveur, appareil | NON VÉRIFIÉ ; prochain lot |

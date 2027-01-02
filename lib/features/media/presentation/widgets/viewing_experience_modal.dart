@@ -73,7 +73,12 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
     super.initState();
     final existing = widget.existingEntry;
     if (existing != null) {
-      _selectedDateMode = existing.viewingDate ?? 'unknown';
+      _exactDate = DateTime.tryParse(existing.viewingDate ?? '');
+      _selectedDateMode = _exactDate != null
+          ? 'exact'
+          : (_dateModes.any((mode) => mode.$1 == existing.viewingDate)
+              ? existing.viewingDate
+              : 'unknown');
       _context = existing.viewingContext;
       _emotions.addAll(existing.emotionalReactions);
       _noteController.text = existing.personalNote ?? '';
@@ -101,7 +106,7 @@ class _ViewingExperienceModalState extends State<ViewingExperienceModal> {
         child: child!,
       ),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _exactDate = picked;
         _selectedDateMode = 'exact';

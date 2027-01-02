@@ -490,6 +490,7 @@ class BackendApiService {
         if (contentType != null) 'content_type': contentType,
         'limit': limit,
       },
+      options: _ownerOptions,
     );
   }
 
@@ -499,6 +500,7 @@ class BackendApiService {
     return _dio.post<Map<String, dynamic>>(
       '/api/v1/viewing-history/',
       data: body,
+      options: _ownerOptions,
     );
   }
 
@@ -509,11 +511,15 @@ class BackendApiService {
     return _dio.put<Map<String, dynamic>>(
       '/api/v1/viewing-history/$entryId',
       data: body,
+      options: _ownerOptions,
     );
   }
 
-  Future<Response<void>> deleteViewingHistory(String entryId) async {
-    return _dio.delete<void>('/api/v1/viewing-history/$entryId');
+  Future<Response<Map<String, dynamic>>> deleteViewingHistory(String entryId) async {
+    return _dio.delete<Map<String, dynamic>>(
+      '/api/v1/viewing-history/$entryId',
+      options: _ownerOptions,
+    );
   }
 
   // ====================

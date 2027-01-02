@@ -42,7 +42,7 @@ class _Collection extends CollectionNotifier {
   bool fail = false;
   Completer<void>? pending;
   @override
-  Future<void> markWatched(String id, DateTime watchedAt) async {
+  Future<void> markWatched(String id, DateTime? watchedAt) async {
     if (fail) throw StateError('offline');
     transitions++;
     await pending?.future;
@@ -77,7 +77,7 @@ class _Collection extends CollectionNotifier {
 }
 
 class _History extends ViewingHistoryNotifier {
-  _History() : super(_Api(), '42', 'movie');
+  _History() : super(_Api(), '42', 'movie', ownerId: 'a');
   @override
   Future<void> load() async {}
   int writes = 0;
@@ -203,5 +203,14 @@ void main() {
     await result;
     expect(history.writes, 0);
     expect(container.read(provider).isInCollection, isFalse);
+  });
+
+  test('unknown viewing period does not invent an exact date', () async {
+    await container
+        .read(provider.notifier)
+        .markAsWatched(entry.copyWith(viewingDate: 'childhood'));
+    expect(collection.added?.watchlist, isFalse);
+    expect(collection.added?.watchedDate, isNull);
+    expect(history.writes, 1);
   });
 }
