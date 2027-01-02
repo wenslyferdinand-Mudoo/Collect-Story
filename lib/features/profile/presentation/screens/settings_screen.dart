@@ -28,14 +28,9 @@ class SettingsScreen extends ConsumerWidget {
     final premium = ref.watch(premiumStatusProvider);
     final notifState = ref.watch(notificationsProvider);
     final privacyState = ref.watch(privacyProvider);
-    final enabledNotifs = <String>[
-      if (notifState.streakReminder) 'Streak',
-      if (notifState.badgeUnlocked) 'Badges',
-      if (notifState.recommendations) 'Recommandations',
-    ];
-    final notifSummary = !notifState.pushEnabled || enabledNotifs.isEmpty
-        ? 'Désactivées'
-        : enabledNotifs.join(' • ');
+    final notifSummary = notifState.pushEnabled
+        ? 'Préférences locales enregistrées · en préparation'
+        : 'Notifications à venir';
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -657,14 +652,19 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
       ],
     ),
   );
-  if (confirmed ?? false) {
+  if (context.mounted && confirmed == true) {
     await ref.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    if (!context.mounted) return;
     await ref.read(languageProvider.notifier).set('fr');
+    if (!context.mounted) return;
     final notifs = ref.read(notificationsProvider.notifier);
-    await notifs.setPushEnabled(true);
-    await notifs.setStreakReminder(true);
-    await notifs.setBadgeUnlocked(true);
-    await notifs.setRecommendations(false);
+    final resetNotifications = <bool>[
+      await notifs.setPushEnabled(false),
+      await notifs.setStreakReminder(false),
+      await notifs.setBadgeUnlocked(false),
+      await notifs.setRecommendations(false),
+    ].every((saved) => saved);
+    if (!context.mounted) return;
     final privacy = ref.read(privacyProvider.notifier);
     await privacy.setPrivateProfile(false);
     await privacy.setAnalytics(false);
@@ -672,7 +672,10 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     await privacy.setPersonalization(false);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Préférences réinitialisées.')),
+        SnackBar(
+            content: Text(resetNotifications
+                ? 'Préférences réinitialisées.'
+                : 'Certaines préférences de notification n’ont pas été enregistrées.',),),
       );
     }
   }

@@ -711,3 +711,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 224/224 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Partage natif réel, appareil, APK, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BI : préférences de notifications
+| Contrôle | Statut |
+|---|---|
+| Préférences faussement actives et restore après dispose | Défauts reproduits/corrigés |
+| Défaut OFF, choix enregistrés conservés, sauvegarde séquencée | VALIDÉ tests |
+| Écran 320dp texte x2 | VALIDÉ widget |
+| Flutter | 228/228 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Livraison push, appareil, APK, CI/production | NON VÉRIFIÉ |
