@@ -163,3 +163,12 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 
 **Statut global : NO-GO production.** Les preuves portent sur une copie isolée,
 pas sur une modification du projet Firebase ou des données existantes.
+
+### 2027-01-01 — Lot C : protection API contre les abus
+| Contrôle | Statut |
+|---|---|
+| Limite dépassée : 500 et contournement X-Forwarded-For | Reproduits puis corrigés |
+| 429, Retry-After, CORS, expiration, capacité bornée | VALIDÉ en ASGI isolé (6/6) |
+| Suite backend avec variables fictives | VALIDÉ localement (62 réussis, 5 sautés) |
+| Quota distribué, proxy de confiance et charge hébergée | NON VÉRIFIÉ |
+Aucune modification de données réelles ni déploiement.

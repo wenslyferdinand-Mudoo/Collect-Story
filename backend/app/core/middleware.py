@@ -5,9 +5,13 @@ Rate limiting, CORS, security headers, and request logging
 
 import time
 import uuid
+from collections import OrderedDict, deque
+from math import ceil
+from time import monotonic
 from typing import Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -66,66 +70,73 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 # ====================
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Simple in-memory rate limiting middleware"""
+    """Bounded per-process, per-client sliding window (not a distributed quota)."""
 
-    def __init__(self, app: FastAPI, requests_per_minute: int = 100, burst_size: int = 20):
+    def __init__(
+        self, app: FastAPI, requests_per_minute: int = 100, burst_size: int = 20,
+        max_clients: int = 4096,
+    ):
         super().__init__(app)
+        if requests_per_minute < 1 or max_clients < 1:
+            raise ValueError("Rate limit and client capacity must be positive")
         self.requests_per_minute = requests_per_minute
-        self.burst_size = burst_size
-        self.requests = {}  # In-memory storage (use Redis in production)
+        self.burst_size = burst_size  # Existing configuration retained; window semantics unchanged.
+        self.max_clients = max_clients
+        # Ordered by the most recent admitted request. Expired idle keys can be
+        # removed from the front without scanning the entire client map.
+        self.requests: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def _reject(self, retry_after: int) -> Response:
+        return JSONResponse(
+            status_code=429,
+            content={"error": "Rate limit exceeded. Please try again later.", "status_code": 429},
+            headers={
+                "Retry-After": str(max(1, min(60, retry_after))),
+                "X-RateLimit-Limit": str(self.requests_per_minute),
+                "X-RateLimit-Remaining": "0",
+            },
+        )
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Skip rate limiting for health and docs (and the new readiness probe).
         if request.url.path in {
-            "/health",
-            "/health/ready",
-            "/health/auth",
-            "/docs",
-            "/redoc",
-            "/openapi.json",
+            "/health", "/health/ready", "/health/auth", "/docs", "/redoc", "/openapi.json",
         }:
             return await call_next(request)
 
-        # Get client identifier — `request.client` can be None in some proxy
-        # configurations, so guard against AttributeError.
-        forwarded = request.headers.get("X-Forwarded-For")
-        client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else "unknown")
-        )
-        user_id = getattr(request.state, "user_id", None)
-        key = get_rate_limit_key(user_id, client_ip)
+        # ASGI server owns the trusted proxy policy. Raw X-Forwarded-For is
+        # client-controlled and must never select an independent rate bucket.
+        client_ip = request.client.host if request.client else "unknown"
+        key = get_rate_limit_key(ip=client_ip)
+        current_time = monotonic()
+        window_start = current_time - 60
 
-        # Check rate limit (simplified - use Redis in production)
-        current_time = time.time()
-        window_start = current_time - 60  # 1 minute window
+        while self.requests:
+            oldest_key, oldest_timestamps = next(iter(self.requests.items()))
+            if oldest_timestamps[-1] > window_start:
+                break
+            del self.requests[oldest_key]
 
-        # Clean old requests
-        if key in self.requests:
-            self.requests[key] = [t for t in self.requests[key] if t > window_start]
-        else:
-            self.requests[key] = []
+        timestamps = self.requests.get(key)
+        if timestamps is None:
+            if len(self.requests) >= self.max_clients:
+                # Fail closed rather than evict active buckets and permit bypass.
+                oldest = next(iter(self.requests.values()))
+                return self._reject(ceil(oldest[-1] + 60 - current_time))
+            timestamps = deque()
+            self.requests[key] = timestamps
 
-        # Check limit
-        if len(self.requests[key]) >= self.requests_per_minute:
-            from fastapi import HTTPException, status
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded. Please try again later.",
-                headers={"Retry-After": "60"}
-            )
+        while timestamps and timestamps[0] <= window_start:
+            timestamps.popleft()
+        if len(timestamps) >= self.requests_per_minute:
+            return self._reject(ceil(timestamps[0] + 60 - current_time))
 
-        # Record request
-        self.requests[key].append(current_time)
+        timestamps.append(current_time)
+        self.requests.move_to_end(key)
+        remaining = self.requests_per_minute - len(timestamps)
 
-        # Add rate limit headers
         response = await call_next(request)
         response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
-        response.headers["X-RateLimit-Remaining"] = str(
-            max(0, self.requests_per_minute - len(self.requests[key]))
-        )
-
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response
 
 
@@ -143,13 +154,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         import structlog
         logger = structlog.get_logger("http")
 
-        # Get request details (resilient to None request.client / proxy chains).
-        forwarded = request.headers.get("X-Forwarded-For")
-        client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else "unknown")
-        )
+        # Use the same ASGI-resolved client identity as the rate limiter.
+        client_ip = request.client.host if request.client else "unknown"
         user_agent = request.headers.get("User-Agent", "Unknown")
 
         try:
@@ -230,8 +236,16 @@ def setup_middleware(app: FastAPI):
     limit, etc.) sees the contextvar populated.
     """
 
-    # CORS - Must be first to register, but it ends up inside the middleware
-    # stack; that is the correct position for preflight handling.
+    # Context and logger stay inside the rate limit: rejected clients do not
+    # trigger Firebase token verification or endpoint work.
+    app.add_middleware(UserContextMiddleware)
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(
+        RateLimitMiddleware,
+        requests_per_minute=settings.RATE_LIMIT_REQUESTS_PER_MINUTE,
+        burst_size=settings.RATE_LIMIT_BURST_SIZE,
+    )
+    # CORS wraps the limiter so an allowed browser origin can read a 429.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -268,15 +282,6 @@ def setup_middleware(app: FastAPI):
             ],
         )
 
-    # Custom middleware (added inside-out; outermost is registered last).
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(UserContextMiddleware)
-    app.add_middleware(RequestLoggingMiddleware)
-    app.add_middleware(
-        RateLimitMiddleware,
-        requests_per_minute=settings.RATE_LIMIT_REQUESTS_PER_MINUTE,
-        burst_size=settings.RATE_LIMIT_BURST_SIZE,
-    )
-    # MUST stay outermost so request_id is set before any other middleware
-    # tries to log.
+    # MUST stay outermost so request_id is set before other middleware.
     app.add_middleware(RequestIdMiddleware)

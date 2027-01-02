@@ -276,3 +276,9 @@ historiques également reproduits avec vérification explicite de leurs retours.
 Flake8 complet app/main : succès. Mypy historique : 62 erreurs sur la base,
 62 sur le candidat, comparaison normalisée : aucune nouvelle erreur.
 Aucune activation de workflow ni recette sur appareil revendiquée.
+
+### 2027-01-01 — Lot C : sécurité des limites de requêtes
+- Parent : lot A `d0919c1308c72e3e93f90370649b3e9328b4a419`. Le middleware ancien lisait directement X-Forwarded-For, permettant de changer de compartiment de quota ; une exception HTTP levée dans un middleware externe produisait 500 au lieu de 429. Deux défauts reproduits en ASGI local.
+- Correctif : identité réseau issue de l'ASGI ; réponse 429 JSON avec Retry-After, headers de sécurité, CORS et identifiant de requête ; fenêtre glissante monotone, expiration des compartiments, maximum 4096 clients par processus et refus des nouveaux compartiments lorsqu'ils sont tous actifs. Les vérifications de santé restent disponibles. Les préflights CORS autorisés ne déclenchent pas la vérification Firebase.
+- Validation : 6/6 tests ciblés ASGI, suite backend 62 réussis/5 tests optionnels sautés, lint flake8 réussi. Mypy historique reste non vert (63 diagnostics en 6 fichiers, aucun dans middleware.py). Aucun réseau tiers ou données réelles.
+- Limites : protection par processus uniquement ; quota distribué, configuration de confiance du proxy ASGI/serveur et réelle charge multi-instance à tester avant production. Ne jamais faire confiance à tous les proxies (`*`). Si aucun proxy n'est reconnu, limiter selon l'adresse du proxy au lieu de permettre un contournement. Aucun déploiement ou changement Firebase.
