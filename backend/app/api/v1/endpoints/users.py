@@ -17,6 +17,7 @@ from firebase_admin import auth as firebase_auth
 from app.core.security import get_current_user, get_current_firebase_user
 from app.core.account_deletion import begin_account_deletion, complete_account_deletion
 from app.core.firebase import get_db_service, get_firestore_client, initialize_firebase
+from app.schemas.account import AccountDeletionResponse, MessageResponse
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ async def get_my_profile(current_user: dict = Depends(get_current_user)):
     return user_data
 
 
-@router.patch("/me")
+@router.patch("/me", response_model=MessageResponse)
 async def update_my_profile(
     request: Request,
     display_name: Optional[str] = Query(default=None, min_length=1, max_length=256),
@@ -118,7 +119,7 @@ async def get_user_profile(user_id: str, current_user: dict = Depends(get_curren
     }
 
 
-@router.delete("/me")
+@router.delete("/me", response_model=AccountDeletionResponse)
 def delete_my_account(current_user: dict = Depends(get_current_firebase_user)):
     """Delete all user-owned Firestore data, then the Firebase Auth account.
 

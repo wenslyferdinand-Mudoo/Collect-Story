@@ -21,6 +21,7 @@ from app.core.firebase import verify_firebase_token, get_user_by_uid
 from app.core.config import settings
 from app.services.auth_sessions import create_session, rotate_session, revoke_session
 from app.schemas.auth import TokenResponse, FirebaseAuthRequest, RefreshTokenRequest
+from app.schemas.account import AuthIdentityResponse, MessageResponse
 
 router = APIRouter()
 security = HTTPBearer()
@@ -114,7 +115,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
     )
 
 
-@router.post("/logout")
+@router.post("/logout", response_model=MessageResponse)
 async def logout(
     current_user: dict = Depends(get_current_user),
     refresh_request: Optional[RefreshTokenRequest] = None,
@@ -139,7 +140,7 @@ async def logout(
     return {"message": "Logged out successfully"}
 
 
-@router.get("/me")
+@router.get("/me", response_model=AuthIdentityResponse)
 async def get_current_user_info(current_user: dict = Depends(get_current_user)):
     """
     Get current authenticated user information.

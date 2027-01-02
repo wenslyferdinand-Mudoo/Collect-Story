@@ -1004,3 +1004,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 292/292 régression, analyse CI0 192 infos, zéro erreur/avertissement |
 | Backend/règles | 311/311 et 25/25 précédents, code inchangé |
 | Persistance Android réelle, APK, GitHub Actions, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CM : contrat API des actions de compte
+| Contrôle | Statut |
+|---|---|
+| Quatre schémas JSON de succès absents | Reproduit, corrigé |
+| Identité nullable sans session, message et confirmation suppression | 27/27 ciblés |
+| Backend Auth+Firestore démo | 314/314, CLI0, flake8 ciblé0 |
+| Contrat OpenAPI | 6/68 opérations JSON 2xx typées ; 62 à poursuivre |
+| Flutter et règles | Identiques au parent validé : 292/292 et 25/25 |
+| APK, CI distante, Firebase réel, Kotlin et production | NON VÉRIFIÉ |
