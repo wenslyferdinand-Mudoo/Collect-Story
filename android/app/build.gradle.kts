@@ -1,3 +1,4 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -5,6 +6,7 @@ plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 val signingProperties = Properties().apply {
@@ -128,6 +130,15 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             isShrinkResources = false
+        }
+    }
+
+    // Generate Crashlytics' required build identity for all variants. Mapping
+    // and native symbols remain private until a separate release approval.
+    buildTypes.configureEach {
+        configure<CrashlyticsExtension> {
+            mappingFileUploadEnabled = false
+            nativeSymbolUploadEnabled = false
         }
     }
 }

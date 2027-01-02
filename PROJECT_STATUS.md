@@ -1023,3 +1023,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Syntaxe workflow / lint test | actionlint0, flake8 ciblé0 |
 | Tests applicatifs | Identiques au parent CM : 314 backend, 292 Flutter, 25 règles |
 | CI distante du candidat, APK réel et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CO : crash de démarrage natif Crashlytics/R8
+| Contrôle | Statut |
+|---|---|
+| CI CN 53322865909 | ÉCHEC : smoke R8 API 29 et 34 ; autres jobs réussis, signature réelle ignorée |
+| Cause racine | PROUVÉE par logcat : FirebaseInitProvider, Crashlytics build ID missing |
+| Plugin Gradle officiel 3.0.8, génération identité, uploads mapping/symboles désactivés | Correctif candidat, 2/2 tests statiques (1 rouge initial), lint ciblé OK |
+| Consentement et minification release | Inchangés |
+| Compilation Gradle et démarrage R8 du nouveau SHA | À VÉRIFIER sur CI ; aucune fusion avant réussite |
