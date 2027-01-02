@@ -5,6 +5,8 @@ User management and profile operations
 
 from datetime import datetime, timezone
 import json
+import math
+import logging
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -12,9 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from firebase_admin import auth as firebase_auth
 
 from app.core.security import get_current_user, get_current_firebase_user
+from app.core.account_deletion import begin_account_deletion, complete_account_deletion
 from app.core.firebase import get_db_service, get_firestore_client, initialize_firebase
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/me")
@@ -115,15 +119,17 @@ def delete_my_account(current_user: dict = Depends(get_current_firebase_user)):
     """
     firebase_claims = current_user.get("firebase_user") or {}
     auth_time = firebase_claims.get("auth_time")
-    if not isinstance(auth_time, (int, float)):
+    if type(auth_time) not in (int, float) or not math.isfinite(auth_time):
         raise HTTPException(status_code=401, detail="requires-recent-login")
     age_seconds = datetime.now(timezone.utc).timestamp() - auth_time
-    if age_seconds > 300:
+    if not 0 <= age_seconds <= 300:
         raise HTTPException(status_code=401, detail="requires-recent-login")
 
     uid = current_user["id"]
     db = get_firestore_client()
     try:
+        # Establish the barrier before deleting anything, including the profile.
+        begin_account_deletion(db, uid)
         # Includes collection, integrations/anilist and xpHistory recursively.
         db.recursive_delete(db.collection("users").document(uid))
         db.recursive_delete(db.collection("userStats").document(uid))
@@ -154,4 +160,11 @@ def delete_my_account(current_user: dict = Depends(get_current_firebase_user)):
             detail="User data deleted but Firebase Auth deletion failed; retry the request.",
         ) from exc
 
+    try:
+        complete_account_deletion(db, uid)
+    except Exception:
+        # Auth and content are gone. Keep the pending write lock fail closed;
+        # flag reconciliation for the operator without exposing user details.
+        logger.error("Account deletion lock finalization unavailable")
+        raise HTTPException(status_code=503, detail="Account removed; cleanup confirmation pending.") from None
     return {"deleted": True}

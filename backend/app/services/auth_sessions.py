@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.firestore_transactions import run_transaction
 from app.core.firebase import get_firestore_client
+from app.core.account_deletion import require_account_writable
 
 
 def _session_ref(uid: str, sid: str):
@@ -38,16 +39,28 @@ def _now() -> int:
 async def create_session(payload: dict) -> None:
     """Persist a fresh session before returning either token to the caller."""
     def create():
-        ref = _session_ref(payload["sub"], payload["sid"])
-        ref.create({
-            "refresh_hash": _jti_hash(payload["jti"]),
-            "firebase_iat": payload["firebase_iat"],
-            "expires_at": payload["exp"],
-            "revoked": False,
-        })
+        db = get_firestore_client()
+        uid = payload["sub"]
+        ref = db.collection("users").document(uid).collection("authSessions").document(payload["sid"])
+
+        @firestore.transactional
+        def apply(transaction):
+            require_account_writable(db, transaction, uid)
+            if ref.get(transaction=transaction).exists:
+                raise HTTPException(status_code=409, detail="Authentication session already exists")
+            transaction.set(ref, {
+                "refresh_hash": _jti_hash(payload["jti"]),
+                "firebase_iat": payload["firebase_iat"],
+                "expires_at": payload["exp"],
+                "revoked": False,
+            })
+
+        run_transaction(db, apply)
 
     try:
         await run_in_threadpool(create)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Authentication session store unavailable") from exc
 
@@ -74,6 +87,7 @@ async def rotate_session(previous: dict, replacement: dict) -> bool:
 
         @firestore.transactional
         def apply(transaction):
+            require_account_writable(db, transaction, previous["sub"])
             snapshot = ref.get(transaction=transaction)
             data = snapshot.to_dict() or {}
             if (
@@ -92,6 +106,8 @@ async def rotate_session(previous: dict, replacement: dict) -> bool:
 
     try:
         return await run_in_threadpool(rotate)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Authentication session store unavailable") from exc
 

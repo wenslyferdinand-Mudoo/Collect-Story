@@ -1,0 +1,8 @@
+# Account deletion write barrier — candidate, no production activation
+
+- The authenticated deletion creates a server-only lock at `accountDeletionLocks/{uid}` before recursive deletion. The lock contains status and timestamps only; never profile data, tokens or content.
+- Backend recreating writes and direct Firestore profile creation/updates consult the lock before writes. Backend checks are in the same transaction, so concurrent lock creation conflicts with an earlier read of its absence.
+- If cleanup fails, the lock remains pending, authenticating the Firebase identity for retry remains possible and other writes fail closed. Auth deletion remains after all data cleanup. Completion records a 24-hour purge eligibility timestamp and does not extend it for duplicate completion.
+- The minimal UID lock must outlast previously minted client tokens. Before any real release, approve the limited retention policy, verify token lifetimes and agree a bounded operator purge or Firestore TTL policy. The latter is not provisioned or enabled here; verify costs and expiry behavior before activation. Never delete a pending lock as if deletion had completed.
+- A failure finalizing the completed marker after Auth deletion requires operator reconciliation of only the minimal lock. Do not reopen it automatically. Keep operational logs free of UIDs/tokens.
+- Enabling the guard in the backend without deploying the matching reviewed client rules is insufficient for real release. Deploy both only with the owner's approval, following the canonical Firebase database decision and real security tests.

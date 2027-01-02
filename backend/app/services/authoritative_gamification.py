@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from app.core.firebase import get_firestore_client
 from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
+from app.core.account_deletion import require_account_writable
 
 LEVEL_TITLES = (
     (1, "Beginner Watcher"),
@@ -122,6 +123,7 @@ def award_verified_event(
 
     @firestore.transactional
     def apply(transaction):
+        require_account_writable(client, transaction, uid)
         resolved_amount = amount
         resolved_type = content_type
         resolved_increment = increment_field
@@ -291,6 +293,7 @@ def record_activity(uid: str):
 
     @firestore.transactional
     def apply(transaction):
+        require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
         preferences = data.get("preferences") or {}
@@ -388,6 +391,7 @@ def check_and_unlock_badges(uid: str):
 
     @firestore.transactional
     def apply(transaction):
+        require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
         existing = data.get("badges") or []

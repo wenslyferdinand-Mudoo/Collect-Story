@@ -169,6 +169,22 @@ def test_quiz_rejects_out_of_range_answers(monkeypatch):
         gamification.complete_verified_quiz("alice", "quiz-1", [999])
 
 
+
+def test_account_deletion_pending_blocks_new_progression(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    client.collection("accountDeletionLocks").document("alice").set({"status": "pending"})
+    for operation in (
+        lambda: gamification.award_verified_event("alice", "verified", "late", 10),
+        lambda: gamification.record_activity("alice"),
+        lambda: gamification.check_and_unlock_badges("alice"),
+    ):
+        with pytest.raises(HTTPException) as error:
+            operation()
+        assert error.value.status_code == 409
+    assert not client.collection("users").document("alice").get().exists
+
+
 class FakeQuery:
     def __init__(self, docs):
         self.docs = docs
@@ -200,8 +216,13 @@ class FakeDeleteDb:
         self.deleted = []
         self.queries = []
         self.fail = fail
+        self.locks = {}
     def collection(self, name):
+        if name == "accountDeletionLocks":
+            return RootCollection(name, self.locks)
         return FakeDeleteCollection(name, [])
+    def transaction(self):
+        return Transaction()
     def recursive_delete(self, ref):
         self.deleted.append(ref.path)
         if self.fail and ref.path == "users/alice":
@@ -211,6 +232,8 @@ class FakeDeleteDb:
 @pytest.mark.asyncio
 async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
     db = FakeDeleteDb()
     auth_deleted = []
     monkeypatch.setattr(users, "get_firestore_client", lambda: db)
@@ -228,11 +251,14 @@ async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
     assert "collections/owned-by-alice" in db.deleted
     assert "viewingHistory/owned-by-alice" in db.deleted
     assert auth_deleted == ["alice"]
+    assert db.locks["alice"].data["status"] == "completed"
 
 
 @pytest.mark.asyncio
 async def test_delete_account_does_not_delete_auth_if_firestore_cleanup_fails(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
     db = FakeDeleteDb(fail=True)
     auth_deleted = []
     monkeypatch.setattr(users, "get_firestore_client", lambda: db)
@@ -245,6 +271,7 @@ async def test_delete_account_does_not_delete_auth_if_firestore_cleanup_fails(mo
         })
     assert exc.value.status_code == 503
     assert auth_deleted == []
+    assert db.locks["alice"].data["status"] == "pending"
 
 
 @pytest.mark.asyncio
@@ -260,6 +287,16 @@ async def test_delete_account_requires_recent_firebase_authentication(monkeypatc
         })
     assert exc.value.status_code == 401
     assert exc.value.detail == "requires-recent-login"
+
+
+def test_delete_account_rejects_future_or_non_finite_auth_time(monkeypatch):
+    from app.api.v1.endpoints import users
+    monkeypatch.setattr(users, "get_firestore_client",
+                        lambda: (_ for _ in ()).throw(AssertionError("Firestore must not be touched")))
+    for value in (datetime.now(timezone.utc).timestamp() + 3600, float("nan"), float("inf"), True):
+        with pytest.raises(HTTPException) as error:
+            users.delete_my_account({"id": "alice", "firebase_user": {"auth_time": value}})
+        assert error.value.status_code == 401
 
 
 def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatch):
@@ -343,6 +380,8 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
 @pytest.mark.asyncio
 async def test_delete_account_is_retryable_when_auth_user_is_already_gone(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
 
     class AlreadyDeleted(Exception):
         pass

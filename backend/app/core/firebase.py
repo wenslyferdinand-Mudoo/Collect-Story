@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import HTTPException, status
 
 from app.core.firestore_transactions import run_transaction
+from app.core.account_deletion import require_account_writable
 from app.core.config import settings
 
 
@@ -162,18 +163,34 @@ class FirestoreService:
         return doc.to_dict() if doc.exists else None
 
     def create_user_doc(self, user_id: str, data: Dict[str, Any]):
-        """Create user document"""
-        data["createdAt"] = firestore.SERVER_TIMESTAMP
+        """Bootstrap once, without replacing a concurrently initialized profile."""
         doc_ref = self.db.collection("users").document(user_id)
-        doc_ref.set(data)
+        payload = {**data, "createdAt": firestore.SERVER_TIMESTAMP}
+
+        @firestore.transactional
+        def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
+            snapshot = doc_ref.get(transaction=transaction)
+            if not snapshot.exists:
+                transaction.set(doc_ref, payload)
+
+        run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}
         return {"id": user_id, **saved}
 
     def update_user_doc(self, user_id: str, data: Dict[str, Any]):
-        """Update user document"""
-        data["updatedAt"] = firestore.SERVER_TIMESTAMP
+        """Update an existing owner profile only while writes are allowed."""
         doc_ref = self.db.collection("users").document(user_id)
-        doc_ref.update(data)
+        payload = {**data, "updatedAt": firestore.SERVER_TIMESTAMP}
+
+        @firestore.transactional
+        def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
+            if not doc_ref.get(transaction=transaction).exists:
+                raise HTTPException(status_code=404, detail="Account not found")
+            transaction.update(doc_ref, payload)
+
+        run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}
         return {"id": user_id, **saved}
 
@@ -223,20 +240,15 @@ class FirestoreService:
             raise ValueError("contentType and contentId are required")
         item_id = f"{content_type}_{content_id}"
         doc_ref = self._user_collection(user_id).document(item_id)
-        snapshot = doc_ref.get()
-        if snapshot.exists:
-            return {"id": item_id, **snapshot.to_dict()}
-        data.update({
-            "id": item_id,
-            "userId": user_id,
-            "addedAt": firestore.SERVER_TIMESTAMP,
-        })
-        try:
-            doc_ref.create(data)
-        except Exception:
-            # Concurrent/retried requests converge on the deterministic item id.
-            if not doc_ref.get().exists:
-                raise
+        data.update({"id": item_id, "userId": user_id, "addedAt": firestore.SERVER_TIMESTAMP})
+
+        @firestore.transactional
+        def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
+            if not doc_ref.get(transaction=transaction).exists:
+                transaction.set(doc_ref, data)
+
+        run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}
         return {"id": item_id, **saved}
 
@@ -255,6 +267,7 @@ class FirestoreService:
 
         @firestore.transactional
         def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
             snapshot = doc_ref.get(transaction=transaction)
             current = snapshot.to_dict() or {}
             if not snapshot.exists or current.get("userId") != user_id:
@@ -354,7 +367,13 @@ class FirestoreService:
         if client_request_id is None:
             # Backward compatibility for existing clients without a request key.
             doc_ref = history.document()
-            doc_ref.set(payload)
+
+            @firestore.transactional
+            def apply_legacy(transaction):
+                require_account_writable(self.db, transaction, user_id)
+                transaction.set(doc_ref, payload)
+
+            run_transaction(self.db, apply_legacy)
         else:
             try:
                 parsed = UUID(client_request_id)
@@ -369,6 +388,7 @@ class FirestoreService:
 
             @firestore.transactional
             def apply(transaction):
+                require_account_writable(self.db, transaction, user_id)
                 owner = owner_ref.get(transaction=transaction)
                 request = request_ref.get(transaction=transaction)
                 existing = doc_ref.get(transaction=transaction)
@@ -409,6 +429,7 @@ class FirestoreService:
 
         @firestore.transactional
         def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
             snapshot = doc_ref.get(transaction=transaction)
             current = snapshot.to_dict() or {}
             if not snapshot.exists or current.get("userId") != user_id:
@@ -432,6 +453,7 @@ class FirestoreService:
 
         @firestore.transactional
         def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
             snapshot = doc_ref.get(transaction=transaction)
             current = snapshot.to_dict() or {}
             if not snapshot.exists or current.get("userId") != user_id:

@@ -380,3 +380,28 @@ test('viewing history request markers are server-only, even after deletion', asy
     await assertFails(deleteDoc(doc(db, path)));
   }
 });
+
+test('account deletion lock denies stale profile writes, including re-bootstrap', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  const bob = env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'accountDeletionLocks/alice'), { status: 'pending' });
+  });
+  await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice')));
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc('alice'));
+  });
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { displayName: 'Late write' }));
+  await assertSucceeds(setDoc(doc(bob, 'users/bob'), userDoc('bob')));
+});
+
+test('deletion lock is invisible and immutable to direct clients', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'accountDeletionLocks/alice'), { status: 'completed' });
+  });
+  for (const db of [env.authenticatedContext('alice').firestore(), env.authenticatedContext('bob').firestore(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(doc(db, 'accountDeletionLocks/alice')));
+    await assertFails(setDoc(doc(db, 'accountDeletionLocks/alice'), {status: 'fake'}));
+    await assertFails(deleteDoc(doc(db, 'accountDeletionLocks/alice')));
+  }
+});

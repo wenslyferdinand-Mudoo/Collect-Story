@@ -9,6 +9,16 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    // Server-owned lock prevents a stale authenticated client re-creating
+    // or editing its profile during/after the account deletion cascade.
+    function accountWriteAllowed(uid) {
+      return !exists(/databases/$(database)/documents/accountDeletionLocks/$(uid));
+    }
+
+    match /accountDeletionLocks/{uid} {
+      allow read, write: if false;
+    }
+
     function validEmail(data) {
       return data.email is string
         && data.email.size() <= 320
@@ -94,8 +104,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid);
-      allow create: if isOwner(uid) && validUserBootstrap(uid);
-      allow update: if isOwner(uid) && profileOnlyUpdate();
+      allow create: if isOwner(uid) && accountWriteAllowed(uid) && validUserBootstrap(uid);
+      allow update: if isOwner(uid) && accountWriteAllowed(uid) && profileOnlyUpdate();
       // Account deletion must use a trusted backend cascade so nested data is
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;

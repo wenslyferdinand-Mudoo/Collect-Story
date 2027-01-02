@@ -26,6 +26,8 @@ from firebase_admin import firestore
 
 from app.core.config import settings
 from app.core.firebase import get_firestore_client
+from app.core.account_deletion import require_account_writable
+from app.core.firestore_transactions import run_transaction
 
 
 logger = logging.getLogger(__name__)
@@ -117,7 +119,15 @@ def save_tokens(
     if refresh_token:
         payload["refreshToken"] = encrypt(refresh_token)
 
-    _doc_ref(firebase_uid).set(payload, merge=True)
+    client = get_firestore_client()
+    ref = client.collection("users").document(firebase_uid).collection(_INTEGRATION_SUBCOLLECTION).document(_INTEGRATION_DOC)
+
+    @firestore.transactional
+    def apply(transaction):
+        require_account_writable(client, transaction, firebase_uid)
+        transaction.set(ref, payload, merge=True)
+
+    run_transaction(client, apply)
     return {
         "anilist_user_id": anilist_user_id,
         "anilist_username": anilist_username,

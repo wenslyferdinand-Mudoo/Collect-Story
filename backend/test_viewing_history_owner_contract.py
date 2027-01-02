@@ -32,6 +32,7 @@ class RacingDocument:
         self.data = {"userId": "a", "contentId": "42", "contentType": "movie", "personalNote": "original"}
         self.race = True
         self.atomic_reads = 0
+        self.deleting = False
 
     def get(self, transaction=None):
         saved = Snapshot(self.data)
@@ -66,6 +67,15 @@ class Client:
         self.doc = doc
 
     def collection(self, name):
+        if name == "accountDeletionLocks":
+            doc = self.doc
+            class Locks:
+                def document(self, uid):
+                    class Lock:
+                        def get(self, transaction=None):
+                            return Snapshot({"status": "pending"} if doc.deleting else {})
+                    return Lock()
+            return Locks()
         assert name == "viewingHistory"
         return self
 
@@ -141,3 +151,12 @@ def test_internal_updates_cannot_change_owner_or_identity(qa):
     assert saved["userId"] == "a"
     assert saved["contentId"] == "42"
     assert doc.data["personalNote"] == "new"
+
+
+
+def test_viewing_history_writes_are_closed_during_account_deletion(qa):
+    http, doc = qa
+    doc.deleting = True
+    assert http.put("/entry", json={"personalNote": "late"}).status_code == 409
+    assert http.delete("/entry").status_code == 409
+    assert doc.data["personalNote"] == "original"

@@ -576,3 +576,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Curseur owner/contenu, limite, compatibilité et état partiel | VALIDÉ tests |
 | Suite backend / Flutter | 185/185 démo ; 172/172 Flutter ; analyse 0 erreur/avertissement |
 | Index Enterprise réel, charge, appareil, CI | NON VÉRIFIÉ, plan local seulement |
+
+### 2027-01-02 — Lot AS : suppression concurrente
+| Contrôle | Statut |
+|---|---|
+| Écriture après cascade / re-bootstrap direct | Défauts reproduits/corrigés démo |
+| Verrou en transaction, six écrivains, retry | VALIDÉ tests Auth+Firestore isolés |
+| Suite backend / règles | 189/189 démo ; 25/25 règles démo |
+| Politique de purge 24h, TTL/coût et règles déployées | BLOQUÉ — approbation et validation |
