@@ -862,3 +862,15 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 288/288 ; CLI0, lint0 |
 | Flutter/règles | 250/250 et 25/25 précédents |
 | Badges séparés, collection multi-transactions, CI/APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BX : statut honnête des badges
+| Contrôle | Statut |
+|---|---|
+| Quiz persisté mais réponse ambiguë à cause des badges | Défaut reproduit/corrigé |
+| Reconciliation/contestation 503 séparées du verrou suppression | VALIDÉ backend |
+| Badge inconnu signalé, 320dp/2x | VALIDÉ widget Flutter |
+| Backend | 290/290 ; CLI0, lint0 |
+| Flutter | 250/250 ; CI analyse0, 198 infos historiques |
+| Couverture Flutter | 60,43 % des lignes instrumentées (83 fichiers) |
+| Règles | 25/25 précédentes |
+| Collection multi-transactions, appareil, CI/production | NON VÉRIFIÉ |

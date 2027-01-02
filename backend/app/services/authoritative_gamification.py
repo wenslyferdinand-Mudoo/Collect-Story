@@ -5,6 +5,7 @@ badge identifiers are deliberately not accepted by the HTTP API.
 """
 from datetime import date, datetime, timezone
 from hashlib import sha256
+import logging
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.cloud import firestore
@@ -13,6 +14,8 @@ from app.core.firebase import get_firestore_client
 from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
 from app.core.account_deletion import require_account_writable
+
+logger = logging.getLogger(__name__)
 
 LEVEL_TITLES = (
     (1, "Beginner Watcher"),
@@ -44,18 +47,25 @@ def level_for_xp(total_xp: int) -> int:
     return max(1, total_xp // 150)
 
 
+class ProfileProgressionConflict(HTTPException):
+    """Deliberate reconciliation gate, distinct from account deletion."""
+
+    def __init__(self):
+        super().__init__(status_code=409, detail="Profile progression requires reconciliation")
+
+
 def profile_counter(data: dict, field: str, default=None, *, minimum: int = 0) -> int:
     """Keep legacy malformed values unknown; never silently coerce them."""
     value = data.get(field, default)
     if type(value) is not int or not minimum <= value <= FIRESTORE_INT_MAX:
-        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+        raise ProfileProgressionConflict()
     return value
 
 
 def checked_counter_sum(value: int, increment: int) -> int:
     result = value + increment
     if not 0 <= result <= FIRESTORE_INT_MAX:
-        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+        raise ProfileProgressionConflict()
     return result
 
 
@@ -68,14 +78,14 @@ def daily_counter(data: dict, field: str, date_field: str, today: str) -> int:
         if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day or day > today:
             raise ValueError("invalid day")
     except ValueError:
-        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation") from None
+        raise ProfileProgressionConflict() from None
     return count if day == today else 0
 
 
 def profile_badges(data: dict) -> list:
     value = data.get("badges", [])
     if not isinstance(value, list):
-        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+        raise ProfileProgressionConflict()
     return value
 
 
@@ -450,7 +460,7 @@ def check_and_unlock_badges(uid: str):
         existing = profile_badges(data)
         if any(not isinstance(item, dict) or not isinstance(item.get("id"), str)
                or not item["id"] for item in existing):
-            raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+            raise ProfileProgressionConflict()
         existing_ids = {
             item.get("id") for item in existing if isinstance(item, dict)
         }
@@ -533,7 +543,18 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         return None
     stored = event["quizResult"]
     first_completion = not event.get("alreadyCompleted")
-    badges = check_and_unlock_badges(uid)
+    badge_status = "confirmed"
+    try:
+        badges = check_and_unlock_badges(uid)
+    except ProfileProgressionConflict:
+        badge_status, badges = "reconciliation_required", []
+        logger.warning("quiz_badge_reconciliation_required")
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            # In particular, never turn a deletion lock into a success.
+            raise
+        badge_status, badges = "retry_pending", []
+        logger.warning("quiz_badge_retry_pending")
     result = {
         "quiz_id": quiz_id,
         "already_completed": not first_completion,
@@ -544,6 +565,7 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         "max_combo": stored.get("maxCombo", 0),
         "question_results": stored.get("questionResults"),
         "new_badges": badges,
+        "badge_status": badge_status,
     }
     if first_completion:
         result.update({"total_xp": event.get("totalXp"), "leveled_up": event.get("leveledUp", False)})

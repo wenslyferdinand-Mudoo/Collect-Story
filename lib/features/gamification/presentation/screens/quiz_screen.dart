@@ -593,8 +593,11 @@ class _QuizResultView extends StatelessWidget {
         result['max_combo'] is int && (result['max_combo'] as int) >= 0
             ? result['max_combo'] as int
             : null;
-    final newBadges =
-        result['new_badges'] is List ? result['new_badges'] as List : const [];
+    final badgeStatus = result['badge_status'];
+    final badgesPending = badgeStatus != null && badgeStatus != 'confirmed';
+    final newBadges = !badgesPending && result['new_badges'] is List
+        ? result['new_badges'] as List
+        : const [];
     final leveledUp = result['leveled_up'] == true;
     final questionResults = result['question_results'] is List
         ? result['question_results'] as List
@@ -633,6 +636,21 @@ class _QuizResultView extends StatelessWidget {
               if (previous)
                 const Text(
                     'Résultat enregistré précédemment. Aucun XP supplémentaire.',),
+              if (badgesPending)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Score enregistré. Badges en attente de vérification.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: context.palette.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 16),
               LayoutBuilder(builder: (context, constraints) {
                 final ringSize = math.min(

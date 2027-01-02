@@ -590,3 +590,28 @@ def test_quiz_rejects_malformed_answer_key_and_unscored_reward(monkeypatch):
     with pytest.raises(ValueError):
         gamification.award_verified_event("alice", "quiz_completion", "malformed", 50)
     assert not client.collection("userQuizResults").document("alice").collection("results").document("malformed").get().exists
+
+
+def test_quiz_badge_retry_is_explicit_but_deletion_error_is_not_hidden(monkeypatch):
+    client = FakeClient()
+    client.collection("quizzes").document("quiz-pending").set({
+        "questions": [{"options": ["a", "b"], "correct_answer": 0}],
+    })
+    install_fake_transactions(monkeypatch, client)
+
+    def contention(uid):
+        raise HTTPException(status_code=503, detail="Concurrent operation temporarily unavailable")
+
+    monkeypatch.setattr(gamification, "check_and_unlock_badges", contention)
+    first = gamification.complete_verified_quiz("alice", "quiz-pending", [0])
+    assert first["badge_status"] == "retry_pending"
+    assert first["score"] == 100
+
+    def deletion(uid):
+        raise HTTPException(status_code=409, detail="Account deletion in progress")
+
+    monkeypatch.setattr(gamification, "check_and_unlock_badges", deletion)
+    with pytest.raises(HTTPException) as error:
+        gamification.complete_verified_quiz("alice", "quiz-pending", [1])
+    assert error.value.status_code == 409
+    assert error.value.detail == "Account deletion in progress"

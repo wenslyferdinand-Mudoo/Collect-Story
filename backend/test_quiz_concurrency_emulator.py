@@ -120,3 +120,23 @@ def test_repeating_old_quiz_does_not_count_new_activity(demo):
     repeat = rewards.complete_verified_quiz(uid, quiz_id, [0, 1])
     assert repeat["already_completed"] is True
     assert user.get().to_dict() == before
+
+
+def test_saved_quiz_reports_badges_pending_without_false_failure(demo):
+    uid, quiz_id, user, results = demo
+    user.set({"badges": {"unresolved": True}, "totalMovies": 1}, merge=True)
+    first = rewards.complete_verified_quiz(uid, quiz_id, [1, 0])
+    assert first["badge_status"] == "reconciliation_required"
+    assert first["score"] == 100
+    assert first["new_badges"] == []
+    result_ref = results.collection("results").document(quiz_id)
+    assert result_ref.get().exists
+    original = result_ref.get().to_dict()
+    assert user.get().to_dict()["badges"] == {"unresolved": True}
+    user.set({"badges": []}, merge=True)
+    retry = rewards.complete_verified_quiz(uid, quiz_id, [0, 1])
+    assert retry["badge_status"] == "confirmed"
+    assert retry["already_completed"] is True
+    assert retry["score"] == first["score"]
+    assert result_ref.get().to_dict() == original
+    assert "first_watch" in {badge["id"] for badge in retry["new_badges"]}

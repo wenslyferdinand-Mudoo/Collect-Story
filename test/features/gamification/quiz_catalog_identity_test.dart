@@ -280,6 +280,7 @@ void main() {
         'time_taken': 1,
         'max_combo': 1,
         'new_badges': [],
+        'badge_status': light ? 'confirmed' : 'reconciliation_required',
         'leveled_up': false,
         'question_results': [
           {
@@ -293,6 +294,10 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull, reason: 'result layout');
       expect(find.text('100%'), findsOneWidget);
+      expect(
+        find.text('Score enregistré. Badges en attente de vérification.'),
+        light ? findsNothing : findsOneWidget,
+      );
       expect(find.text('Impossible de confirmer le résultat du quiz.'),
           findsNothing,);
       await tester.scrollUntilVisible(find.text('+15 XP'), 150,
