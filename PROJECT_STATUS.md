@@ -528,3 +528,10 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | 10 quiz parfaits, plafond XP, preuve manquante | VALIDÉ tests locaux |
 | Suite backend / Flutter | 180/180 démo ; 152/152 Flutter ; analyse 0 erreur/avertissement |
 | CI, appareil, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AN3 : détails média et accessibilité
+| Contrôle | Statut |
+|---|---|
+| 320 dp, texte x2 clair et sombre, actions sémantiques | VALIDÉ widgets locaux |
+| Erreur inconnue et lien externe invalide | VALIDÉ tests locaux |
+| Suite Flutter / appareil / CI | 157/157 ; analyse zéro erreur/avertissement ; appareil et CI NON VÉRIFIÉS |

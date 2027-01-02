@@ -37,8 +37,48 @@ class MediaDetailsScreen extends ConsumerStatefulWidget {
   ConsumerState<MediaDetailsScreen> createState() => _MediaDetailsScreenState();
 }
 
+String _safeDetailsError(Object error) {
+  const known = {
+    'Contenu introuvable.',
+    'Accès refusé. Veuillez vous reconnecter.',
+    'Trop de requêtes. Réessayez plus tard.',
+    'Trop de requêtes. Veuillez patienter un instant.',
+    'Connexion indisponible. Réessayez.',
+    'Le délai de connexion a expiré. Vérifiez votre connexion.',
+    'Impossible de contacter le serveur. Vérifiez votre connexion internet.',
+    'Serveur indisponible. Réessayez plus tard.',
+    'Erreur de connexion. Veuillez réessayer.',
+    'Identité du titre non confirmée.',
+  };
+  return error is String && known.contains(error)
+      ? error
+      : 'Impossible de charger ce titre. Réessayez.';
+}
+
+Future<void> _openWatchLink(BuildContext context, String raw) async {
+  final uri = Uri.tryParse(raw);
+  bool opened = false;
+  if (uri != null &&
+      uri.scheme == 'https' &&
+      uri.host == 'www.themoviedb.org' &&
+      uri.userInfo.isEmpty &&
+      !uri.hasPort) {
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Failure stays local; do not show raw platform exceptions.
+    }
+  }
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Impossible d’ouvrir le lien. Réessayez.')),
+    );
+  }
+}
+
 class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
-  String get _key => '${widget.contentId}:${widget.contentType == 'series' ? 'tv' : widget.contentType}';
+  String get _key =>
+      '${widget.contentId}:${widget.contentType == 'series' ? 'tv' : widget.contentType}';
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +92,7 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
         backgroundColor: context.palette.background,
         appBar: AppBar(backgroundColor: context.palette.background),
         body: _ErrorView(
-          message: e.toString(),
+          message: _safeDetailsError(e),
           onRetry: () => ref.read(mediaDetailsProvider(_key).notifier).load(),
         ),
       ),
@@ -92,9 +132,12 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
                       ),
                       if (media.supplementsUnavailable)
                         TextButton.icon(
-                          onPressed: () => ref.read(mediaDetailsProvider(_key).notifier).load(),
+                          onPressed: () => ref
+                              .read(mediaDetailsProvider(_key).notifier)
+                              .load(),
                           icon: const Icon(Icons.refresh),
-                          label: const Text('Certaines informations sont indisponibles. Réessayer'),
+                          label: const Text(
+                              'Certaines informations sont indisponibles. Réessayer',),
                         ),
                       const SizedBox(height: 24),
                       if (media.overview != null &&
@@ -108,7 +151,7 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
                       ],
                       if (media.content.hasVideos) ...[
                         _TrailersSection(
-                            videos: media.content.videosByCategory),
+                            videos: media.content.videosByCategory,),
                         const SizedBox(height: 24),
                       ],
                       if (media.content.similar.isNotEmpty) ...[
@@ -148,6 +191,7 @@ class _SliverAppBar extends StatelessWidget {
       pinned: true,
       backgroundColor: context.palette.background,
       leading: IconButton(
+        tooltip: 'Retour',
         onPressed: () => context.pop(),
         icon: Container(
           padding: const EdgeInsets.all(6),
@@ -160,6 +204,7 @@ class _SliverAppBar extends StatelessWidget {
       ),
       actions: [
         IconButton(
+          tooltip: 'Partager ce titre',
           onPressed: () => SharePlus.instance.share(
             ShareParams(
               text: 'Regarde «${media.title}» sur Collect Story !',
@@ -188,14 +233,14 @@ class _SliverAppBar extends StatelessWidget {
                 errorWidget: (_, __, ___) => ColoredBox(
                   color: context.palette.surface,
                   child: Icon(Icons.movie,
-                      color: context.palette.textTertiary, size: 60),
+                      color: context.palette.textTertiary, size: 60,),
                 ),
               )
             else
               ColoredBox(
                 color: context.palette.surface,
-                child:
-                    Icon(Icons.movie, color: context.palette.textTertiary, size: 60),
+                child: Icon(Icons.movie,
+                    color: context.palette.textTertiary, size: 60,),
               ),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -227,23 +272,32 @@ class _HeaderSection extends StatelessWidget {
           tag: 'poster-${media.id}',
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: CachedNetworkImage(
-              imageUrl: TmdbImage.poster(media.posterPath) ?? '',
-              width: 110,
-              height: 165,
-              fit: BoxFit.cover,
-              placeholder: (_, __) => Container(
-                width: 110,
-                height: 165,
-                color: context.palette.surface,
-              ),
-              errorWidget: (_, __, ___) => Container(
-                width: 110,
-                height: 165,
-                color: context.palette.surface,
-                child: Icon(Icons.movie, color: context.palette.textTertiary),
-              ),
-            ),
+            child: TmdbImage.poster(media.posterPath) == null
+                ? Container(
+                    width: 110,
+                    height: 165,
+                    color: context.palette.surface,
+                    child:
+                        Icon(Icons.movie, color: context.palette.textTertiary),
+                  )
+                : CachedNetworkImage(
+                    imageUrl: TmdbImage.poster(media.posterPath)!,
+                    width: 110,
+                    height: 165,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) => Container(
+                      width: 110,
+                      height: 165,
+                      color: context.palette.surface,
+                    ),
+                    errorWidget: (_, __, ___) => Container(
+                      width: 110,
+                      height: 165,
+                      color: context.palette.surface,
+                      child: Icon(Icons.movie,
+                          color: context.palette.textTertiary,),
+                    ),
+                  ),
           ),
         ),
         const SizedBox(width: 16),
@@ -252,14 +306,14 @@ class _HeaderSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(media.title,
-                  style: context.textStyle(AppTextStyles.headlineMedium)),
+                  style: context.textStyle(AppTextStyles.headlineMedium),),
               if (media.content.originalTitle != null &&
                   media.content.originalTitle != media.title) ...[
                 const SizedBox(height: 4),
                 Text(
                   media.content.originalTitle!,
                   style: context.textStyle(AppTextStyles.bodySmall
-                      .copyWith(color: context.palette.textSecondary)),
+                      .copyWith(color: context.palette.textSecondary),),
                 ),
               ],
               const SizedBox(height: 10),
@@ -312,14 +366,17 @@ class _MetaChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: iconColor ?? context.palette.textSecondary),
+            Icon(icon,
+                size: 12, color: iconColor ?? context.palette.textSecondary,),
             const SizedBox(width: 4),
           ],
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: context.textStyle(AppTextStyles.bodySmall.copyWith(
-                color: context.palette.textSecondary, fontWeight: FontWeight.w600)),
-          ),
+                color: context.palette.textSecondary,
+                fontWeight: FontWeight.w600,),),
+          ),),
         ],
       ),
     );
@@ -359,8 +416,8 @@ class _GenreChip extends StatelessWidget {
       ),
       child: Text(
         genre,
-        style: context.textStyle(AppTextStyles.bodySmall
-            .copyWith(color: context.palette.primary, fontWeight: FontWeight.w600)),
+        style: context.textStyle(AppTextStyles.bodySmall.copyWith(
+            color: context.palette.primary, fontWeight: FontWeight.w600,),),
       ),
     );
   }
@@ -494,8 +551,10 @@ class _PrimaryActions extends ConsumerWidget {
         posterPath: media.posterPath,
       ),
     );
-    if (entry == null || !context.mounted ||
-        !identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+    if (entry == null ||
+        !context.mounted ||
+        !identical(
+            notifier, ref.read(mediaActionsProvider(keyString).notifier),)) {
       return;
     }
     try {
@@ -510,13 +569,15 @@ class _PrimaryActions extends ConsumerWidget {
         );
       }
     } catch (_) {
-      if (context.mounted && identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+      if (context.mounted &&
+          identical(
+              notifier, ref.read(mediaActionsProvider(keyString).notifier),)) {
         final watched = ref.read(mediaActionsProvider(keyString)).isWatched;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(watched
                 ? 'Titre regardé ; expérience non confirmée. Réessayez.'
-                : 'Modification non confirmée. Réessayez.'),
+                : 'Modification non confirmée. Réessayez.',),
             backgroundColor: context.palette.error,
           ),
         );
@@ -548,8 +609,10 @@ class _PrimaryActions extends ConsumerWidget {
           ],
         ),
       );
-      if (confirmed != true || !context.mounted ||
-          !identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+      if (confirmed != true ||
+          !context.mounted ||
+          !identical(
+              notifier, ref.read(mediaActionsProvider(keyString).notifier),)) {
         return;
       }
       await notifier.removeFromCollection();
@@ -581,7 +644,9 @@ class _QuizEntry extends ConsumerWidget {
       tmdbId: int.tryParse(media.id),
     );
     if (quiz == null) return const SizedBox.shrink();
-    final completed = catalog?.attempts.any((attempt) => attempt['quiz_id'] == quiz['id']) ?? false;
+    final completed =
+        catalog?.attempts.any((attempt) => attempt['quiz_id'] == quiz['id']) ??
+            false;
     final maximum = quiz['max_xp'];
 
     return GestureDetector(
@@ -601,7 +666,7 @@ class _QuizEntry extends ConsumerWidget {
         child: Row(
           children: [
             Icon(Icons.quiz_outlined,
-                color: context.palette.accentPurple, size: 20),
+                color: context.palette.accentPurple, size: 20,),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -627,7 +692,7 @@ class _QuizEntry extends ConsumerWidget {
               ),
             ),
             Icon(Icons.chevron_right,
-                color: context.palette.textTertiary, size: 20),
+                color: context.palette.textTertiary, size: 20,),
           ],
         ),
       ),
@@ -680,8 +745,7 @@ class _MemoryCard extends ConsumerWidget {
     if (!hasData) return const SizedBox.shrink();
 
     final summary = <String>[
-      if (it.rating != null)
-        _moodEmoji[it.rating!.toLowerCase()] ?? it.rating!,
+      if (it.rating != null) _moodEmoji[it.rating!.toLowerCase()] ?? it.rating!,
       if (it.memoryTag?.isNotEmpty ?? false) it.memoryTag!,
       if (it.recommendations.isNotEmpty) it.recommendations.join(', '),
     ].join('  •  ');
@@ -694,13 +758,16 @@ class _MemoryCard extends ConsumerWidget {
         decoration: BoxDecoration(
           color: context.palette.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
+          border:
+              Border.all(color: context.palette.surfaceVariant, width: 0.75),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
                 Text(
                   'Mon souvenir',
@@ -717,12 +784,12 @@ class _MemoryCard extends ConsumerWidget {
                   ),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(48, 48),
                   ),
                   child: Text(
                     'Modifier',
-                    style: TextStyle(fontSize: 12, color: context.palette.primary),
+                    style:
+                        TextStyle(fontSize: 12, color: context.palette.primary),
                   ),
                 ),
               ],
@@ -769,38 +836,53 @@ class _ActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final radius = BorderRadius.circular(24);
+    final foreground = isActive ? Colors.white : context.palette.textPrimary;
+    return Semantics(
+      label: label,
+      button: true,
+      selected: isActive,
+      enabled: onTap != null,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isActive ? context.palette.primary : context.palette.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: isActive
-                ? context.palette.primary
-                : context.palette.surfaceVariant,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color:
+                  isActive ? context.palette.primary : context.palette.surface,
+              borderRadius: radius,
+              border: Border.all(
+                  color: isActive
+                      ? context.palette.primary
+                      : context.palette.surfaceVariant,),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: foreground),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(label,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 14,
+                        fontWeight:
+                            isActive ? FontWeight.w600 : FontWeight.w500,
+                      ),),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: isActive ? Colors.white : context.palette.textSecondary,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: isActive ? Colors.white : context.palette.textSecondary,
-                fontSize: 14,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -823,8 +905,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Synopsis',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+        Text('Synopsis', style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 10),
         AnimatedCrossFade(
           firstChild: Text(
@@ -832,12 +913,12 @@ class _OverviewSectionState extends State<_OverviewSection> {
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: context.textStyle(AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5)),
+                .copyWith(color: context.palette.textSecondary, height: 1.5),),
           ),
           secondChild: Text(
             widget.overview,
             style: context.textStyle(AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textSecondary, height: 1.5)),
+                .copyWith(color: context.palette.textSecondary, height: 1.5),),
           ),
           crossFadeState:
               _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
@@ -869,8 +950,7 @@ class _CastSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Casting',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+        Text('Casting', style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 132,
@@ -894,7 +974,8 @@ class _CastSection extends StatelessWidget {
                           ? Text(
                               member.name.isNotEmpty ? member.name[0] : '?',
                               style: TextStyle(
-                                  color: context.palette.textSecondary, fontSize: 20),
+                                  color: context.palette.textSecondary,
+                                  fontSize: 20,),
                             )
                           : null,
                     ),
@@ -952,7 +1033,7 @@ class _TrailersSectionState extends State<_TrailersSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Bandes-annonces & vidéos',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+            style: context.textStyle(AppTextStyles.titleMedium),),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -968,14 +1049,17 @@ class _TrailersSectionState extends State<_TrailersSection> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
-                      color: selected ? context.palette.primary : context.palette.surface,
+                      color: selected
+                          ? context.palette.primary
+                          : context.palette.surface,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       _categoryLabel(t.key),
                       style: TextStyle(
-                        color:
-                            selected ? Colors.white : context.palette.textSecondary,
+                        color: selected
+                            ? Colors.white
+                            : context.palette.textSecondary,
                         fontSize: 12,
                         fontWeight:
                             selected ? FontWeight.w600 : FontWeight.w500,
@@ -1068,7 +1152,7 @@ class _RecommendationsSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Recommandations',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+            style: context.textStyle(AppTextStyles.titleMedium),),
         const SizedBox(height: 12),
         SizedBox(
           height: 200,
@@ -1107,7 +1191,7 @@ class _InsightsSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Ton ressenti',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+            style: context.textStyle(AppTextStyles.titleMedium),),
         const SizedBox(height: 12),
         ...insights.map((text) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -1115,18 +1199,18 @@ class _InsightsSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(Icons.lightbulb,
-                      color: context.palette.accentGold, size: 18),
+                      color: context.palette.accentGold, size: 18,),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       text,
                       style: context.textStyle(AppTextStyles.bodyMedium
-                          .copyWith(color: context.palette.textSecondary)),
+                          .copyWith(color: context.palette.textSecondary),),
                     ),
                   ),
                 ],
               ),
-            )),
+            ),),
       ],
     );
   }
@@ -1147,16 +1231,19 @@ class _ViewingHistorySection extends ConsumerWidget {
         ),
       );
     }
-    if (state.entries.isEmpty && state.error == null) return const SizedBox.shrink();
+    if (state.entries.isEmpty && state.error == null) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Historique de visionnage',
-            style: context.textStyle(AppTextStyles.titleMedium)),
+            style: context.textStyle(AppTextStyles.titleMedium),),
         const SizedBox(height: 12),
         if (state.error != null)
           TextButton.icon(
-            onPressed: () => ref.read(viewingHistoryProvider(keyString).notifier).load(),
+            onPressed: () =>
+                ref.read(viewingHistoryProvider(keyString).notifier).load(),
             icon: const Icon(Icons.refresh),
             label: const Text('Historique non actualisé. Réessayer'),
           ),
@@ -1191,35 +1278,38 @@ class _HistoryCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
               Text(
-                date != null
-                    ? DateFormat.yMMMd('fr_FR').format(date)
-                    : period,
+                date != null ? DateFormat.yMMMd('fr_FR').format(date) : period,
                 style: TextStyle(
                   color: context.palette.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (entry.score != null) ...[
                     Icon(Icons.star,
-                        color: context.palette.accentGold, size: 16),
+                        color: context.palette.accentGold, size: 16,),
                     Text(' ${entry.score}',
-                        style: context.textStyle(AppTextStyles.bodyMedium)),
+                        style: context.textStyle(AppTextStyles.bodyMedium),),
                   ],
                   IconButton(
+                    tooltip: 'Modifier cette expérience',
                     onPressed: () => _onEdit(context, ref),
                     icon: Icon(Icons.edit,
-                        color: context.palette.textSecondary, size: 18),
+                        color: context.palette.textSecondary, size: 18,),
                   ),
                   IconButton(
+                    tooltip: 'Supprimer cette expérience',
                     onPressed: () => _onDelete(context, ref),
                     icon: Icon(Icons.delete,
-                        color: context.palette.error, size: 18),
+                        color: context.palette.error, size: 18,),
                   ),
                 ],
               ),
@@ -1230,7 +1320,7 @@ class _HistoryCard extends ConsumerWidget {
             Text(
               'Contexte : ${entry.viewingContext}',
               style: context.textStyle(AppTextStyles.bodySmall
-                  .copyWith(color: context.palette.textSecondary)),
+                  .copyWith(color: context.palette.textSecondary),),
             ),
           ],
           if (entry.emotionalReactions.isNotEmpty) ...[
@@ -1248,7 +1338,7 @@ class _HistoryCard extends ConsumerWidget {
             Text(
               entry.personalNote!,
               style: context.textStyle(AppTextStyles.bodySmall
-                  .copyWith(color: context.palette.textSecondary)),
+                  .copyWith(color: context.palette.textSecondary),),
             ),
           ],
         ],
@@ -1264,18 +1354,22 @@ class _HistoryCard extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => ViewingExperienceModal(existingEntry: entry),
     );
-    if (updated == null || !context.mounted ||
-        !identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+    if (updated == null ||
+        !context.mounted ||
+        !identical(
+            notifier, ref.read(viewingHistoryProvider(keyString).notifier),)) {
       return;
     }
     try {
       await notifier.updateEntry(updated);
     } catch (_) {
-      if (context.mounted && identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+      if (context.mounted &&
+          identical(
+              notifier, ref.read(viewingHistoryProvider(keyString).notifier),)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: const Text('Modification non confirmée. Réessayez.'),
-              backgroundColor: context.palette.error,
+            content: const Text('Modification non confirmée. Réessayez.'),
+            backgroundColor: context.palette.error,
           ),
         );
       }
@@ -1289,7 +1383,7 @@ class _HistoryCard extends ConsumerWidget {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.palette.surface,
         title: Text('Supprimer ?',
-            style: TextStyle(color: context.palette.textPrimary)),
+            style: TextStyle(color: context.palette.textPrimary),),
         content: Text(
           'Cette entrée sera définitivement supprimée.',
           style: TextStyle(color: context.palette.textSecondary),
@@ -1302,23 +1396,27 @@ class _HistoryCard extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text('Supprimer',
-                style: TextStyle(color: context.palette.error)),
+                style: TextStyle(color: context.palette.error),),
           ),
         ],
       ),
     );
-    if (confirmed != true || !context.mounted ||
-        !identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+    if (confirmed != true ||
+        !context.mounted ||
+        !identical(
+            notifier, ref.read(viewingHistoryProvider(keyString).notifier),)) {
       return;
     }
     try {
       await notifier.deleteEntry(entry.id);
     } catch (_) {
-      if (context.mounted && identical(notifier, ref.read(viewingHistoryProvider(keyString).notifier))) {
+      if (context.mounted &&
+          identical(
+              notifier, ref.read(viewingHistoryProvider(keyString).notifier),)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: const Text('Modification non confirmée. Réessayez.'),
-              backgroundColor: context.palette.error,
+            content: const Text('Modification non confirmée. Réessayez.'),
+            backgroundColor: context.palette.error,
           ),
         );
       }
@@ -1351,7 +1449,7 @@ class _WatchProvidersSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(region == null ? 'Où regarder' : 'Où regarder ($region)',
-              style: context.textStyle(AppTextStyles.titleMedium)),
+              style: context.textStyle(AppTextStyles.titleMedium),),
           const SizedBox(height: 8),
           Text(
             isLoading && region != null
@@ -1360,7 +1458,7 @@ class _WatchProvidersSection extends StatelessWidget {
                     ? 'Aucune disponibilité renseignée pour la région $region.'
                     : 'Disponibilité non vérifiée.',
             style: context.textStyle(AppTextStyles.bodyMedium
-                .copyWith(color: context.palette.textTertiary)),
+                .copyWith(color: context.palette.textTertiary),),
           ),
         ],
       );
@@ -1369,14 +1467,16 @@ class _WatchProvidersSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
             Text(region == null ? 'Où regarder' : 'Où regarder ($region)',
-                style: context.textStyle(AppTextStyles.titleMedium)),
+                style: context.textStyle(AppTextStyles.titleMedium),),
             if (link != null)
               TextButton(
-                onPressed: () => _openLink(link!),
+                onPressed: () => _openWatchLink(context, link!),
                 child:
                     const Text('Ouvrir TMDb', style: TextStyle(fontSize: 12)),
               ),
@@ -1388,7 +1488,7 @@ class _WatchProvidersSection extends StatelessWidget {
               style: TextStyle(
                   fontSize: 12,
                   color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w600,),),
           const SizedBox(height: 8),
           Wrap(
             spacing: 12,
@@ -1404,7 +1504,7 @@ class _WatchProvidersSection extends StatelessWidget {
               style: TextStyle(
                   fontSize: 12,
                   color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w600,),),
           const SizedBox(height: 8),
           Wrap(
             spacing: 12,
@@ -1420,7 +1520,7 @@ class _WatchProvidersSection extends StatelessWidget {
               style: TextStyle(
                   fontSize: 12,
                   color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w600,),),
           const SizedBox(height: 8),
           Wrap(
             spacing: 12,
@@ -1432,13 +1532,6 @@ class _WatchProvidersSection extends StatelessWidget {
       ],
     );
   }
-
-  Future<void> _openLink(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
 }
 
 class _ProviderIcon extends StatelessWidget {
@@ -1448,36 +1541,37 @@ class _ProviderIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: link != null ? () => _openLink(link!) : null,
+    final fallback = Container(
+      width: 48,
+      height: 48,
+      color: context.palette.surface,
+      child:
+          Icon(Icons.play_arrow, size: 20, color: context.palette.textTertiary),
+    );
+    return Semantics(
+      label: provider.name,
+      button: link != null,
+      enabled: link != null,
       child: Tooltip(
         message: provider.name,
-        child: ClipRRect(
+        child: InkWell(
+          onTap: link == null ? null : () => _openWatchLink(context, link!),
           borderRadius: BorderRadius.circular(8),
-          child: CachedNetworkImage(
-            imageUrl: provider.logoUrl,
-            width: 45,
-            height: 45,
-            placeholder: (_, __) =>
-                Container(color: context.palette.surface, width: 45, height: 45),
-            errorWidget: (_, __, ___) => Container(
-              color: context.palette.surface,
-              width: 45,
-              height: 45,
-              child: Icon(Icons.play_arrow,
-                  size: 20, color: context.palette.textTertiary),
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: provider.logoUrl.isEmpty
+                ? fallback
+                : CachedNetworkImage(
+                    imageUrl: provider.logoUrl,
+                    width: 48,
+                    height: 48,
+                    placeholder: (_, __) => fallback,
+                    errorWidget: (_, __, ___) => fallback,
+                  ),
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _openLink(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
   }
 }
 
@@ -1503,20 +1597,29 @@ class _MediaDetailsSkeleton extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Container(width: 110, height: 165, color: context.palette.surface),
+                        Container(
+                            width: 110,
+                            height: 165,
+                            color: context.palette.surface,),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                  height: 24, width: 200, color: context.palette.surface),
+                                  height: 24,
+                                  width: 200,
+                                  color: context.palette.surface,),
                               const SizedBox(height: 8),
                               Container(
-                                  height: 16, width: 150, color: context.palette.surface),
+                                  height: 16,
+                                  width: 150,
+                                  color: context.palette.surface,),
                               const SizedBox(height: 16),
                               Container(
-                                  height: 32, width: 100, color: context.palette.surface),
+                                  height: 32,
+                                  width: 100,
+                                  color: context.palette.surface,),
                             ],
                           ),
                         ),
@@ -1526,14 +1629,15 @@ class _MediaDetailsSkeleton extends StatelessWidget {
                     Container(
                         height: 40,
                         width: double.infinity,
-                        color: context.palette.surface),
+                        color: context.palette.surface,),
                     const SizedBox(height: 24),
-                    Container(height: 20, width: 100, color: context.palette.surface),
+                    Container(
+                        height: 20, width: 100, color: context.palette.surface,),
                     const SizedBox(height: 12),
                     Container(
                         height: 100,
                         width: double.infinity,
-                        color: context.palette.surface),
+                        color: context.palette.surface,),
                   ],
                 ),
               ),
@@ -1589,13 +1693,13 @@ class _ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.cloud_off,
-                size: 64, color: context.palette.textTertiary),
+                size: 64, color: context.palette.textTertiary,),
             const SizedBox(height: 24),
             Text(
               'Oups ! Quelque chose s\'est mal passé',
