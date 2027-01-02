@@ -39,6 +39,14 @@ Response<Map<String, dynamic>> _page(
 }) =>
     _res({'collections': items, 'has_more': more, 'next_cursor': cursor});
 
+List<dynamic> _cachedRows(Box<dynamic> box, {String uid = 'a'}) {
+  final envelope = box.get('items_v3:$uid') as Map;
+  expect(envelope['ownerId'], uid);
+  expect(envelope['schema'], 3);
+  expect(envelope['complete'], isTrue);
+  return envelope['items'] as List;
+}
+
 class _Api extends Fake implements BackendApiService {
   bool failMutation = true;
   bool brokenPage = false;
@@ -146,7 +154,7 @@ void main() {
     n.search('Example');
     expect(n.state.error, isNotNull);
     expect(n.state.items.single.id, 'movie_42');
-    expect(box.get('items_v2:a'), hasLength(1));
+    expect(_cachedRows(box), hasLength(1));
     api.brokenPage = false;
     await n.loadCollection();
     expect(n.state.error, isNull);
@@ -171,7 +179,7 @@ void main() {
     expect(limited.state.isStale, isTrue);
     expect(limited.state.error, contains('Collection volumineuse'));
     expect(limited.state.items.single.id, 'movie_42');
-    expect((box.get('items_v2:a') as List).single['id'], 'movie_42');
+    expect(_cachedRows(box).single['id'], 'movie_42');
     await limited.loadCollection(silent: true);
     expect(data.loads, 3);
     data.endless = false;
@@ -275,7 +283,7 @@ void main() {
       expect(n.state.isStale, isTrue);
       expect(n.state.error, isNotNull);
       expect(n.state.items.single.id, 'movie_42');
-      expect((box.get('items_v2:a') as List).single['id'], 'movie_42');
+      expect(_cachedRows(box).single['id'], 'movie_42');
     });
   }
 
@@ -293,7 +301,7 @@ void main() {
     api.mutationResponse = _res(_item(favorite: true)..remove('contentType'));
     await expectLater(n.toggleFavorite('movie_42'), throwsStateError);
     expect(n.state.items.single.isFavorite, isFalse);
-    expect((box.get('items_v2:a') as List).single['isFavorite'], isFalse);
+    expect(_cachedRows(box).single['isFavorite'], isFalse);
   });
 
   test(
@@ -304,10 +312,13 @@ void main() {
     api.failMutation = false;
     api.mutationResponse = _res(legacy);
     await n.updateItem(
-        CollectionItemModel.fromJson(legacy).copyWith(rating: 'aimé'),);
+      CollectionItemModel.fromJson(legacy).copyWith(rating: 'aimé'),
+    );
     expect(api.patches.single.containsKey('watchlist'), isFalse);
-    expect((box.get('items_v2:a') as List).single.containsKey('watchlist'),
-        isFalse,);
+    expect(
+      _cachedRows(box).single.containsKey('watchlist'),
+      isFalse,
+    );
   });
 
   test('explicit watch state with no date does not erase an existing date',
@@ -334,8 +345,10 @@ void main() {
     api.mutationResponse = _res(_item());
     await expectLater(n.markForLater('movie_42'), throwsStateError);
     expect(n.state.items.single.watchStateKnown, isFalse);
-    expect((box.get('items_v2:a') as List).single.containsKey('watchlist'),
-        isFalse,);
+    expect(
+      _cachedRows(box).single.containsKey('watchlist'),
+      isFalse,
+    );
   });
 
   test('unchanged favorite response cannot confirm a requested toggle',
@@ -347,6 +360,50 @@ void main() {
     expect(n.state.items.single.isFavorite, isFalse);
   });
 
+  test(
+      'legacy cache remains readable without claiming complete or replacing it on edit',
+      () async {
+    final legacy = [_item()];
+    await box.put('items_v2:a', legacy);
+    api.malformed = true;
+    await n.initialize();
+    expect(n.state.items.single.id, 'movie_42');
+    expect(n.state.hasCompleteSnapshot, isFalse);
+    api.failMutation = false;
+    api.malformed = false;
+    await n.toggleFavorite('movie_42');
+    expect(n.state.items.single.isFavorite, isTrue);
+    expect(box.get('items_v2:a'), legacy);
+    expect(box.get('items_v3:a'), isNull);
+  });
+
+  test(
+      'confirmed add before first full read must not overwrite an existing cache',
+      () async {
+    final before = [
+      {..._item(), 'id': 'movie_1', 'contentId': '1'},
+      {..._item(), 'id': 'movie_2', 'contentId': '2'},
+    ];
+    await box.put('items_v2:a', before);
+    api.failMutation = false;
+    await n.addToCollection(const CollectionItemEntity(
+      id: '',
+      userId: 'a',
+      contentId: '42',
+      contentType: 'movie',
+      title: 'New',
+    ),);
+    expect(n.state.items.single.id, 'movie_42');
+    expect(box.get('items_v2:a'), before);
+    expect(box.get('items_v3:a'), isNull);
+    expect(n.state.hasCompleteSnapshot, isFalse);
+    expect(n.state.isStale, isTrue);
+    await n.refresh();
+    expect(n.state.hasCompleteSnapshot, isTrue);
+    expect(_cachedRows(box).single['id'], 'movie_42');
+    expect(box.get('items_v2:a'), before);
+  });
+
   test('unconfirmed deletion and toggle preserve last verified cache',
       () async {
     await n.loadCollection();
@@ -355,8 +412,8 @@ void main() {
     await expectLater(n.toggleFavorite('movie_42'), throwsStateError);
     expect(n.state.items.single.id, 'movie_42');
     expect(n.state.items.single.isFavorite, isFalse);
-    expect(box.get('items_v2:a'), hasLength(1));
-    expect((box.get('items_v2:a') as List).single['isFavorite'], isFalse);
+    expect(_cachedRows(box), hasLength(1));
+    expect(_cachedRows(box).single['isFavorite'], isFalse);
   });
   test(
       'incomplete pagination and malformed response do not wipe prior snapshot',
@@ -370,7 +427,7 @@ void main() {
     api.malformed = true;
     await n.loadCollection();
     expect(n.state.items.single.id, 'movie_42');
-    expect(box.get('items_v2:a'), hasLength(1));
+    expect(_cachedRows(box), hasLength(1));
   });
   test('two concurrent toggles serialize and patch only favorite', () async {
     await n.loadCollection();
@@ -393,7 +450,7 @@ void main() {
     api.delayedLoad!.complete(_page([_item()]));
     await pending;
     expect(n.state.items.single.isFavorite, isTrue);
-    expect((box.get('items_v2:a') as List).single['isFavorite'], isTrue);
+    expect(_cachedRows(box).single['isFavorite'], isTrue);
   });
   test('confirmed removal writes empty rather than stale local cache',
       () async {
@@ -401,13 +458,13 @@ void main() {
     api.failMutation = false;
     await n.removeFromCollection('movie_42');
     expect(n.state.items, isEmpty);
-    expect(box.get('items_v2:a'), isEmpty);
+    expect(_cachedRows(box), isEmpty);
   });
   test(
       'cache preserves read-only XP and quiz fields; malformed add is not success',
       () async {
     await n.loadCollection();
-    final cached = (box.get('items_v2:a') as List).single;
+    final cached = _cachedRows(box).single;
     expect(cached['xpEarned'], 10);
     expect(cached['quizScore'], 8);
     expect(cached['quizCompleted'], isTrue);

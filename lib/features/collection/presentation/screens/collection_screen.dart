@@ -155,7 +155,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(collectionProvider.notifier).initialize();
+      if (mounted) ref.read(collectionProvider.notifier).initialize();
     });
   }
 
@@ -165,6 +165,24 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final largeText = scale > 1.3;
     final all = state.items;
+    if (all.isEmpty && !state.hasCompleteSnapshot) {
+      return Scaffold(
+        backgroundColor: context.palette.background,
+        appBar: AppBar(title: const Text('Ma Collection')),
+        body: state.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Center(
+                child: SingleChildScrollView(
+                  child: _CollectionError(
+                    message: state.error ??
+                        'Collection en attente de synchronisation.',
+                    onRetry: () =>
+                        ref.read(collectionProvider.notifier).refresh(),
+                  ),
+                ),
+              ),
+      );
+    }
     final filtered = applyCollectionView(
       state.filteredItems,
       query: _queryController.text,
@@ -292,7 +310,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               ),
             ),
-            if (all.isNotEmpty && (state.isStale || state.error != null))
+            if ((all.isNotEmpty || state.hasCompleteSnapshot) &&
+                (!state.hasCompleteSnapshot ||
+                    state.isStale ||
+                    state.error != null))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -301,8 +322,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          state.error ??
-                              'Dernière collection confirmée. Synchronisation complète en attente.',
+                          !state.hasCompleteSnapshot
+                              ? 'Titres disponibles : exhaustivité non confirmée.${state.error != null ? "\n${state.error}" : ""}'
+                              : state.error ??
+                                  'Dernière collection confirmée. Synchronisation complète en attente.',
                           style: TextStyle(
                             color: context.palette.textSecondary,
                           ),
@@ -442,7 +465,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               ),
             const SliverToBoxAdapter(child: SizedBox(height: 18)),
             _SectionTitleSliver(
-              title: 'Vue d\'ensemble',
+              title: state.hasCompleteSnapshot
+                  ? 'Vue d\'ensemble'
+                  : 'Vue des titres disponibles',
               cta: 'Voir tout',
               onTap: () => context.push(AppConstants.routeDashboard),
             ),
@@ -463,7 +488,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         icon: Icons.movie_filter,
                         color: context.palette.statRed,
                         value: '$total',
-                        label: 'Contenus',
+                        label: state.hasCompleteSnapshot
+                            ? 'Contenus'
+                            : 'Titres disponibles',
                       ),
                       _KpiCard(
                         icon: Icons.star_border,
@@ -523,7 +550,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
             _SectionTitleSliver(
-              title: 'Progression de ma collection',
+              title: state.hasCompleteSnapshot
+                  ? 'Progression de ma collection'
+                  : 'Progression des titres disponibles',
               cta: 'Voir tout',
               onTap: () => context.push(AppConstants.routeGamification),
             ),
@@ -739,19 +768,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       CircularProgressIndicator(color: context.palette.primary),
                 ),
               ),
-            if (state.error != null && all.isEmpty)
+            if (!state.isLoading && state.hasCompleteSnapshot && all.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: _CollectionError(
-                  message: state.error!,
-                  onRetry: () =>
-                      ref.read(collectionProvider.notifier).refresh(),
-                ),
-              ),
-            if (!state.isLoading && state.error == null && all.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: _CollectionEmpty(),
+                child: _CollectionEmpty(stale: state.isStale),
               ),
             const SliverToBoxAdapter(child: SizedBox(height: 108)),
           ],
@@ -1676,7 +1696,8 @@ class _GenreCard extends StatelessWidget {
 }
 
 class _CollectionEmpty extends StatelessWidget {
-  const _CollectionEmpty();
+  const _CollectionEmpty({required this.stale});
+  final bool stale;
 
   @override
   Widget build(BuildContext context) {
@@ -1692,7 +1713,10 @@ class _CollectionEmpty extends StatelessWidget {
           ),
           SizedBox(height: 10),
           Text(
-            'Votre collection est vide',
+            stale
+                ? 'Dernière collection confirmée vide'
+                : 'Votre collection est vide',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: context.palette.textPrimary,
               fontSize: 20,

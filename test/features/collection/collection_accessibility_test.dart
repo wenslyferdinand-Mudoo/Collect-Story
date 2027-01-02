@@ -12,43 +12,50 @@ import 'package:flutter_test/flutter_test.dart';
 class _Api extends Fake implements BackendApiService {}
 
 class _Collection extends CollectionNotifier {
-  _Collection({required bool includeRuntime, bool stale = false})
-      : super(_Api(), ownerId: 'qa', cacheEnabled: false) {
+  _Collection({
+    required bool includeRuntime,
+    bool stale = false,
+    bool complete = true,
+    bool empty = false,
+  }) : super(_Api(), ownerId: 'qa', cacheEnabled: false) {
     state = CollectionState(
+      hasCompleteSnapshot: complete,
       isStale: stale,
       error: stale
           ? 'Collection indisponible. Dernières données confirmées conservées.'
           : null,
-      items: [
-        CollectionItemEntity(
-          id: 'movie_1',
-          userId: 'qa',
-          contentId: '1',
-          contentType: 'movie',
-          title: 'Le village aux souvenirs perdus',
-          addedAt: DateTime.utc(2027),
-          content: ContentEntity(
-            id: '1',
-            type: 'movie',
-            title: 'Le village aux souvenirs perdus',
-            runtime: includeRuntime ? 95 : null,
-          ),
-        ),
-        const CollectionItemEntity(
-          id: 'series_2',
-          userId: 'qa',
-          contentId: '2',
-          contentType: 'tv',
-          title: 'Une très longue série fictive',
-          watchlist: true,
-          content: ContentEntity(
-            id: '2',
-            type: 'tv',
-            title: 'Une très longue série fictive',
-            runtime: 45,
-          ),
-        ),
-      ],
+      items: empty
+          ? []
+          : [
+              CollectionItemEntity(
+                id: 'movie_1',
+                userId: 'qa',
+                contentId: '1',
+                contentType: 'movie',
+                title: 'Le village aux souvenirs perdus',
+                addedAt: DateTime.utc(2027),
+                content: ContentEntity(
+                  id: '1',
+                  type: 'movie',
+                  title: 'Le village aux souvenirs perdus',
+                  runtime: includeRuntime ? 95 : null,
+                ),
+              ),
+              const CollectionItemEntity(
+                id: 'series_2',
+                userId: 'qa',
+                contentId: '2',
+                contentType: 'tv',
+                title: 'Une très longue série fictive',
+                watchlist: true,
+                content: ContentEntity(
+                  id: '2',
+                  type: 'tv',
+                  title: 'Une très longue série fictive',
+                  runtime: 45,
+                ),
+              ),
+            ],
     );
   }
   @override
@@ -60,6 +67,8 @@ Future<void> _pump(
   bool light = false,
   bool includeRuntime = true,
   bool stale = false,
+  bool complete = true,
+  bool empty = false,
   double width = 320,
   double scale = 2,
 }) async {
@@ -71,7 +80,13 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         collectionProvider.overrideWith(
-            (ref) => _Collection(includeRuntime: includeRuntime, stale: stale),),
+          (ref) => _Collection(
+            includeRuntime: includeRuntime,
+            stale: stale,
+            complete: complete,
+            empty: empty,
+          ),
+        ),
       ],
       child: MaterialApp(
         theme: light ? AppTheme.lightTheme : AppTheme.darkTheme,
@@ -116,6 +131,47 @@ void main() {
       'stale collection visibly keeps the last confirmed data and retry',
       (tester) async {
     await _pump(tester, stale: true);
+    expect(
+      find.text(
+        'Collection indisponible. Dernières données confirmées conservées.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Actualiser'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+      'partial collection labels available data rather than a complete total',
+      (tester) async {
+    await _pump(tester, complete: false);
+    expect(
+      find.text('Titres disponibles : exhaustivité non confirmée.'),
+      findsOneWidget,
+    );
+    final scroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Vue des titres disponibles'),
+      180,
+      scrollable: scroll,
+    );
+    expect(find.text('Vue des titres disponibles'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unconfirmed empty view never announces an empty collection',
+      (tester) async {
+    await _pump(tester, complete: false, empty: true);
+    expect(
+      find.text('Collection en attente de synchronisation.'),
+      findsOneWidget,
+    );
+    expect(find.text('Votre collection est vide'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cached complete empty collection still exposes stale status',
+      (tester) async {
+    await _pump(tester, complete: true, stale: true, empty: true);
     expect(
         find.text(
             'Collection indisponible. Dernières données confirmées conservées.',),

@@ -145,6 +145,63 @@ void main() {
     expect(a.state.items.first.content?.title, 'Example');
     expect(b.state.items.map((item) => item.id), ['b']);
   });
+  test('attested v3 cache supports complete empty snapshot while offline',
+      () async {
+    await box.put('items_v3:account-a', {
+      'schema': 3,
+      'ownerId': 'account-a',
+      'complete': true,
+      'items': [],
+    });
+    await box.put('items_v2:account-a', [_item('account-a', 'legacy')]);
+    final n = CollectionNotifier(_Offline(),
+        ownerId: 'account-a', gamification: _Stats(),);
+    addTearDown(n.dispose);
+    await n.initialize();
+    expect(n.state.items, isEmpty);
+    expect(n.state.hasCompleteSnapshot, isTrue);
+    expect(n.state.isStale, isTrue);
+    expect(box.get('items_v2:account-a'), isNotEmpty);
+  });
+
+  test(
+      'corrupt or foreign v3 envelope cannot claim completeness or expose another account',
+      () async {
+    await box.put('items_v3:account-a', {
+      'schema': 3,
+      'ownerId': 'account-b',
+      'complete': true,
+      'items': [_item('account-b', 'foreign')],
+    });
+    await box.put('items_v2:account-a', [_item('account-a', 'legacy')]);
+    final n = CollectionNotifier(_Offline(),
+        ownerId: 'account-a', gamification: _Stats(),);
+    addTearDown(n.dispose);
+    await n.initialize();
+    expect(n.state.items.single.id, 'legacy');
+    expect(n.state.hasCompleteSnapshot, isFalse);
+    expect(n.state.isStale, isTrue);
+    expect(box.get('items_v3:account-a')['ownerId'], 'account-b');
+  });
+
+  test('corrupt row inside owned v3 preserves safe rows but not completeness',
+      () async {
+    await box.put('items_v3:account-a', {
+      'schema': 3,
+      'ownerId': 'account-a',
+      'complete': true,
+      'items': [_item('account-a', 'owned'), _item('account-b', 'foreign')],
+    });
+    final n = CollectionNotifier(_Offline(),
+        ownerId: 'account-a', gamification: _Stats(),);
+    addTearDown(n.dispose);
+    await n.initialize();
+    expect(n.state.items.single.id, 'owned');
+    expect(n.state.hasCompleteSnapshot, isFalse);
+    expect(n.state.isStale, isTrue);
+    expect((box.get('items_v3:account-a')['items'] as List), hasLength(2));
+  });
+
   test('no authenticated owner means no cache, request or collection mutation',
       () async {
     final api = _Offline();
@@ -182,6 +239,7 @@ void main() {
     await future;
     expect(n.state.items, isEmpty);
     expect(box.get('items_v2:account-a'), isNull);
+    expect(box.get('items_v3:account-a'), isNull);
   });
   test('unexpected owner from API is rejected, without persisting partial data',
       () async {
@@ -197,5 +255,6 @@ void main() {
     expect(n.state.items, isEmpty);
     expect(n.state.error, isNotNull);
     expect(box.get('items_v2:account-b'), isNull);
+    expect(box.get('items_v3:account-b'), isNull);
   });
 }

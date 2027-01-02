@@ -95,8 +95,19 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                   )
                 else if (gState.isLoading && !gState.hasConfirmedStats)
                   const LinearProgressIndicator(),
+                if (!cState.hasCompleteSnapshot || cState.isStale)
+                  TextButton.icon(
+                    onPressed: cState.isLoading
+                        ? null
+                        : () => ref.read(collectionProvider.notifier).refresh(),
+                    icon: const Icon(Icons.sync),
+                    label: Text(cState.hasCompleteSnapshot
+                        ? 'Dernières statistiques de collection confirmées. Actualiser'
+                        : 'Collection partielle ou en attente. Actualiser',),
+                  ),
                 const SizedBox(height: 10),
-                if (_tab == _ProgressionTab.overview)
+                if (_tab == _ProgressionTab.overview &&
+                    (cState.hasCompleteSnapshot || cState.items.isNotEmpty))
                   _IdentityHeader(insights: insights),
                 if (_tab == _ProgressionTab.overview)
                   const SizedBox(height: 10),
@@ -105,7 +116,12 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                   onChanged: (value) => setState(() => _tab = value),
                 ),
                 const SizedBox(height: 14),
-                ..._buildTabContent(insights),
+                if (!cState.hasCompleteSnapshot &&
+                    cState.items.isEmpty &&
+                    _tab != _ProgressionTab.badges)
+                  const Text('Statistiques de collection non confirmées.')
+                else
+                  ..._buildTabContent(insights),
               ],
             ),
           ),

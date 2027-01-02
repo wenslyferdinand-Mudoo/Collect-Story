@@ -682,3 +682,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 204/204 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Appareil/CI/APK, migration réelle | NON VÉRIFIÉ / non exécutée |
+
+### 2027-01-02 — Lot BF : intégrité du cache local
+| Contrôle | Statut |
+|---|---|
+| Mutation avant snapshot écrasait cache, stale vide masqué | Défauts reproduits/corrigés |
+| V3 owner/complet et conservation intégrale V2, partiel non persistant | VALIDÉ tests Hive synthétiques |
+| Indication complet/incomplet/ancien, collection et progression | VALIDÉ widgets |
+| Flutter | 213/213 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Recette physique/CI, corruption système, production | NON VÉRIFIÉ |

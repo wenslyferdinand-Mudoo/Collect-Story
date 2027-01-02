@@ -24,6 +24,7 @@ class CollectionState {
     this.stats = const {},
     this.hasConfirmedXp = false,
     this.isStale = false,
+    this.hasCompleteSnapshot = false,
   });
   final List<CollectionItemEntity> items;
   final List<CollectionItemEntity> favorites;
@@ -36,6 +37,10 @@ class CollectionState {
   final Map<String, dynamic> stats;
   final bool hasConfirmedXp;
   final bool isStale;
+
+  /// True only when the visible items derive from an attested full traversal.
+  /// An old complete cache may still be stale; a partial view is never total.
+  final bool hasCompleteSnapshot;
 
   static const Object _unset = Object();
 
@@ -51,6 +56,7 @@ class CollectionState {
     Map<String, dynamic>? stats,
     bool? hasConfirmedXp,
     bool? isStale,
+    bool? hasCompleteSnapshot,
   }) {
     return CollectionState(
       items: items ?? this.items,
@@ -70,6 +76,7 @@ class CollectionState {
       stats: stats ?? this.stats,
       hasConfirmedXp: hasConfirmedXp ?? this.hasConfirmedXp,
       isStale: isStale ?? this.isStale,
+      hasCompleteSnapshot: hasCompleteSnapshot ?? this.hasCompleteSnapshot,
     );
   }
 
@@ -155,7 +162,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   static const String _cacheBoxName = 'collection_cache';
   final String? _ownerId;
   final bool Function()? _isCurrentOwner;
-  String get _cacheKey => 'items_v2:$_ownerId';
+  String get _cacheKey => 'items_v3:$_ownerId';
+  String get _legacyCacheKey => 'items_v2:$_ownerId';
   bool get _active =>
       mounted &&
       (_ownerId?.isNotEmpty ?? false) &&
@@ -246,18 +254,40 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     try {
       final box = await Hive.openBox<dynamic>(_cacheBoxName);
       if (!_active) return;
-      final raw = box.get(_cacheKey);
+      final envelope = box.get(_cacheKey);
+      final attested = envelope is Map &&
+          envelope['schema'] == 3 &&
+          envelope['ownerId'] == _ownerId &&
+          envelope['complete'] == true &&
+          envelope['items'] is List;
+      // A legacy list has no completeness proof. Keep it readable, but
+      // don't replace it during a mutation or present it as a full snapshot.
+      final raw = attested ? envelope['items'] : box.get(_legacyCacheKey);
       if (raw is! List) return;
-      final cached = raw
-          .whereType<Map<dynamic, dynamic>>()
-          .map((item) => _normalizeCacheValue(item) as Map<String, dynamic>)
-          .map(CollectionItemModel.fromJson)
-          .where((item) => item.userId == _ownerId)
-          .toList(growable: false);
-      if (_active && _collectionRevision == 0 && cached.isNotEmpty) {
+      final cached = <CollectionItemEntity>[];
+      final ids = <String>{};
+      var complete = attested;
+      for (final row in raw) {
+        if (!_active) return;
+        try {
+          if (row is! Map) throw StateError('Invalid cache row');
+          final item = _parseConfirmedItem(
+              _normalizeCacheValue(row) as Map<String, dynamic>,);
+          if (!ids.add(item.id)) throw StateError('Duplicate cached item');
+          cached.add(item);
+        } catch (_) {
+          // A corrupt/foreign row cannot appear in the owner view. Keep
+          // independently verified rows while explicitly dropping completeness.
+          complete = false;
+        }
+      }
+      if (_active &&
+          _collectionRevision == 0 &&
+          (cached.isNotEmpty || complete)) {
         state = state.copyWith(
-          items: cached,
+          items: _dedupe(cached),
           isStale: true,
+          hasCompleteSnapshot: complete,
           totalCount: cached.length,
           favorites:
               cached.where((item) => item.isFavorite).toList(growable: false),
@@ -270,17 +300,34 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> _persistCache(List<CollectionItemEntity> items, int revision) {
-    if (!_cacheEnabled || !_active) return Future.value();
+    if (!_cacheEnabled || !_active || !state.hasCompleteSnapshot) {
+      return Future.value();
+    }
     final operation = _cacheTail.then((_) async {
-      if (!_active || revision != _collectionRevision) return;
+      if (!_active ||
+          revision != _collectionRevision ||
+          !state.hasCompleteSnapshot) {
+        return;
+      }
       try {
         final box = await Hive.openBox<dynamic>(_cacheBoxName);
-        if (!_active || revision != _collectionRevision) return;
+        if (!_active ||
+            revision != _collectionRevision ||
+            !state.hasCompleteSnapshot) {
+          return;
+        }
+        if (items.any((item) => item.userId != _ownerId)) return;
         final payload = items
-            .where((item) => item.userId == _ownerId)
             .map((e) => CollectionItemModel.fromEntity(e).toCacheJson())
             .toList(growable: false);
-        await box.put(_cacheKey, payload);
+        // Single Hive value keeps identity, completeness and rows together.
+        // The v2 value is deliberately left untouched for safe historical fallback.
+        await box.put(_cacheKey, {
+          'schema': 3,
+          'ownerId': _ownerId,
+          'complete': true,
+          'items': payload,
+        });
       } catch (_) {
         // Server success remains authoritative even if local snapshot fails.
       }
@@ -295,15 +342,17 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }) async {
     _requireActive();
     final revision = ++_collectionRevision;
+    final complete = completeSnapshot || state.hasCompleteSnapshot;
     state = state.copyWith(
       items: items,
       totalCount: items.length,
       favorites: items.where((item) => item.isFavorite).toList(growable: false),
       isLoading: false,
       error: null,
-      isStale: completeSnapshot ? false : state.isStale,
+      hasCompleteSnapshot: complete,
+      isStale: completeSnapshot ? false : state.isStale || !complete,
     );
-    await _persistCache(items, revision);
+    if (complete) await _persistCache(items, revision);
     if (_active && revision == _collectionRevision) unawaited(refreshStats());
   }
 
@@ -465,6 +514,9 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
         rethrow;
       } finally {
         _pendingMutations--;
+        if (_pendingMutations == 0 && _active && !state.hasCompleteSnapshot) {
+          _scheduleSync(immediate: true);
+        }
       }
     });
     _mutationTail =
