@@ -93,6 +93,7 @@ Future<_Collection> pumpHome(
   bool light = false,
   bool reducedMotion = false,
   String? previewFont,
+  List<ContentEntity>? catalogue,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 900);
@@ -109,7 +110,7 @@ Future<_Collection> pumpHome(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authProvider.overrideWith((ref) => _Auth()),
-      discoveryProvider.overrideWith((ref) => _Discovery([series])),
+      discoveryProvider.overrideWith((ref) => _Discovery(catalogue ?? [series])),
       collectionProvider.overrideWith((ref) => collection),
       gamificationProvider
           .overrideWith((ref) => GamificationNotifier(_FakeApi())),
@@ -235,4 +236,14 @@ void main() {
       });
     });
   }
+
+  testWidgets('fallback catalog is labelled and is not falsely ranked', (tester) async {
+    await pumpHome(tester,
+      width: 390,
+      items: [],
+      catalogue: [series.copyWith(isCatalogFallback: true)],
+    );
+    expect(find.text('Top tendances'), findsNothing);
+    expect(find.text('Catalogue temporaire : certains classements ne sont pas actualisés.'), findsOneWidget);
+  });
 }

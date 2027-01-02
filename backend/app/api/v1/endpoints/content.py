@@ -3,7 +3,10 @@ Collect Story - Content Endpoints
 Proxy to TMDb and AniList APIs with caching
 """
 
+from datetime import date
 from typing import Optional, Literal
+
+from starlette.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -21,64 +24,92 @@ anilist_service = AniListService()
 
 
 def _normalize_anilist_for_catalog(item: dict) -> dict:
-    """Map an AniList-transformed media to the TMDB-like shape the app parses."""
+    """Map AniList payloads without inventing missing date components."""
     score = item.get("average_score")
-    start = item.get("start_date") or {}
-    year = start.get("year")
+    start = item.get("start_date")
+    released = None
+    if isinstance(start, dict):
+        year, month, day = (start.get(key) for key in ("year", "month", "day"))
+        if all(type(value) is int for value in (year, month, day)):
+            try:
+                released = date(year, month, day).isoformat()
+            except ValueError:
+                pass
     media_type = item.get("type") or "anime"
     return {
         **item,
         "media_type": media_type,
         "overview": item.get("description"),
-        "vote_average": (score / 10) if isinstance(score, (int, float)) else None,
+        "vote_average": (score / 10) if type(score) in (int, float) and 0 <= score <= 100 else None,
         "backdrop_path": item.get("banner_image"),
-        "release_date": f"{year}-01-01" if year else None,
+        "release_date": released,
     }
 
 
+def _catalog_rows(data) -> list:
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise ValueError("Invalid catalogue page")
+    return data["results"]
+
+
+def _cache_fallback_rows(media_type: str) -> list:
+    """Bound Firestore reads before streaming any document."""
+    db = get_db_service()
+    query = db.db.collection("contentCache")
+    if media_type != "all":
+        query = query.where("contentType", "==", media_type)
+    result = []
+    for doc in query.limit(100).stream():
+        data = doc.to_dict() or {}
+        item = data.get("content")
+        kind = data.get("contentType")
+        if not isinstance(item, dict) or kind not in ("movie", "tv", "anime", "manga"):
+            continue
+        if media_type != "all" and media_type != kind:
+            continue
+        result.append({**item, "media_type": kind})
+    return result
+
+
+def _catalog_number(item: dict, key: str):
+    value = item.get(key)
+    return value if type(value) in (int, float) else 0
+
+
 async def _catalog_fallback_results(media_type: str = "all") -> list:
-    """Serve a fallback catalog while TMDb is unreachable.
-
-    Sources: every Firestore contentCache document (stale entries are fine for
-    browsing) plus AniList popular anime, which needs no API key.
-    """
-    results: list = []
-    seen: set = set()
-
+    """Explicit browsing fallback, never a live ranking or unlimited scan."""
+    results = []
     try:
-        db = get_db_service()
-        for doc in db.db.collection("contentCache").stream():
-            data = doc.to_dict() or {}
-            content = data.get("content") or {}
-            if not content:
-                continue
-            ctype = data.get("contentType") or "movie"
-            if media_type != "all" and ctype != media_type:
-                continue
-            key = (ctype, content.get("id"))
-            if key in seen:
-                continue
-            seen.add(key)
-            content.setdefault("media_type", ctype)
-            results.append(content)
+        results.extend(await run_in_threadpool(_cache_fallback_rows, media_type))
     except Exception:
         pass
 
     if media_type in ("all", "anime"):
         try:
             anime = await anilist_service.get_popular_anime(1, 20)
-            for item in anime:
-                normalized = _normalize_anilist_for_catalog(item)
-                key = ("anime", normalized.get("id"))
-                if key in seen:
-                    continue
-                seen.add(key)
-                results.append(normalized)
+            for item in anime[:20]:
+                if isinstance(item, dict):
+                    results.append(_normalize_anilist_for_catalog(item))
         except Exception:
             pass
 
-    results.sort(key=lambda c: (c.get("popularity") or 0), reverse=True)
-    return results
+    valid = {}
+    for item in results:
+        title = item.get("title") or item.get("name")
+        kind = item.get("media_type")
+        identity = item.get("id")
+        if (not isinstance(title, str) or not title.strip()
+                or kind not in ("movie", "tv", "anime", "manga")
+                or type(identity) is not int or identity <= 0
+                or item.get("adult") is True
+                or (media_type != "all" and kind != media_type)):
+            continue
+        valid.setdefault((kind, identity), item)
+    if not valid:
+        raise HTTPException(status_code=503, detail="Catalogue unavailable")
+    return sorted(
+        valid.values(), key=lambda item: _catalog_number(item, "popularity"), reverse=True,
+    )[:50]
 
 
 @router.get("/trending")
@@ -94,12 +125,14 @@ async def get_trending(
     try:
         data = await tmdb_service.get_trending(media_type, time_window, page)
         return {
-            "results": data.get("results", []),
+            "results": _catalog_rows(data),
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
             "total_results": data.get("total_results", 0),
         }
     except Exception:
+        if page != 1:
+            raise HTTPException(status_code=503, detail="Catalogue page unavailable") from None
         results = await _catalog_fallback_results(media_type)
         return {
             "results": results,
@@ -491,11 +524,13 @@ async def get_popular_content(
     try:
         data = await tmdb_service.get_popular(media_type, page)
         return {
-            "results": data.get("results", []),
+            "results": _catalog_rows(data),
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
     except Exception:
+        if page != 1:
+            raise HTTPException(status_code=503, detail="Catalogue page unavailable") from None
         results = await _catalog_fallback_results(media_type)
         return {
             "results": results,
@@ -515,14 +550,16 @@ async def get_top_rated_content(
     try:
         data = await tmdb_service.get_top_rated(media_type, page)
         return {
-            "results": data.get("results", []),
+            "results": _catalog_rows(data),
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
     except Exception:
+        if page != 1:
+            raise HTTPException(status_code=503, detail="Catalogue page unavailable") from None
         results = await _catalog_fallback_results(media_type)
         results.sort(
-            key=lambda c: (c.get("vote_average") or 0), reverse=True
+            key=lambda c: _catalog_number(c, "vote_average"), reverse=True
         )
         return {
             "results": results,
@@ -557,11 +594,13 @@ async def discover_content(
             page=page
         )
         return {
-            "results": data.get("results", []),
+            "results": _catalog_rows(data),
             "page": data.get("page", 1),
             "total_pages": data.get("total_pages", 1),
         }
     except Exception:
+        if page != 1 or genre is not None or year is not None or sort_by != "popularity.desc":
+            raise HTTPException(status_code=503, detail="Filtered catalogue unavailable") from None
         results = await _catalog_fallback_results(media_type)
         return {
             "results": results,

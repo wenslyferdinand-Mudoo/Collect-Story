@@ -40,6 +40,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(discoveryProvider);
     final hero = state.trending.take(5).toList(growable: false);
+    final cachedTrending = state.trending.any((item) => item.isCatalogFallback);
+    final cachedPopular = state.popular.any((item) => item.isCatalogFallback);
+    final cachedTopRated = state.topRated.any((item) => item.isCatalogFallback);
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -56,23 +59,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SliverToBoxAdapter(child: _Categories()),
             const SliverToBoxAdapter(child: _ProgressionStrip()),
             const SliverToBoxAdapter(child: _PersonalRail()),
-            SliverToBoxAdapter(
-              child: _RankedRail(
-                title: 'Top tendances',
-                items: state.trending,
-                isLoading: state.isLoading,
+            if (cachedTrending || cachedPopular || cachedTopRated)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                  child: Text(
+                    'Catalogue temporaire : certains classements ne sont pas actualisés.',
+                    style: context.textStyle(AppTextStyles.bodySmall),
+                  ),
+                ),
               ),
+            SliverToBoxAdapter(
+              child: cachedTrending
+                  ? _ContentRail(
+                      title: 'Sélection alternative',
+                      items: state.trending,
+                      isLoading: state.isLoading,
+                    )
+                  : _RankedRail(
+                      title: 'Top tendances',
+                      items: state.trending,
+                      isLoading: state.isLoading,
+                    ),
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: 'Populaire',
+                title: cachedPopular ? 'Catalogue en cache' : 'Populaire',
                 items: state.popular,
                 isLoading: state.isLoading,
               ),
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: 'Les mieux notés',
+                title: cachedTopRated ? 'Notes en cache' : 'Les mieux notés',
                 items: state.topRated,
                 isLoading: state.isLoading,
               ),

@@ -26,6 +26,7 @@ class ContentEntity extends Equatable {
     this.voteCount,
     this.addedAt,
     this.updatedAt,
+    this.isCatalogFallback = false,
   });
   final String id;
   final String title;
@@ -51,6 +52,7 @@ class ContentEntity extends Equatable {
   final int? voteCount;
   final DateTime? addedAt;
   final DateTime? updatedAt;
+  final bool isCatalogFallback;
 
   @override
   List<Object?> get props => [
@@ -85,6 +87,7 @@ class ContentEntity extends Equatable {
     int? voteCount,
     DateTime? addedAt,
     DateTime? updatedAt,
+    bool? isCatalogFallback,
   }) {
     return ContentEntity(
       id: id ?? this.id,
@@ -111,11 +114,12 @@ class ContentEntity extends Equatable {
       voteCount: voteCount ?? this.voteCount,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      isCatalogFallback: isCatalogFallback ?? this.isCatalogFallback,
     );
   }
 
   bool get isMovie => type == 'movie';
-  bool get isSeries => type == 'series';
+  bool get isSeries => type == 'series' || type == 'tv';
   bool get isAnime => type == 'anime';
   bool get isManga => type == 'manga';
   bool get isComic => type == 'comic';

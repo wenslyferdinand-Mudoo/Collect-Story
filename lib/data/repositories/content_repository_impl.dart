@@ -224,7 +224,10 @@ class ContentRepositoryImpl implements ContentRepository {
       try {
         final item = _mapToEntity(row, fallback);
         if (!allowMixed && item.type != fallback) continue;
-        result.putIfAbsent('${item.type}:${item.id}', () => item);
+        result.putIfAbsent(
+          '${item.type}:${item.id}',
+          () => item.copyWith(isCatalogFallback: response.data?['fallback'] == true),
+        );
       } catch (_) {
         // A malformed row cannot hide valid items in the same page.
       }

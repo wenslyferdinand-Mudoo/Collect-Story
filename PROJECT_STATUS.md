@@ -374,3 +374,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Suggestions AniList, catégorie, filtres avancés | VALIDÉ mock ; fournisseurs réels non testés |
 | Suite backend / Flutter | 130/130 backend démo ; 114/114 Flutter ; 0 erreur/avertissement analyse |
 | Fallback cache, CI, recette physique et production | NON VÉRIFIÉ / U2 |
+
+### 2027-01-02 — Lot U2 : catalogue temporaire
+| Contrôle | Statut |
+|---|---|
+| Repli cache borné, filtres/page non déformés, date réelle | Défauts reproduits puis corrigés |
+| Étiquetage explicite du repli, classement non prétendu | VALIDÉ widget |
+| Suite backend / Flutter | 134/134 backend démo ; 116/116 Flutter ; analyse 0 erreur/avertissement |
+| Cache réel, fournisseurs, CI et appareil | NON VÉRIFIÉ |

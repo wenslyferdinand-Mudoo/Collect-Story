@@ -157,4 +157,11 @@ void main() {
     expect(item.releaseDate, isNull);
     expect(item.rating, isNull);
   });
+
+  test('fallback catalogue origin is preserved for presentation only', () async {
+    api.body = {'fallback': true, 'results': [{'id': 42, 'title': 'Cached', 'media_type': 'movie'}]};
+    final items = (await repository.getTrending()).getOrElse(() => throw StateError('unexpected failure'));
+    expect(items.single.isCatalogFallback, isTrue);
+    expect(items.single.copyWith(title: 'Copy').isCatalogFallback, isTrue);
+  });
 }
