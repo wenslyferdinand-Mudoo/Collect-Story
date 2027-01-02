@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'collect_story_brand_mark.dart';
+
 /// Logo animé avec effet fade-in premium
 /// Utilisé pour: splash transition, branding screens, loading states
 class AnimatedLogo extends StatefulWidget {
@@ -27,6 +29,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
   late Animation<double> _glowAnimation;
+  bool _started = false;
 
   @override
   void initState() {
@@ -64,10 +67,27 @@ class _AnimatedLogoState extends State<AnimatedLogo>
       }
     });
 
-    // Démarrer l'animation
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (mounted) _controller.forward();
-    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      if (MediaQuery.disableAnimationsOf(context) && _controller.isAnimating) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _controller.value = 1;
+        });
+      }
+      return;
+    }
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.value = 1;
+      });
+    } else {
+      _controller.forward();
+    }
   }
 
   @override
@@ -105,13 +125,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
                       ],
                     )
                   : null,
-              child: Image.asset(
-                'assets/logo/collect_story_logo_bw.png',
-                width: widget.size,
-                height: widget.size,
-                color: logoColor,
-                fit: BoxFit.contain,
-              ),
+              child: CollectStoryBrandMark(size: widget.size),
             ),
           ),
         );

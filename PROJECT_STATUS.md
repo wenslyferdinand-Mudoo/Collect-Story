@@ -941,3 +941,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 264/264 ; analyse CI0, 199 infos, zéro erreur/avertissement |
 | Backend/règles | 311/311 et 25/25 précédents |
 | Fournisseurs réels, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CF : identité et splash
+| Contrôle | Statut |
+|---|---|
+| Logo opaque recoloré, mouvement réduit ignoré | Défauts reproduits/corrigés |
+| Logo original réellement rendu, login et splash | VALIDÉ widgets et raster QA |
+| Flutter | 267/267 ; ciblé final 3/3, analyse CI0, 201 infos |
+| Backend/règles | 311/311 et 25/25 précédents |
+| Appareil, démarrage physique et CI/production | NON VÉRIFIÉ |
