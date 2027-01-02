@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/profile_photo.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
 /// Lightweight profile editor — currently exposes display name and avatar
@@ -22,6 +23,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _photoUrlController;
   bool _saving = false;
   late final String? _ownerId;
+  late final String _initialPhotoUrl;
 
   @override
   void initState() {
@@ -29,7 +31,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final user = ref.read(authProvider).user;
     _ownerId = user?.id;
     _nameController = TextEditingController(text: user?.displayName ?? '');
-    _photoUrlController = TextEditingController(text: user?.photoUrl ?? '');
+    _initialPhotoUrl = (user?.photoUrl ?? '').trim();
+    _photoUrlController = TextEditingController(text: _initialPhotoUrl);
   }
 
   @override
@@ -48,12 +51,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       return;
     }
     setState(() => _saving = true);
+    final requestedPhoto = _photoUrlController.text.trim();
     final ok = await ref.read(authProvider.notifier).updateProfile(
           expectedUid: owner,
           displayName: _nameController.text.trim(),
-          photoUrl: _photoUrlController.text.trim().isEmpty
-              ? null
-              : _photoUrlController.text.trim(),
+          photoUrl: requestedPhoto == _initialPhotoUrl ? null : requestedPhoto,
         );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -81,6 +83,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
+    final safePhoto = safeProfilePhotoUrl(user?.photoUrl);
     if (_ownerId == null || user?.id != _ownerId) {
       return Scaffold(
         backgroundColor: context.palette.background,
@@ -118,10 +121,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     radius: 48,
                     backgroundColor:
                         context.palette.primary.withValues(alpha: 0.2),
-                    backgroundImage: (user?.photoUrl ?? '').isNotEmpty
-                        ? NetworkImage(user!.photoUrl!)
-                        : null,
-                    child: (user?.photoUrl ?? '').isEmpty
+                    backgroundImage:
+                        safePhoto == null ? null : NetworkImage(safePhoto),
+                    child: safePhoto == null
                         ? Text(
                             (user?.displayName?.isNotEmpty ?? false)
                                 ? user!.displayName![0].toUpperCase()
@@ -159,15 +161,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   decoration: const InputDecoration(
                     labelText: 'URL de la photo (optionnel)',
                     prefixIcon: Icon(Icons.image_outlined),
-                    helperText: 'Téléversement depuis la galerie en P5',
+                    helperText:
+                        'Laissez vide pour retirer la photo enregistrée.',
+                    helperMaxLines: 3,
                   ),
                   validator: (v) {
                     final t = v?.trim() ?? '';
                     if (t.isEmpty) return null;
-                    final uri = Uri.tryParse(t);
-                    if (uri == null ||
-                        !t.startsWith('https://') ||
-                        !uri.hasAuthority) {
+                    if (safeProfilePhotoUrl(t) == null) {
                       return 'URL invalide';
                     }
                     return null;

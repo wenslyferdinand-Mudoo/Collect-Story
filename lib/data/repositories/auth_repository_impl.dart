@@ -8,6 +8,7 @@ import 'package:logger/logger.dart';
 
 import '../../core/errors/failures.dart';
 import '../../core/services/token_manager.dart';
+import '../../core/utils/profile_photo.dart';
 import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -334,18 +335,14 @@ class AuthRepositoryImpl implements AuthRepository {
       if (name != null && (name.length < 2 || name.length > 32)) {
         return const Left(AuthenticationFailure(message: 'Nom invalide.'));
       }
-      if (photoUrl != null) {
-        final uri = Uri.tryParse(photoUrl);
-        if (uri == null ||
-            uri.scheme != 'https' ||
-            uri.host.isEmpty ||
-            uri.userInfo.isNotEmpty ||
-            photoUrl.length > 2048 ||
-            photoUrl.contains(RegExp(r'[\r\n]'))) {
-          return const Left(
-            AuthenticationFailure(message: 'URL de photo invalide.'),
-          );
-        }
+      // Null means unchanged; an explicitly empty value means remove.
+      final requestedPhoto = photoUrl?.trim();
+      final clearPhoto = requestedPhoto != null && requestedPhoto.isEmpty;
+      if (requestedPhoto != null &&
+          !clearPhoto &&
+          safeProfilePhotoUrl(requestedPhoto) == null) {
+        return const Left(
+            AuthenticationFailure(message: 'URL de photo invalide.'),);
       }
       if (name != null) {
         await user.updateDisplayName(name);
@@ -353,20 +350,28 @@ class AuthRepositoryImpl implements AuthRepository {
           return const Left(_changedAccount);
         }
       }
-      if (photoUrl != null) {
-        await user.updatePhotoURL(photoUrl);
+      if (requestedPhoto != null) {
+        await user.updatePhotoURL(clearPhoto ? null : requestedPhoto);
         if (currentFirebaseUid != expectedUid) {
           return const Left(_changedAccount);
         }
       }
       await user.reload();
       if (currentFirebaseUid != expectedUid) return const Left(_changedAccount);
+      if (requestedPhoto != null &&
+          _firebaseAuth.currentUser?.photoURL !=
+              (clearPhoto ? null : requestedPhoto)) {
+        return const Left(AuthenticationFailure(
+          message: 'Photo Firebase Auth non confirmée. Réessayez.',
+        ),);
+      }
       // Only allowed profile fields; never modify server-owned progression.
       if (name != null || photoUrl != null) {
         try {
           await _firestoreUserService.updateUserDoc(expectedUid, {
             if (name != null) 'displayName': name,
-            if (photoUrl != null) 'photoUrl': photoUrl,
+            if (requestedPhoto != null)
+              'photoUrl': clearPhoto ? null : requestedPhoto,
           });
         } catch (_) {
           return const Left(
@@ -454,7 +459,8 @@ class AuthRepositoryImpl implements AuthRepository {
 
     return base.copyWith(
       displayName: (data['displayName'] as String?) ?? base.displayName,
-      photoUrl: (data['photoUrl'] as String?) ?? base.photoUrl,
+      photoUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
+      clearPhotoUrl: data.containsKey('photoUrl') && data['photoUrl'] == null,
       lastLoginAt: readTs(data['lastLoginAt']) ?? base.lastLoginAt,
       totalXp: (data['totalXp'] as num?)?.toInt() ?? base.totalXp,
       currentLevel:

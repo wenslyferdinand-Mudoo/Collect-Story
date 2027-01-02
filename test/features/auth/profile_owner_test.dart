@@ -48,11 +48,13 @@ class _SeededAuth extends AuthNotifier {
   }
 }
 
-UserEntity _entity(String id, {String? name, int xp = 123}) => UserEntity(
+UserEntity _entity(String id, {String? name, String? photoUrl, int xp = 123}) =>
+    UserEntity(
       id: id,
       email: 'qa@example.invalid',
       createdAt: DateTime.utc(2027),
       displayName: name,
+      photoUrl: photoUrl,
       totalXp: xp,
       currentLevel: 3,
       isPremium: true,
@@ -63,6 +65,23 @@ class _User extends Fake implements User {
   @override
   final String uid;
   final pending = Completer<void>();
+  String? photo = 'https://synthetic.invalid/avatar.png';
+  bool ignorePhotoUpdate = false;
+  final photoUpdates = <String?>[];
+  @override
+  String? get photoURL => photo;
+  @override
+  String? get displayName => 'QA';
+  @override
+  String? get email => 'qa@example.invalid';
+  @override
+  UserMetadata get metadata => UserMetadata(null, null);
+  @override
+  Future<void> updatePhotoURL(String? value) async {
+    photoUpdates.add(value);
+    if (!ignorePhotoUpdate) photo = value;
+  }
+
   @override
   Future<void> updateDisplayName(String? displayName) => pending.future;
   @override
@@ -82,10 +101,12 @@ class _Backend extends Fake implements BackendApiService {}
 
 class _Firestore extends Fake implements FirestoreUserService {
   final targets = <String>[];
+  final patches = <Map<String, dynamic>>[];
   bool fail = false;
   @override
   Future<void> updateUserDoc(String uid, Map<String, dynamic> patch) async {
     targets.add(uid);
+    patches.add(patch);
     if (fail) throw StateError('synthetic mirror failure');
   }
 }
@@ -227,5 +248,71 @@ void main() {
     expect(find.byType(TextFormField), findsNothing);
     expect(find.text('Le compte a changé. Rouvrez le profil.'), findsOneWidget);
     expect(repo.updates, 0);
+  });
+  test(
+      'explicit avatar removal clears Firebase and Firestore, not other fields',
+      () async {
+    final a = _User('a');
+    final firebase = _Firebase()..currentUser = a;
+    final fs = _Firestore();
+    final repo = AuthRepositoryImpl(
+        firebaseAuth: firebase,
+        googleSignIn: _Google(),
+        tokenManager: _Tokens(),
+        backendApi: _Backend(),
+        firestoreUserService: fs,);
+    final result = await repo.updateProfile(expectedUid: 'a', photoUrl: '');
+    expect(result.isRight(), isTrue);
+    expect(a.photoUpdates, [null]);
+    expect(fs.patches.single, {'photoUrl': null});
+    expect(
+        result.getOrElse(() => throw StateError('failure')).photoUrl, isNull,);
+  });
+
+  test(
+      'confirmed avatar removal is reflected in hydrated profile without losing XP',
+      () async {
+    final repo = _Repo();
+    final auth = AuthNotifier(repo, gamification: _Game());
+    addTearDown(auth.dispose);
+    repo.events
+        .add(_entity('a', photoUrl: 'https://synthetic.invalid/avatar.png'));
+    await Future<void>.delayed(Duration.zero);
+    expect(await auth.updateProfile(expectedUid: 'a', photoUrl: ''), true);
+    expect(auth.state.user?.photoUrl, isNull);
+    expect(auth.state.user?.totalXp, 123);
+    expect(auth.state.user?.isPremium, true);
+  });
+
+  test(
+      'explicit null Firestore photo clears old identity, absent field preserves it',
+      () {
+    final repo = AuthRepositoryImpl(
+        firebaseAuth: _Firebase(),
+        googleSignIn: _Google(),
+        tokenManager: _Tokens(),
+        backendApi: _Backend(),
+        firestoreUserService: _Firestore(),);
+    final base = _entity('a', photoUrl: 'https://synthetic.invalid/avatar.png');
+    expect(
+        repo.mergeWithFirestoreData(base, {'photoUrl': null}).photoUrl, isNull,);
+    expect(repo.mergeWithFirestoreData(base, {'totalXP': 1}).photoUrl,
+        base.photoUrl,);
+  });
+  test(
+      'unconfirmed photo removal does not publish a false Firestore confirmation',
+      () async {
+    final a = _User('a')..ignorePhotoUpdate = true;
+    final fs = _Firestore();
+    final repo = AuthRepositoryImpl(
+        firebaseAuth: _Firebase()..currentUser = a,
+        googleSignIn: _Google(),
+        tokenManager: _Tokens(),
+        backendApi: _Backend(),
+        firestoreUserService: fs,);
+    final result = await repo.updateProfile(expectedUid: 'a', photoUrl: '');
+    expect(result.isLeft(), true);
+    expect(fs.patches, isEmpty);
+    expect(a.photo, isNotNull);
   });
 }

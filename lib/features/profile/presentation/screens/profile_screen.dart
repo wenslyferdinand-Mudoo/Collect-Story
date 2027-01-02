@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/profile_photo.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -413,7 +414,8 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
+    final safePhoto = safeProfilePhotoUrl(photoUrl);
+    final hasPhoto = safePhoto != null;
     return Container(
       width: 68,
       height: 68,
@@ -423,7 +425,7 @@ class _Avatar extends StatelessWidget {
         border: Border.all(color: context.palette.surfaceVariant, width: 0.75),
         image: hasPhoto
             ? DecorationImage(
-                image: NetworkImage(photoUrl!),
+                image: NetworkImage(safePhoto),
                 fit: BoxFit.cover,
               )
             : null,

@@ -784,3 +784,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 238/238 ; analyse zéro erreur/avertissement |
 | Backend/règles | 232/232 et 25/25 précédents, logique inchangée |
 | Domaine réel, APK, appareil, navigateur/CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BP : maîtrise de l'avatar
+| Contrôle | Statut |
+|---|---|
+| Suppression photo impossible / ancienne photo conservée | Défauts reproduits/corrigés |
+| Confirmation Auth, propriété et champ Firestore null | VALIDÉ tests synthétiques |
+| URLs historiques non sûres non chargées | VALIDÉ validation client |
+| Flutter | 243/243 ; analyse zéro erreur/avertissement |
+| Backend/règles | 232/232 et 25/25 précédents, inchangés |
+| Appareil, réseau image réel, APK, CI/production | NON VÉRIFIÉ |

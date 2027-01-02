@@ -430,6 +430,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             hydrated.copyWith(
               displayName: displayName != null ? user.displayName : null,
               photoUrl: photoUrl != null ? user.photoUrl : null,
+              clearPhotoUrl: photoUrl != null && user.photoUrl == null,
             ),
           );
           return true;
