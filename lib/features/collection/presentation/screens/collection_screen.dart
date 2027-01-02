@@ -286,6 +286,32 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               ),
             ),
+            if (all.isNotEmpty && (state.isStale || state.error != null))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: _GlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            state.error ??
+                                'Dernière collection confirmée. Synchronisation complète en attente.',
+                            style: TextStyle(
+                                color: context.palette.textSecondary,),),
+                        TextButton(
+                          onPressed: state.isLoading
+                              ? null
+                              : () => ref
+                                  .read(collectionProvider.notifier)
+                                  .refresh(),
+                          child: const Text('Actualiser'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (all.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -415,74 +441,76 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                child: LayoutBuilder(builder: (context, constraints) {
-                  final columns = largeText || constraints.maxWidth < 320
-                      ? 2
-                      : constraints.maxWidth >= 660
-                          ? 5
-                          : 3;
-                  final width =
-                      (constraints.maxWidth - (columns - 1) * 8) / columns;
-                  final metrics = [
-                    _KpiCard(
-                      icon: Icons.movie_filter,
-                      color: context.palette.statRed,
-                      value: '$total',
-                      label: 'Contenus',
-                    ),
-                    _KpiCard(
-                      icon: Icons.star_border,
-                      color: context.palette.statYellow,
-                      value: avgRating?.toStringAsFixed(1) ?? '—',
-                      label: 'Note moyenne',
-                    ),
-                    _KpiCard(
-                      icon: Icons.schedule,
-                      color: context.palette.statRed,
-                      value: filmsWithRuntime == 0
-                          ? '—'
-                          : _formatFilmDuration(knownFilmMinutes),
-                      label: 'Durée des films',
-                      detail: '$filmsWithRuntime/$filmCount renseignés',
-                      explanation:
-                          'Somme des durées connues au catalogue, pas du temps visionné.',
-                    ),
-                    _KpiCard(
-                      icon: Icons.calendar_month,
-                      color: context.palette.statGreen,
-                      value: '$activeDays',
-                      label: 'Jours d’ajout',
-                    ),
-                    _KpiCard(
-                      icon: Icons.favorite_border,
-                      color: context.palette.statPink,
-                      value: '$favorites',
-                      label: 'Favoris',
-                    ),
-                  ];
-                  return Column(
-                    children: [
-                      for (var start = 0;
-                          start < metrics.length;
-                          start += columns) ...[
-                        if (start > 0) const SizedBox(height: 8),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = start;
-                                  i < metrics.length && i < start + columns;
-                                  i++) ...[
-                                if (i > start) const SizedBox(width: 8),
-                                SizedBox(width: width, child: metrics[i]),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = largeText || constraints.maxWidth < 320
+                        ? 2
+                        : constraints.maxWidth >= 660
+                            ? 5
+                            : 3;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * 8) / columns;
+                    final metrics = [
+                      _KpiCard(
+                        icon: Icons.movie_filter,
+                        color: context.palette.statRed,
+                        value: '$total',
+                        label: 'Contenus',
+                      ),
+                      _KpiCard(
+                        icon: Icons.star_border,
+                        color: context.palette.statYellow,
+                        value: avgRating?.toStringAsFixed(1) ?? '—',
+                        label: 'Note moyenne',
+                      ),
+                      _KpiCard(
+                        icon: Icons.schedule,
+                        color: context.palette.statRed,
+                        value: filmsWithRuntime == 0
+                            ? '—'
+                            : _formatFilmDuration(knownFilmMinutes),
+                        label: 'Durée des films',
+                        detail: '$filmsWithRuntime/$filmCount renseignés',
+                        explanation:
+                            'Somme des durées connues au catalogue, pas du temps visionné.',
+                      ),
+                      _KpiCard(
+                        icon: Icons.calendar_month,
+                        color: context.palette.statGreen,
+                        value: '$activeDays',
+                        label: 'Jours d’ajout',
+                      ),
+                      _KpiCard(
+                        icon: Icons.favorite_border,
+                        color: context.palette.statPink,
+                        value: '$favorites',
+                        label: 'Favoris',
+                      ),
+                    ];
+                    return Column(
+                      children: [
+                        for (var start = 0;
+                            start < metrics.length;
+                            start += columns) ...[
+                          if (start > 0) const SizedBox(height: 8),
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = start;
+                                    i < metrics.length && i < start + columns;
+                                    i++) ...[
+                                  if (i > start) const SizedBox(width: 8),
+                                  SizedBox(width: width, child: metrics[i]),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
-                  );
-                },),
+                    );
+                  },
+                ),
               ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -657,8 +685,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: Text('Aucun genre renseigné.',
-                      style: TextStyle(color: context.palette.textSecondary),),
+                  child: Text(
+                    'Aucun genre renseigné.',
+                    style: TextStyle(color: context.palette.textSecondary),
+                  ),
                 ),
               )
             else
@@ -1076,8 +1106,11 @@ class _FilterChoice extends StatelessWidget {
 }
 
 class _HeaderAction extends StatelessWidget {
-  const _HeaderAction(
-      {required this.label, required this.icon, required this.onTap,});
+  const _HeaderAction({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
   final String label;
   final IconData icon;
   final VoidCallback onTap;
@@ -1085,21 +1118,22 @@ class _HeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-        message: label,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Ink(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: context.palette.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: context.palette.border),
-            ),
-            child: Icon(icon, color: context.palette.textPrimary, size: 20),
+      message: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Ink(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: context.palette.border),
           ),
-        ),);
+          child: Icon(icon, color: context.palette.textPrimary, size: 20),
+        ),
+      ),
+    );
   }
 }
 
@@ -1233,17 +1267,18 @@ class _SectionTitleSliver extends StatelessWidget {
               ),
             ),
             Flexible(
-                child: TextButton(
-              onPressed: onTap,
-              child: Text(
-                cta,
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  color: context.palette.primary,
-                  fontWeight: FontWeight.w600,
+              child: TextButton(
+                onPressed: onTap,
+                child: Text(
+                  cta,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: context.palette.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),),
+            ),
           ],
         ),
       ),
@@ -1295,23 +1330,34 @@ class _KpiCard extends StatelessWidget {
           children: [
             Icon(icon, color: color, size: 20),
             const SizedBox(height: 6),
-            Text(value,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: context.palette.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,),),
+            Text(
+              value,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: context.palette.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: context.palette.textSecondary, fontSize: 12,),),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: 12,
+              ),
+            ),
             if (detail != null) ...[
               const SizedBox(height: 4),
-              Text(detail!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: context.palette.textTertiary, fontSize: 11,),),
+              Text(
+                detail!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
+                  fontSize: 11,
+                ),
+              ),
             ],
           ],
         ),
@@ -1372,18 +1418,26 @@ class _ProgressRow extends StatelessWidget {
                     Icon(icon, size: 17, color: color),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: Text(title,
-                            style: TextStyle(
-                                color: context.palette.textPrimary,
-                                fontSize: 12,),),),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
-                        child: Text('$value / $total · $pct%',
-                            textAlign: TextAlign.end,
-                            style: TextStyle(
-                                color: color,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 11,),),),
+                      child: Text(
+                        '$value / $total · $pct%',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -1508,7 +1562,9 @@ class _SmartCollectionCard extends StatelessWidget {
                     Text(
                       data.subtitle,
                       style: const TextStyle(
-                          color: Color(0xFFD1D5DB), fontSize: 12,),
+                        color: Color(0xFFD1D5DB),
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),

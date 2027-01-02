@@ -23,6 +23,7 @@ class CollectionState {
     this.totalCount = 0,
     this.stats = const {},
     this.hasConfirmedXp = false,
+    this.isStale = false,
   });
   final List<CollectionItemEntity> items;
   final List<CollectionItemEntity> favorites;
@@ -34,6 +35,7 @@ class CollectionState {
   final int totalCount;
   final Map<String, dynamic> stats;
   final bool hasConfirmedXp;
+  final bool isStale;
 
   static const Object _unset = Object();
 
@@ -41,19 +43,20 @@ class CollectionState {
     List<CollectionItemEntity>? items,
     List<CollectionItemEntity>? favorites,
     bool? isLoading,
-    String? error,
+    Object? error = _unset,
     Object? selectedType = _unset,
     Object? selectedMemoryTag = _unset,
     Object? searchQuery = _unset,
     int? totalCount,
     Map<String, dynamic>? stats,
     bool? hasConfirmedXp,
+    bool? isStale,
   }) {
     return CollectionState(
       items: items ?? this.items,
       favorites: favorites ?? this.favorites,
       isLoading: isLoading ?? this.isLoading,
-      error: error,
+      error: identical(error, _unset) ? this.error : error as String?,
       selectedType: identical(selectedType, _unset)
           ? this.selectedType
           : selectedType as String?,
@@ -66,6 +69,7 @@ class CollectionState {
       totalCount: totalCount ?? this.totalCount,
       stats: stats ?? this.stats,
       hasConfirmedXp: hasConfirmedXp ?? this.hasConfirmedXp,
+      isStale: isStale ?? this.isStale,
     );
   }
 
@@ -127,15 +131,27 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     bool Function()? isCurrentOwner,
     GamificationEngine? gamification,
     bool cacheEnabled = true,
+    Duration syncInterval = const Duration(seconds: 60),
+    int maxLoadPages = 100,
   })  : _ownerId = ownerId,
         _isCurrentOwner = isCurrentOwner,
         _gamification = gamification ?? GamificationEngine(api: _api),
         _cacheEnabled = cacheEnabled,
+        _syncInterval = syncInterval,
+        _maxLoadPages = maxLoadPages,
         super(const CollectionState());
 
   final BackendApiService _api;
   final GamificationEngine _gamification;
   final bool _cacheEnabled;
+  final Duration _syncInterval;
+  final int _maxLoadPages;
+  bool _foreground = true;
+  int _syncFailures = 0;
+  int _syncTicket = 0;
+  bool _largeCollectionBlocked = false;
+  Future<void>? _inFlightLoad;
+  int? _inFlightEpoch;
   static const String _cacheBoxName = 'collection_cache';
   final String? _ownerId;
   final bool Function()? _isCurrentOwner;
@@ -177,18 +193,42 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       await loadCollection();
       if (_active) {
         _initialized = true;
-        _startRealtimeSync();
+        _scheduleSync();
       }
     } finally {
       _initializing = null;
     }
   }
 
-  void _startRealtimeSync() {
+  // A single scheduled poll after completion. Pause stops scheduled reads and
+  // invalidates delayed pages; an already-started HTTP request can finish.
+  // Foreground return and pull-to-refresh stay immediate.
+  void _scheduleSync({bool immediate = false}) {
     _syncTimer?.cancel();
-    _syncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      unawaited(loadCollection(silent: true));
+    final ticket = ++_syncTicket;
+    if (!_active || !_foreground || !_initialized || _largeCollectionBlocked) {
+      return;
+    }
+    final delay =
+        immediate ? Duration.zero : _syncInterval * (1 << _syncFailures);
+    _syncTimer = Timer(delay, () async {
+      if (!_active || !_foreground || ticket != _syncTicket) return;
+      await loadCollection(silent: true);
+      if (ticket == _syncTicket) _scheduleSync();
     });
+  }
+
+  void setForeground(bool foreground) {
+    if (!_active || _foreground == foreground) return;
+    _foreground = foreground;
+    if (!foreground) {
+      _syncTimer?.cancel();
+      _syncTicket++;
+      _loadEpoch++;
+      if (state.isLoading) state = state.copyWith(isLoading: false);
+    } else {
+      _scheduleSync(immediate: true);
+    }
   }
 
   dynamic _normalizeCacheValue(dynamic value) {
@@ -217,6 +257,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       if (_active && _collectionRevision == 0 && cached.isNotEmpty) {
         state = state.copyWith(
           items: cached,
+          isStale: true,
           totalCount: cached.length,
           favorites:
               cached.where((item) => item.isFavorite).toList(growable: false),
@@ -248,7 +289,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     return operation;
   }
 
-  Future<void> _commitItems(List<CollectionItemEntity> items) async {
+  Future<void> _commitItems(List<CollectionItemEntity> items,
+      {bool completeSnapshot = false,}) async {
     _requireActive();
     final revision = ++_collectionRevision;
     state = state.copyWith(
@@ -256,6 +298,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       totalCount: items.length,
       favorites: items.where((item) => item.isFavorite).toList(growable: false),
       isLoading: false,
+      error: null,
+      isStale: completeSnapshot ? false : state.isStale,
     );
     await _persistCache(items, revision);
     if (_active && revision == _collectionRevision) unawaited(refreshStats());
@@ -291,21 +335,47 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Future<void> loadCollection({bool silent = false}) async {
-    if (!_active) return;
+    if (!_active || !_foreground || (silent && _largeCollectionBlocked)) return;
     while (_pendingMutations > 0) {
       if (silent) return;
       await _mutationTail;
-      if (!_active) return;
+      if (!_active || !_foreground) return;
     }
+    final existing = _inFlightLoad;
+    if (existing != null && _inFlightEpoch == _loadEpoch) {
+      if (!silent && !state.isLoading) state = state.copyWith(isLoading: true);
+      return existing;
+    }
+    if (!silent) _largeCollectionBlocked = false;
     final epoch = ++_loadEpoch;
-    bool current() => _active && epoch == _loadEpoch;
+    _inFlightEpoch = epoch;
+    final future = _performLoad(epoch, silent);
+    _inFlightLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightLoad, future)) {
+        _inFlightLoad = null;
+        _inFlightEpoch = null;
+        if (!silent) _scheduleSync();
+      }
+    }
+  }
+
+  Future<void> _performLoad(int epoch, bool silent) async {
+    bool current() => _active && _foreground && epoch == _loadEpoch;
     if (!silent) state = state.copyWith(isLoading: true);
     try {
       String? cursor;
       var hasMore = true;
       final allItems = <CollectionItemEntity>[];
       final seenCursors = <String>{};
+      var pages = 0;
       while (hasMore && current()) {
+        if (pages++ >= _maxLoadPages) {
+          _largeCollectionBlocked = true;
+          throw StateError('Collection page budget exceeded');
+        }
         final response = await _api.getUserCollections(startAfter: cursor);
         if (!current()) return;
         final data = response.data;
@@ -335,13 +405,17 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
         }
       }
       if (!current()) return;
-      await _commitItems(_dedupe(allItems));
+      _syncFailures = 0;
+      await _commitItems(_dedupe(allItems), completeSnapshot: true);
     } catch (_) {
       if (!current()) return;
+      _syncFailures = (_syncFailures + 1).clamp(0, 3);
       state = state.copyWith(
         isLoading: false,
-        error:
-            'Collection indisponible. Dernières données confirmées conservées.',
+        isStale: true,
+        error: _largeCollectionBlocked
+            ? 'Collection volumineuse : lecture complète différée. Aucune donnée supprimée.'
+            : 'Collection indisponible. Dernières données confirmées conservées.',
       );
     }
   }
@@ -443,11 +517,12 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       _updateConfirmed(id, (item) => {'watchlist': !item.watchlist});
   Future<void> markForLater(String id) =>
       _updateConfirmed(id, (item) => {'watchlist': true});
-  Future<void> markWatched(String id, DateTime? watchedAt) =>
-      _updateConfirmed(id, (item) => {
+  Future<void> markWatched(String id, DateTime? watchedAt) => _updateConfirmed(
+      id,
+      (item) => {
             'watchlist': false,
             'watchedDate': watchedAt?.toIso8601String(),
-          });
+          },);
   Future<void> logRewatch(String id) => _updateConfirmed(id, (item) {
         if (item.watchlist) {
           throw StateError('Le titre doit déjà avoir été regardé.');
@@ -569,13 +644,16 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 }
 
+// Lifecycle signal supplied by the app root; standalone unit tests start active.
+final collectionForegroundProvider = StateProvider<bool>((ref) => true);
+
 // Provider
 final collectionProvider =
     StateNotifierProvider<CollectionNotifier, CollectionState>((ref) {
   final owner = ref.watch(
     authProvider.select((auth) => auth.isAuthenticated ? auth.user?.id : null),
   );
-  return CollectionNotifier(
+  final notifier = CollectionNotifier(
     BackendApiService(expectedFirebaseUid: owner),
     ownerId: owner,
     isCurrentOwner: () {
@@ -583,6 +661,11 @@ final collectionProvider =
       return auth.isAuthenticated && auth.user?.id == owner;
     },
   );
+  notifier.setForeground(ref.read(collectionForegroundProvider));
+  ref.listen(collectionForegroundProvider, (_, foreground) {
+    notifier.setForeground(foreground);
+  });
+  return notifier;
 });
 
 // Derived providers

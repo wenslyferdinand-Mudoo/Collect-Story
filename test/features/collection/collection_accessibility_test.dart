@@ -12,65 +12,80 @@ import 'package:flutter_test/flutter_test.dart';
 class _Api extends Fake implements BackendApiService {}
 
 class _Collection extends CollectionNotifier {
-  _Collection({required bool includeRuntime})
+  _Collection({required bool includeRuntime, bool stale = false})
       : super(_Api(), ownerId: 'qa', cacheEnabled: false) {
-    state = CollectionState(items: [
-      CollectionItemEntity(
-        id: 'movie_1',
-        userId: 'qa',
-        contentId: '1',
-        contentType: 'movie',
-        title: 'Le village aux souvenirs perdus',
-        addedAt: DateTime.utc(2027),
-        content: ContentEntity(
-          id: '1',
-          type: 'movie',
+    state = CollectionState(
+      isStale: stale,
+      error: stale
+          ? 'Collection indisponible. Dernières données confirmées conservées.'
+          : null,
+      items: [
+        CollectionItemEntity(
+          id: 'movie_1',
+          userId: 'qa',
+          contentId: '1',
+          contentType: 'movie',
           title: 'Le village aux souvenirs perdus',
-          runtime: includeRuntime ? 95 : null,
+          addedAt: DateTime.utc(2027),
+          content: ContentEntity(
+            id: '1',
+            type: 'movie',
+            title: 'Le village aux souvenirs perdus',
+            runtime: includeRuntime ? 95 : null,
+          ),
         ),
-      ),
-      const CollectionItemEntity(
-        id: 'series_2',
-        userId: 'qa',
-        contentId: '2',
-        contentType: 'tv',
-        title: 'Une très longue série fictive',
-        watchlist: true,
-        content: ContentEntity(
+        const CollectionItemEntity(
+          id: 'series_2',
+          userId: 'qa',
+          contentId: '2',
+          contentType: 'tv',
+          title: 'Une très longue série fictive',
+          watchlist: true,
+          content: ContentEntity(
             id: '2',
             type: 'tv',
             title: 'Une très longue série fictive',
-            runtime: 45,),
-      ),
-    ],);
+            runtime: 45,
+          ),
+        ),
+      ],
+    );
   }
   @override
   Future<void> initialize() async {}
 }
 
-Future<void> _pump(WidgetTester tester,
-    {bool light = false,
-    bool includeRuntime = true,
-    double width = 320,
-    double scale = 2,}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  bool light = false,
+  bool includeRuntime = true,
+  bool stale = false,
+  double width = 320,
+  double scale = 2,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 800);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
-  await tester.pumpWidget(ProviderScope(
+  await tester.pumpWidget(
+    ProviderScope(
       overrides: [
-        collectionProvider
-            .overrideWith((ref) => _Collection(includeRuntime: includeRuntime)),
+        collectionProvider.overrideWith(
+            (ref) => _Collection(includeRuntime: includeRuntime, stale: stale),),
       ],
       child: MaterialApp(
         theme: light ? AppTheme.lightTheme : AppTheme.darkTheme,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(scale), disableAnimations: true,),
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: true,
+          ),
           child: child!,
         ),
         home: const CollectionScreen(),
-      ),),);
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -80,16 +95,33 @@ void main() {
       (tester) async {
     await _pump(tester, width: 390, scale: 1, includeRuntime: true);
     final scroll = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('Durée des films'), 180,
-        scrollable: scroll,);
+    await tester.scrollUntilVisible(
+      find.text('Durée des films'),
+      180,
+      scrollable: scroll,
+    );
     expect(find.text('1h 35m'), findsOneWidget);
     expect(find.text('Temps total'), findsNothing);
     expect(find.text('Jours d’ajout'), findsOneWidget);
     expect(find.text('Note moyenne'), findsOneWidget);
     expect(find.text('—'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Aucun genre renseigné.'), 240,
-        scrollable: scroll,);
+    await tester.scrollUntilVisible(
+      find.text('Aucun genre renseigné.'),
+      240,
+      scrollable: scroll,
+    );
     expect(find.text('Aucun genre renseigné.'), findsOneWidget);
+  });
+  testWidgets(
+      'stale collection visibly keeps the last confirmed data and retry',
+      (tester) async {
+    await _pump(tester, stale: true);
+    expect(
+        find.text(
+            'Collection indisponible. Dernières données confirmées conservées.',),
+        findsOneWidget,);
+    expect(find.text('Actualiser'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
   for (final light in [false, true]) {
     testWidgets('collection navigable at 320dp 2x, light=$light',
@@ -100,24 +132,35 @@ void main() {
       final search = find.byType(TextField).first;
       await tester.enterText(search, 'souvenirs');
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Titres (1)'), 220,
-          scrollable: scroll,);
+      await tester.scrollUntilVisible(
+        find.text('Titres (1)'),
+        220,
+        scrollable: scroll,
+      );
       expect(find.text('Titres (1)'), findsOneWidget);
       tester.state<ScrollableState>(scroll).position.jumpTo(0);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Durée des films'), 180,
-          scrollable: scroll,);
+      await tester.scrollUntilVisible(
+        find.text('Durée des films'),
+        180,
+        scrollable: scroll,
+      );
       expect(find.text('—'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
-          find.text('Progression de ma collection'), 180,
-          scrollable: scroll,);
+        find.text('Progression de ma collection'),
+        180,
+        scrollable: scroll,
+      );
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Titres (2)'), 240,
-          scrollable: scroll,);
+      await tester.scrollUntilVisible(
+        find.text('Titres (2)'),
+        240,
+        scrollable: scroll,
+      );
       expect(tester.takeException(), isNull);
       final toggle = find.byTooltip("Changer l'affichage");
       await tester.scrollUntilVisible(toggle, 80, scrollable: scroll);
@@ -126,13 +169,18 @@ void main() {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-          find.text('Le village aux souvenirs perdus'), 160,
-          scrollable: scroll,);
+        find.text('Le village aux souvenirs perdus'),
+        160,
+        scrollable: scroll,
+      );
       expect(find.byType(CollectionItemCard), findsWidgets);
       expect(find.byType(CollectionItemRow), findsNothing);
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Aucun genre renseigné.'), 200,
-          scrollable: scroll,);
+      await tester.scrollUntilVisible(
+        find.text('Aucun genre renseigné.'),
+        200,
+        scrollable: scroll,
+      );
       expect(tester.takeException(), isNull);
     });
   }

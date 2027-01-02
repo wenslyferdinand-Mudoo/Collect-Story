@@ -7,12 +7,46 @@ import '../core/services/connectivity_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
 import '../core/widgets/gamification_listener.dart';
+import 'providers/collection_provider.dart';
 
-class CollectStoryApp extends ConsumerWidget {
+class CollectStoryApp extends ConsumerStatefulWidget {
   const CollectStoryApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CollectStoryApp> createState() => _CollectStoryAppState();
+}
+
+class _CollectStoryAppState extends ConsumerState<CollectStoryApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          didChangeAppLifecycleState(WidgetsBinding.instance.lifecycleState ??
+              AppLifecycleState.resumed,);
+        }
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    ref.read(collectionForegroundProvider.notifier).state =
+        state == AppLifecycleState.resumed;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     // Guard against stream errors: default to online during loading/error
     final isOnline = ref.watch(isOnlineProvider);
@@ -38,30 +72,38 @@ class CollectStoryApp extends ConsumerWidget {
           child: Scaffold(
             backgroundColor: palette.background,
             body: Column(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                height: isOnline ? 0 : 28,
-                color: palette.error,
-                child: isOnline
-                    ? const SizedBox.shrink()
-                    : const Center(
-                        child: Text(
-                          'Pas de connexion internet',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+              children: [
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 300),
+                  child: isOnline
+                      ? const SizedBox.shrink()
+                      : ColoredBox(
+                          color: palette.error,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8,),
+                            child: Center(
+                              child: Text(
+                                'Pas de connexion internet',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-              ),
-              Expanded(
-                child: GamificationListener(
-                  child: child ?? const SizedBox(),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: GamificationListener(
+                    child: child ?? const SizedBox(),
+                  ),
+                ),
+              ],
             ),
           ),
         );

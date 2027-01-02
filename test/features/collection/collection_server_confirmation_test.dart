@@ -6,6 +6,7 @@ import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
@@ -42,6 +43,7 @@ class _Api extends Fake implements BackendApiService {
   bool brokenPage = false;
   bool malformed = false;
   bool favorite = false;
+  bool endless = false;
   int loads = 0;
   final patches = <Map<String, dynamic>>[];
   Completer<Response<Map<String, dynamic>>>? delayedLoad;
@@ -53,6 +55,15 @@ class _Api extends Fake implements BackendApiService {
     loads++;
     if (delayedLoad != null) return delayedLoad!.future;
     if (malformed) return _res({'ok': true});
+    if (endless) {
+      return _page([
+        {
+          ..._item(),
+          'id': 'movie_$loads',
+          'contentId': '$loads',
+        }
+      ], more: true, cursor: 'movie_$loads',);
+    }
     return _page([_item(favorite: favorite)], more: brokenPage);
   }
 
@@ -99,6 +110,102 @@ void main() {
     await Hive.close();
     await dir.delete(recursive: true);
   });
+  test('manual and silent collection loads share their in-flight page',
+      () async {
+    final pending = Completer<Response<Map<String, dynamic>>>();
+    api.delayedLoad = pending;
+    final first = n.loadCollection();
+    final concurrent = n.loadCollection(silent: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(api.loads, 1);
+    pending.complete(_page([_item()]));
+    await Future.wait([first, concurrent]);
+    expect(n.state.items.single.id, 'movie_42');
+  });
+
+  test('filter changes do not clear a failed refresh or its confirmed snapshot',
+      () async {
+    await n.loadCollection();
+    api.brokenPage = true;
+    await n.loadCollection();
+    expect(n.state.error, isNotNull);
+    n.setTypeFilter('movie');
+    n.search('Example');
+    expect(n.state.error, isNotNull);
+    expect(n.state.items.single.id, 'movie_42');
+    expect(box.get('items_v2:a'), hasLength(1));
+    api.brokenPage = false;
+    await n.loadCollection();
+    expect(n.state.error, isNull);
+  });
+
+  test(
+      'bounded pagination never commits a partial snapshot or automatically retries it',
+      () async {
+    final data = _Api();
+    final limited = CollectionNotifier(data,
+        ownerId: 'a', gamification: _Stats(), maxLoadPages: 2,);
+    addTearDown(limited.dispose);
+    await limited.loadCollection();
+    expect(limited.state.items.single.id, 'movie_42');
+    data.endless = true;
+    await limited.loadCollection();
+    expect(data.loads, 3);
+    expect(limited.state.isStale, isTrue);
+    expect(limited.state.error, contains('Collection volumineuse'));
+    expect(limited.state.items.single.id, 'movie_42');
+    expect((box.get('items_v2:a') as List).single['id'], 'movie_42');
+    await limited.loadCollection(silent: true);
+    expect(data.loads, 3);
+    data.endless = false;
+    await limited.refresh();
+    expect(limited.state.isStale, isFalse);
+    expect(limited.state.error, isNull);
+    expect(data.loads, 4);
+  });
+
+  testWidgets(
+      'poll waits for completion, backs off after failure, stops while paused and refreshes on resume',
+      (tester) async {
+    final data = _Api();
+    final lifecycle = CollectionNotifier(data,
+        ownerId: 'a',
+        gamification: _Stats(),
+        cacheEnabled: false,
+        syncInterval: const Duration(seconds: 1),);
+    addTearDown(lifecycle.dispose);
+    await tester.pumpWidget(const SizedBox());
+    await lifecycle.initialize();
+    expect(data.loads, 1);
+    final pending = Completer<Response<Map<String, dynamic>>>();
+    data.delayedLoad = pending;
+    await tester.pump(const Duration(seconds: 1));
+    expect(data.loads, 2);
+    await tester.pump(const Duration(seconds: 5));
+    expect(data.loads, 2);
+    lifecycle.setForeground(false);
+    pending.complete(_page([_item(favorite: true)]));
+    await tester.pump();
+    expect(lifecycle.state.items.single.isFavorite, isFalse);
+    await tester.pump(const Duration(seconds: 10));
+    expect(data.loads, 2);
+    lifecycle.setForeground(true);
+    data.delayedLoad = null;
+    data.brokenPage = true;
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(data.loads, 3);
+    expect(lifecycle.state.isStale, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(data.loads, 3);
+    data.brokenPage = false;
+    await tester.pump(const Duration(seconds: 1));
+    expect(data.loads, 4);
+    expect(lifecycle.state.isStale, isFalse);
+    lifecycle.setForeground(false);
+    await tester.pump(const Duration(seconds: 10));
+    expect(data.loads, 4);
+  });
+
   test('unconfirmed deletion and toggle preserve last verified cache',
       () async {
     await n.loadCollection();

@@ -609,3 +609,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Recherche, bascule cartes, écran compact dans deux thèmes | VALIDÉ widgets |
 | Flutter | 177/177 ; analyse zéro erreur/avertissement |
 | Appareil, APK, CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AW : synchro et cache visible
+| Contrôle | Statut |
+|---|---|
+| Lectures concurrentes et erreur effacée | Défauts reproduits/corrigés |
+| Pause, reprise, coalescence, backoff et limite explicite | VALIDÉ tests déterministes |
+| Confirmation, conservation cache et bandeau | VALIDÉ tests Flutter |
+| Suite Flutter | 182/182 ; analyse zéro erreur/avertissement |
+| Collection >10 000, vraie charge/consommation, appareil et CI | NON VÉRIFIÉ / pagination progressive à prévoir |
