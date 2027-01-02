@@ -5,19 +5,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../../core/constants/app_constants.dart';
+import '../../../../../core/services/crash_report_service.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../discovery/presentation/providers/search_history_provider.dart';
 
 const _kPrefPrivateProfile = 'privacy_private_profile';
 const _kPrefAnalytics = 'privacy_analytics_enabled';
-const _kPrefCrashReports = 'privacy_crash_reports_enabled';
 const _kPrefPersonalization = 'privacy_personalization_enabled';
 
 class PrivacyState {
   const PrivacyState({
     this.privateProfile = false,
     this.analytics = true,
-    this.crashReports = true,
+    this.crashReports = false,
     this.personalization = true,
   });
   final bool privateProfile;
@@ -40,18 +40,29 @@ class PrivacyState {
 }
 
 class PrivacyNotifier extends StateNotifier<PrivacyState> {
-  PrivacyNotifier() : super(const PrivacyState()) {
-    _restore();
+  PrivacyNotifier({CrashReportService? crashService})
+      : _crashService = crashService ?? crashReportService,
+        super(const PrivacyState()) {
+    ready = _restore();
   }
 
+  final CrashReportService _crashService;
+  late final Future<void> ready;
+
   Future<void> _restore() async {
-    final p = await SharedPreferences.getInstance();
-    state = PrivacyState(
-      privateProfile: p.getBool(_kPrefPrivateProfile) ?? false,
-      analytics: p.getBool(_kPrefAnalytics) ?? true,
-      crashReports: p.getBool(_kPrefCrashReports) ?? true,
-      personalization: p.getBool(_kPrefPersonalization) ?? true,
-    );
+    await _crashService.initialize();
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      state = PrivacyState(
+        privateProfile: p.getBool(_kPrefPrivateProfile) ?? false,
+        analytics: p.getBool(_kPrefAnalytics) ?? true,
+        crashReports: _crashService.consented,
+        personalization: p.getBool(_kPrefPersonalization) ?? true,
+      );
+    } catch (_) {
+      if (mounted) state = state.copyWith(crashReports: false);
+    }
   }
 
   Future<void> _save(String key, bool value) async {
@@ -69,10 +80,14 @@ class PrivacyNotifier extends StateNotifier<PrivacyState> {
     await _save(_kPrefAnalytics, v);
   }
 
-  Future<void> setCrashReports(bool v) async {
-    state = state.copyWith(crashReports: v);
-    await _save(_kPrefCrashReports, v);
+  Future<bool> setCrashReports(bool v) async {
+    await ready;
+    final success = await _crashService.setConsent(v);
+    if (mounted) state = state.copyWith(crashReports: _crashService.consented);
+    return success;
   }
+
+  Future<CrashSendResult> sendCrashReports() => _crashService.sendManually();
 
   Future<void> setPersonalization(bool v) async {
     state = state.copyWith(personalization: v);
@@ -117,7 +132,7 @@ class PrivacySettingsScreen extends ConsumerWidget {
               style: TextStyle(color: context.palette.textPrimary),
             ),
             subtitle: Text(
-              'Affiche un badge « PRIVÉ » et masque ton activité lors des partages',
+              'Préférence locale et badge de confidentialité ; la visibilité du compte serveur reste à valider.',
               style:
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
@@ -143,20 +158,34 @@ class PrivacySettingsScreen extends ConsumerWidget {
               style: TextStyle(color: context.palette.textPrimary),
             ),
             subtitle: Text(
-              'Envoyer automatiquement les crashs (Crashlytics)',
+              'Autoriser les rapports techniques manuels sur cet appareil. Aucun envoi automatique.',
               style:
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.crashReports,
-            onChanged: n.setCrashReports,
+            onChanged: (value) async {
+              final success = await n.setCrashReports(value);
+              if (!success && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Préférence non confirmée ; aucun envoi demandé.')),
+                );
+              }
+            },
           ),
+          if (s.crashReports)
+            ListTile(
+              leading: const Icon(Icons.upload_file_outlined),
+              title: const Text('Envoyer les rapports en attente'),
+              subtitle: const Text('Uniquement après ta confirmation.'),
+              onTap: () => _sendReports(context, n),
+            ),
           SwitchListTile(
             title: Text(
               'Personnalisation des recommandations',
               style: TextStyle(color: context.palette.textPrimary),
             ),
             subtitle: Text(
-              'Utilise ton historique pour personnaliser les suggestions',
+              'Préférence locale ; personnalisation avancée non activée.',
               style:
                   TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
@@ -197,9 +226,9 @@ class PrivacySettingsScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Toutes tes données (profil, collection, historique, quiz) '
-                  'sont conservées sur ton appareil et ton compte. Aucune '
-                  'donnée personnelle n\'est transmise à un tiers.',
+                  'Les fonctions en ligne utilisent les services de compte et de catalogue. '
+                  'Les rapports techniques restent sur cet appareil et ne sont envoyés '
+                  'que sur confirmation manuelle.',
                   style: TextStyle(
                     color: context.palette.textSecondary,
                     fontSize: 12,
@@ -233,6 +262,39 @@ class PrivacySettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _sendReports(BuildContext context, PrivacyNotifier notifier) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Envoyer les rapports techniques ?'),
+        content: const Text(
+          'Les informations techniques de plantage en attente seront transmises '
+          'au service Firebase Crashlytics. Aucun envoi automatique.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Envoyer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted || !notifier.mounted) return;
+    final result = await notifier.sendCrashReports();
+    if (!context.mounted) return;
+    final message = switch (result) {
+      CrashSendResult.requested => 'Demande d’envoi enregistrée.',
+      CrashSendResult.noReports => 'Aucun rapport en attente.',
+      CrashSendResult.notAllowed => 'Envoi non autorisé ou indisponible.',
+      CrashSendResult.failed => 'Envoi non confirmé. Réessayez.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmClearHistory(

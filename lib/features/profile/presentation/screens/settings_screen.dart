@@ -635,7 +635,7 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     final privacy = ref.read(privacyProvider.notifier);
     await privacy.setPrivateProfile(false);
     await privacy.setAnalytics(true);
-    await privacy.setCrashReports(true);
+    await privacy.setCrashReports(false);
     await privacy.setPersonalization(true);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

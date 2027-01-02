@@ -5,7 +5,6 @@ import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
 import 'package:collect_story/presentation/app.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +15,7 @@ import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/router_providers.dart';
+import 'core/services/crash_report_service.dart';
 import 'firebase_options.dart';
 
 final logger = Logger();
@@ -48,18 +48,17 @@ void main() async {
     }
   }
 
-  // Initialize Crashlytics (only if Firebase initialized)
-  try {
-    FlutterError.onError = (errorDetails) {
-      FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-    };
-    PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      return true;
-    };
-  } catch (e) {
-    logger.w('Crashlytics setup failed: $e');
-  }
+  // Crashlytics automatic transmission remains disabled, including before
+  // Dart starts via the native manifest. Manual submission is opt-in only.
+  await crashReportService.initialize();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(crashReportService.record('Framework failure', details.stack));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(crashReportService.record('Unhandled application failure', stack));
+    return false;
+  };
 
   // Initialize Hive
   await Hive.initFlutter();

@@ -382,3 +382,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Étiquetage explicite du repli, classement non prétendu | VALIDÉ widget |
 | Suite backend / Flutter | 134/134 backend démo ; 116/116 Flutter ; analyse 0 erreur/avertissement |
 | Cache réel, fournisseurs, CI et appareil | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot X : rapports techniques et consentement
+| Contrôle | Statut |
+|---|---|
+| Défaut de consentement et rapport auto configuré | Reproduit / corrigé dans config et service |
+| Opt-in nouveau, envoi manuel, révocation et état SDK | VALIDÉ en tests simulés |
+| Android/iOS config native | 3 assertions statiques VALIDÉES |
+| Suite Flutter | 121/121 VALIDÉS ; analyse 206 informations, 0 erreur/avertissement |
+| Rapport réel, manifeste fusionné et appareil | NON VÉRIFIÉ |
