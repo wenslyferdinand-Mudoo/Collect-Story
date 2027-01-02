@@ -39,6 +39,7 @@ class _Auth extends AuthNotifier {
 class _Content extends Fake implements ContentRepository {
   final types = <String?>[];
   final queries = <String>[];
+  List<ContentEntity> results = const [];
   @override
   Future<Either<Failure, List<ContentEntity>>> searchContent({
     required String query,
@@ -47,7 +48,7 @@ class _Content extends Fake implements ContentRepository {
   }) async {
     types.add(type);
     queries.add(query);
-    return const Right([]);
+    return Right(results);
   }
 }
 
@@ -188,5 +189,30 @@ void main() {
     // Clear the pending suggestion timer before exiting this test.
     await tester.tap(find.byIcon(Icons.close));
     await tester.pump();
+  });
+  testWidgets('static ideas are not advertised as actual search trends',
+      (tester) async {
+    await _pump(tester, _Auth(), _Content(), _Api());
+    expect(find.text('Idées de recherche'), findsOneWidget);
+    expect(find.text('Tendances'), findsNothing);
+  });
+  testWidgets('partial search renders available results and explicit notice',
+      (tester) async {
+    final content = _Content()
+      ..results = const [
+        ContentEntity(
+            id: '42',
+            title: 'Synthetic title',
+            type: 'movie',
+            isCatalogPartial: true,),
+      ];
+    await _pump(tester, _Auth(), content, _Api());
+    await tester.tap(find.text('Marvel'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Résultats partiels : certains titres n’ont pas pu être vérifiés. Réessayez plus tard.',),
+        findsOneWidget,);
+    expect(find.text('Synthetic title'), findsOneWidget);
   });
 }

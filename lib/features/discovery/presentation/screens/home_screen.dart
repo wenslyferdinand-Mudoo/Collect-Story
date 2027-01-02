@@ -44,6 +44,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final cachedTrending = state.trending.any((item) => item.isCatalogFallback);
     final cachedPopular = state.popular.any((item) => item.isCatalogFallback);
     final cachedTopRated = state.topRated.any((item) => item.isCatalogFallback);
+    final partialTrending = state.trending.any((item) => item.isCatalogPartial);
+    final partialPopular = state.popular.any((item) => item.isCatalogPartial);
+    final partialTopRated = state.topRated.any((item) => item.isCatalogPartial);
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -70,10 +73,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
+            if (partialTrending || partialPopular || partialTopRated)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                  child: Text(
+                    'Catalogue partiel : certains titres n’ont pas pu être vérifiés.',
+                    style: context.textStyle(AppTextStyles.bodySmall),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
-              child: cachedTrending
+              child: cachedTrending || partialTrending
                   ? _ContentRail(
-                      title: 'Sélection alternative',
+                      title: cachedTrending
+                          ? 'Sélection alternative'
+                          : 'Tendances disponibles',
                       items: state.trending,
                       isLoading: state.isLoading,
                     )
@@ -85,14 +100,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: cachedPopular ? 'Catalogue en cache' : 'Populaire',
+                title: cachedPopular
+                    ? 'Catalogue en cache'
+                    : partialPopular
+                        ? 'Titres populaires disponibles'
+                        : 'Populaire',
                 items: state.popular,
                 isLoading: state.isLoading,
               ),
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: cachedTopRated ? 'Notes en cache' : 'Les mieux notés',
+                title: cachedTopRated
+                    ? 'Notes en cache'
+                    : partialTopRated
+                        ? 'Titres notés disponibles'
+                        : 'Les mieux notés',
                 items: state.topRated,
                 isLoading: state.isLoading,
               ),

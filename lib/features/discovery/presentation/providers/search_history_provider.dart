@@ -17,6 +17,7 @@ final searchHistoryProvider =
   );
 });
 
+// Editorial search ideas, not user activity or measured popularity.
 final trendingSearchesProvider = Provider<List<String>>(
   (ref) => [
     'Marvel',

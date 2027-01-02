@@ -219,23 +219,39 @@ class ContentRepositoryImpl implements ContentRepository {
       throw const FormatException('Invalid catalogue response');
     }
     final result = <String, ContentEntity>{};
+    var partial = response.data?['partial'] == true;
     for (final row in rows) {
-      if (row is! Map<String, dynamic>) continue;
+      if (row is! Map<String, dynamic>) {
+        partial = true;
+        continue;
+      }
+      // Known exclusions are not malformed catalogue rows.
+      if (row['media_type'] == 'person' || row['adult'] == true) {
+        continue;
+      }
       try {
         final item = _mapToEntity(row, fallback);
-        if (!allowMixed && item.type != fallback) continue;
-        result.putIfAbsent(
-          '${item.type}:${item.id}',
-          () => item.copyWith(isCatalogFallback: response.data?['fallback'] == true),
-        );
+        if (!allowMixed && item.type != fallback) {
+          partial = true;
+          continue;
+        }
+        result.putIfAbsent('${item.type}:${item.id}', () => item);
       } catch (_) {
-        // A malformed row cannot hide valid items in the same page.
+        // Keep valid items, but don't claim a complete page.
+        partial = true;
       }
     }
-    if (rows.isNotEmpty && result.isEmpty) {
-      throw const FormatException('No valid catalogue items');
+    if (partial && result.isEmpty) {
+      throw const FormatException('No verified catalogue items');
     }
-    return List.unmodifiable(result.values);
+    return List.unmodifiable(
+      result.values.map(
+        (item) => item.copyWith(
+          isCatalogFallback: response.data?['fallback'] == true,
+          isCatalogPartial: partial,
+        ),
+      ),
+    );
   }
 
   String? _text(Object? value) =>

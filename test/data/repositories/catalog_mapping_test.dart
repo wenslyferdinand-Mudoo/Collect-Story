@@ -164,4 +164,33 @@ void main() {
     expect(items.single.isCatalogFallback, isTrue);
     expect(items.single.copyWith(title: 'Copy').isCatalogFallback, isTrue);
   });
+  test('partial empty result is not a confirmed empty result', () async {
+    api.body = {
+      'results': [],
+      'partial': true,
+      'unavailable_sources': ['tmdb'],
+    };
+    expect((await repository.searchContent(query: 'test')).isLeft(), isTrue);
+  });
+  test('verified rows retain partial status across copies', () async {
+    api.body = {
+      'results': [
+        {'id': 42, 'title': 'Valid'},
+      ],
+      'partial': true,
+    };
+    final items = (await repository.searchContent(query: 'test'))
+        .getOrElse(() => throw StateError('failure'));
+    expect(items.single.isCatalogPartial, true);
+    expect(items.single.copyWith(title: 'Copy').isCatalogPartial, true);
+    api.body = {
+      'results': [
+        {'id': 42, 'title': 'Valid'},
+        'invalid',
+      ],
+    };
+    final mixed = (await repository.searchContent(query: 'test'))
+        .getOrElse(() => throw StateError('failure'));
+    expect(mixed.single.isCatalogPartial, true);
+  });
 }

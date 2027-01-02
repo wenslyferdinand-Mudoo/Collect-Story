@@ -288,7 +288,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             else if (!hasQuery)
               SliverToBoxAdapter(
                 child: _SearchSection(
-                  title: 'Tendances',
+                  title: 'Idées de recherche',
                   child: Wrap(
                     spacing: 10,
                     runSpacing: 10,
@@ -299,6 +299,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         onTap: () => _submitSearch(query),
                       );
                     }).toList(),
+                  ),
+                ),
+              ),
+            if (showResults && results.any((item) => item.isCatalogPartial))
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Text(
+                    'Résultats partiels : certains titres n’ont pas pu être vérifiés. Réessayez plus tard.',
                   ),
                 ),
               ),

@@ -208,6 +208,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'partial catalogue does not claim complete ranking, compact accessible',
+      (tester) async {
+    await pumpHome(tester,
+        width: 320,
+        scale: 2,
+        items: [],
+        reducedMotion: true,
+        catalogue: [series.copyWith(isCatalogPartial: true)],);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Tendances disponibles'), 220,
+        scrollable: scrollable,);
+    await tester.pumpAndSettle();
+    expect(find.text('Top tendances'), findsNothing);
+    expect(find.text('Tendances disponibles'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   const capturePath = String.fromEnvironment('COLLECT_HERO_CAPTURE_PATH');
   const previewFontDir = String.fromEnvironment('COLLECT_PREVIEW_FONT_DIR');
   const previewIconFont = String.fromEnvironment('COLLECT_PREVIEW_ICON_FONT');

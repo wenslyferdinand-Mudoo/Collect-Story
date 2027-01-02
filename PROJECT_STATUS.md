@@ -731,3 +731,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter/règles | 228/228 et 25/25 précédents, code inchangé |
 | Affichage client de la nouvelle information partial | EN COURS |
 | Fournisseurs réels, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BK : UI catalogue partiel
+| Contrôle | Statut |
+|---|---|
+| Vide partiel et suggestions éditoriales trompeuses | Défauts reproduits/corrigés |
+| Titres valides préservés, statut partiel et rails honnêtes | VALIDÉ Flutter |
+| Accueil compact 320dp texte x2 | VALIDÉ widget |
+| Flutter | 233/233 ; analyse zéro erreur/avertissement |
+| Backend/règles | 225/225 et 25/25 précédents, code inchangé |
+| Fournisseurs, appareil, CI/APK/production | NON VÉRIFIÉ |

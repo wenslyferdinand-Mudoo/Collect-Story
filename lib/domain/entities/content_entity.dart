@@ -27,6 +27,7 @@ class ContentEntity extends Equatable {
     this.addedAt,
     this.updatedAt,
     this.isCatalogFallback = false,
+    this.isCatalogPartial = false,
   });
   final String id;
   final String title;
@@ -53,6 +54,9 @@ class ContentEntity extends Equatable {
   final DateTime? addedAt;
   final DateTime? updatedAt;
   final bool isCatalogFallback;
+
+  /// Local presentation metadata, not a verified complete provider result.
+  final bool isCatalogPartial;
 
   @override
   List<Object?> get props => [
@@ -88,6 +92,7 @@ class ContentEntity extends Equatable {
     DateTime? addedAt,
     DateTime? updatedAt,
     bool? isCatalogFallback,
+    bool? isCatalogPartial,
   }) {
     return ContentEntity(
       id: id ?? this.id,
@@ -115,6 +120,7 @@ class ContentEntity extends Equatable {
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isCatalogFallback: isCatalogFallback ?? this.isCatalogFallback,
+      isCatalogPartial: isCatalogPartial ?? this.isCatalogPartial,
     );
   }
 
