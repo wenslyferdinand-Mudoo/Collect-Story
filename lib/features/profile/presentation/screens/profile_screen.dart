@@ -154,6 +154,12 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
 
+          if (gState.error != null)
+            TextButton.icon(
+              onPressed: () => ref.read(gamificationProvider.notifier).refresh(),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Progression non actualisée. Réessayer'),
+            ),
           // 2. En résumé
           _Section(
             title: 'En résumé',

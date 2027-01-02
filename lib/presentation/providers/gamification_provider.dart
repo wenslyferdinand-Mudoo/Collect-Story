@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/remote/backend_api_service.dart';
 import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../features/auth/presentation/providers/auth_provider.dart';
 
 class GamificationState {
   const GamificationState({
@@ -11,12 +14,13 @@ class GamificationState {
     this.currentLevel = 1,
     this.levelTitle = 'Beginner Watcher',
     this.levelProgress = 0.0,
-    this.xpToNextLevel = 150,
+    this.xpToNextLevel = 300,
     this.allBadges = const [],
     this.unlockedBadges = const [],
     this.currentStreak = 0,
     this.longestStreak = 0,
     this.isLoading = false,
+    this.hasConfirmedStats = false,
     this.error,
     this.recentXpGains = const [],
     this.showLevelUpAnimation = false,
@@ -34,6 +38,7 @@ class GamificationState {
   final int currentStreak;
   final int longestStreak;
   final bool isLoading;
+  final bool hasConfirmedStats;
   final String? error;
   final List<Map<String, dynamic>> recentXpGains;
   final bool showLevelUpAnimation;
@@ -51,6 +56,7 @@ class GamificationState {
     int? currentStreak,
     int? longestStreak,
     bool? isLoading,
+    bool? hasConfirmedStats,
     String? error,
     List<Map<String, dynamic>>? recentXpGains,
     bool? showLevelUpAnimation,
@@ -68,6 +74,7 @@ class GamificationState {
       currentStreak: currentStreak ?? this.currentStreak,
       longestStreak: longestStreak ?? this.longestStreak,
       isLoading: isLoading ?? this.isLoading,
+      hasConfirmedStats: hasConfirmedStats ?? this.hasConfirmedStats,
       error: error,
       recentXpGains: recentXpGains ?? this.recentXpGains,
       showLevelUpAnimation: showLevelUpAnimation ?? this.showLevelUpAnimation,
@@ -76,111 +83,161 @@ class GamificationState {
   }
 
   // XP(n) = 100 × n × 1.5 is the linear cumulative level threshold.
-  int get xpForCurrentLevel => currentLevel <= 1 ? 0 : (100 * currentLevel * 1.5).round();
+  int get xpForCurrentLevel =>
+      currentLevel <= 1 ? 0 : (100 * currentLevel * 1.5).round();
 
-  int get xpForNextLevelCalc =>
-      (100 * (currentLevel + 1) * 1.5).round();
+  int get xpForNextLevelCalc => (100 * (currentLevel + 1) * 1.5).round();
 }
 
 class GamificationNotifier extends StateNotifier<GamificationState> {
-  GamificationNotifier(this._api) : super(const GamificationState()) {
-    state = state.copyWith(allBadges: BadgeEntity.predefinedBadges);
+  GamificationNotifier(
+    this._api, {
+    String? ownerId,
+    UserEntity? initialUser,
+    bool Function()? isCurrentOwner,
+  })  : _ownerId = ownerId,
+        _isCurrentOwner = isCurrentOwner,
+        super(_initial(ownerId, initialUser));
+
+  static GamificationState _initial(String? ownerId, UserEntity? user) {
+    if (user == null || user.id != ownerId) {
+      return GamificationState(allBadges: BadgeEntity.predefinedBadges);
+    }
+    return GamificationState(
+      user: user,
+      totalXp: user.totalXp,
+      currentLevel: user.currentLevel,
+      levelTitle: user.levelTitle,
+      levelProgress: user.levelProgress,
+      xpToNextLevel: user.xpToNextLevel.clamp(0, 2147483647),
+      currentStreak: user.currentStreak,
+      longestStreak: user.longestStreak,
+      allBadges: BadgeEntity.predefinedBadges,
+      unlockedBadges: user.badges,
+    );
   }
 
   final BackendApiService _api;
+  final String? _ownerId;
+  final bool Function()? _isCurrentOwner;
+  int _epoch = 0;
+  bool _submitting = false;
 
-  int _readInt(Map<String, dynamic>? map, List<String> keys, int fallback) {
-    if (map == null) return fallback;
-    for (final key in keys) {
-      final value = map[key];
-      if (value is num) return value.toInt();
+  bool get _active =>
+      mounted &&
+      (_ownerId?.isNotEmpty ?? false) &&
+      (_isCurrentOwner?.call() ?? true);
+  bool _current(int epoch) => _active && _epoch == epoch;
+
+  Map<String, dynamic> _verified(Map<String, dynamic>? map, int? status) {
+    if (status != 200 || map == null || map['userId'] != _ownerId) {
+      throw StateError('Progression non confirmée pour ce compte.');
     }
-    return fallback;
+    return map;
+  }
+
+  int _readInt(Map<String, dynamic> map, String key, {int minimum = 0}) {
+    final value = map[key];
+    if (value is! num ||
+        !value.isFinite ||
+        value != value.roundToDouble() ||
+        value < minimum) {
+      throw StateError('Progression non confirmée.');
+    }
+    return value.toInt();
   }
 
   List<BadgeEntity> _mapUnlockedBadges(dynamic raw) {
-    if (raw is! List) return const [];
-    final badges = <BadgeEntity>[];
+    if (raw is! List) throw StateError('Succès non confirmés.');
+    final badges = <String, BadgeEntity>{};
     for (final item in raw) {
       if (item is! Map) continue;
       final id = (item['id'] ?? item['badge_id'])?.toString();
       if (id == null) continue;
       final badge = BadgeEntity.getById(id);
       if (badge == null) continue;
-      final unlockedAt = DateTime.tryParse(item['unlockedAt']?.toString() ?? '');
-      badges.add(badge.copyWith(isUnlocked: true, unlockedAt: unlockedAt));
+      final unlockedAt =
+          DateTime.tryParse(item['unlockedAt']?.toString() ?? '');
+      badges[id] = badge.copyWith(isUnlocked: true, unlockedAt: unlockedAt);
     }
-    return badges;
+    return List.unmodifiable(badges.values);
   }
 
   Future<void> loadUserData() async {
+    if (!_active) return;
+    final epoch = ++_epoch;
     state = state.copyWith(isLoading: true);
     try {
-      final stats = (await _api.getGamificationStats()).data ?? <String, dynamic>{};
-      final badgesResponse = (await _api.getUserBadges()).data;
-      final historyResponse = (await _api.getXpHistory()).data;
-
-      final totalXp = _readInt(stats, const ['total_xp', 'totalXp'], 0);
-      final level = _readInt(stats, const ['current_level', 'currentLevel'], 1);
-      final nextLevelXp = _readInt(
-        stats,
-        const ['next_level_xp'],
-        (100 * (level + 1) * 1.5).round(),
-      );
-      final progress = (stats['level_progress'] as num?)?.toDouble() ?? 0.0;
-      final currentStreak = _readInt(
-        stats,
-        const ['current_streak', 'currentStreak'],
-        0,
-      );
-      final longestStreak = _readInt(
-        stats,
-        const ['longest_streak', 'longestStreak'],
-        0,
-      );
-      final unlocked = _mapUnlockedBadges(badgesResponse?['badges']);
-      final rawEvents = historyResponse?['events'];
-      final history = rawEvents is List
-          ? rawEvents.whereType<Map<dynamic, dynamic>>().map((event) {
-              final item = Map<String, dynamic>.from(event);
-              return {
-                'amount': item['awardedXp'] ?? 0,
-                'source': item['source'] ?? '',
-                'timestamp': item['createdAt'],
-              };
-            }).toList(growable: false)
-          : <Map<String, dynamic>>[];
+      final results = await Future.wait([
+        _api.getGamificationStats(),
+        _api.getXpHistory(),
+      ]);
+      if (!_current(epoch)) return;
+      final stats = _verified(results[0].data, results[0].statusCode);
+      final historyResponse = _verified(results[1].data, results[1].statusCode);
+      final totalXp = _readInt(stats, 'total_xp');
+      final level = _readInt(stats, 'current_level', minimum: 1);
+      final nextLevelXp = _readInt(stats, 'next_level_xp');
+      final progress = stats['level_progress'];
+      final title = stats['level_title'];
+      if (progress is! num ||
+          !progress.isFinite ||
+          progress < 0 ||
+          progress > 1 ||
+          title is! String ||
+          title.isEmpty) {
+        throw StateError('Progression non confirmée.');
+      }
+      final currentStreak = _readInt(stats, 'current_streak');
+      final longestStreak = _readInt(stats, 'longest_streak');
+      final unlocked = _mapUnlockedBadges(stats['badges']);
+      final rawEvents = historyResponse['events'];
+      if (rawEvents is! List) throw StateError('Historique XP non confirmé.');
+      final history = rawEvents
+          .whereType<Map<String, dynamic>>()
+          .where(
+              (event) => event['awardedXp'] is num && event['source'] is String,)
+          .map((event) => <String, dynamic>{
+                'amount': event['awardedXp'],
+                'source': event['source'],
+                'timestamp': event['createdAt'],
+              },)
+          .take(10)
+          .toList(growable: false);
 
       state = state.copyWith(
         isLoading: false,
+        hasConfirmedStats: true,
         totalXp: totalXp,
         currentLevel: level,
-        levelTitle: stats['level_title']?.toString() ??
-            stats['levelTitle']?.toString() ??
-            'Beginner Watcher',
-        levelProgress: progress.clamp(0.0, 1.0).toDouble(),
-        xpToNextLevel: nextLevelXp - totalXp,
+        levelTitle: title,
+        levelProgress: progress.toDouble(),
+        xpToNextLevel: (nextLevelXp - totalXp).clamp(0, 2147483647),
         currentStreak: currentStreak,
         longestStreak: longestStreak,
         unlockedBadges: unlocked,
-        recentXpGains: history.take(10).toList(growable: false),
+        recentXpGains: history,
       );
-    } catch (error) {
-      state = state.copyWith(isLoading: false, error: error.toString());
+    } catch (_) {
+      if (_current(epoch)) {
+        state = state.copyWith(
+            isLoading: false, error: 'Progression non actualisée. Réessayez.',);
+      }
     }
   }
 
-  /// Requests server-side daily activity recording; never mutates local XP.
   Future<void> updateStreak() async {
+    if (!_active) return;
     try {
-      await _api.recordActivity();
+      final response = await _api.recordActivity();
+      if (!_active) return;
+      _verified(response.data, response.statusCode);
       await loadUserData();
-    } catch (error) {
-      state = state.copyWith(error: error.toString());
+    } catch (_) {
+      if (_active) state = state.copyWith(error: 'Activité non confirmée.');
     }
   }
 
-  /// Refresh after the collection API has committed its verified event.
   Future<void> onCollectionItemAdded({
     required int newTotal,
     required int movieCount,
@@ -193,16 +250,21 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
     required String quizId,
     required List<int> answers,
   }) async {
+    if (!_active || _submitting) return null;
+    _submitting = true;
     try {
-      final response = await _api.completeQuiz(
-        quizId: quizId,
-        answers: answers,
-      );
+      final response =
+          await _api.completeQuiz(quizId: quizId, answers: answers);
+      if (!_active) return null;
+      final body = _verified(response.data, response.statusCode);
+      if (body['quiz_id'] != quizId) throw StateError('Quiz non confirmé.');
       await loadUserData();
-      return response.data;
-    } catch (error) {
-      state = state.copyWith(error: error.toString());
+      return _active ? body : null;
+    } catch (_) {
+      if (_active) state = state.copyWith(error: 'Quiz non confirmé.');
       return null;
+    } finally {
+      _submitting = false;
     }
   }
 
@@ -217,9 +279,36 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
   Future<void> refresh() => loadUserData();
 }
 
+final gamificationApiProvider = Provider.family<BackendApiService, String>(
+  (ref, uid) => BackendApiService(expectedFirebaseUid: uid),
+);
+
 final gamificationProvider =
     StateNotifierProvider<GamificationNotifier, GamificationState>((ref) {
-  return GamificationNotifier(BackendApiService());
+  final owner = ref.watch(authProvider.select((auth) => auth.user?.id));
+  final api = ref.watch(gamificationApiProvider(owner ?? ''));
+  final notifier = GamificationNotifier(
+    api,
+    ownerId: owner,
+    initialUser: ref.read(authProvider).user,
+    isCurrentOwner: () => ref.read(authProvider).user?.id == owner,
+  );
+  if (owner != null) {
+    unawaited(notifier.loadUserData());
+    ref.listen(
+        authProvider.select((auth) => (
+              auth.user?.totalXp,
+              auth.user?.currentLevel,
+              auth.user?.currentStreak,
+              auth.user?.longestStreak,
+              auth.user?.badges.length,
+            ),), (_, __) {
+      if (ref.read(authProvider).user?.id == owner) {
+        unawaited(notifier.loadUserData());
+      }
+    });
+  }
+  return notifier;
 });
 
 final currentLevelProvider = Provider<int>((ref) {

@@ -391,3 +391,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Android/iOS config native | 3 assertions statiques VALIDÉES |
 | Suite Flutter | 121/121 VALIDÉS ; analyse 206 informations, 0 erreur/avertissement |
 | Rapport réel, manifeste fusionné et appareil | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot Y : progression UID et fiabilité
+| Contrôle | Statut |
+|---|---|
+| UID attendu, actualisation tardive et réponse vide/malformée | Défauts reproduits puis corrigés |
+| Compte changé, autre UID, progression préservée | VALIDÉ tests synthétiques |
+| Suite backend / Flutter | 135/135 backend démo ; 126/126 Flutter ; analyse 0 erreur/avertissement |
+| Catalogue quiz, CI, appareil et production | NON VÉRIFIÉ / lot suivant |

@@ -535,13 +535,14 @@ class BackendApiService {
   }
 
   Future<Response<Map<String, dynamic>>> getStreakInfo() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak');
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/streak', options: _ownerOptions);
   }
 
   Future<Response<Map<String, dynamic>>> getXpHistory({int limit = 50}) async {
     return _dio.get<Map<String, dynamic>>(
       '/api/v1/gamification/xp-history',
       queryParameters: {'limit': limit},
+      options: _ownerOptions,
     );
   }
 
@@ -553,11 +554,11 @@ class BackendApiService {
   }
 
   Future<Response<Map<String, dynamic>>> getAvailableBadges() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges');
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges', options: _ownerOptions);
   }
 
   Future<Response<Map<String, dynamic>>> getUserBadges() async {
-    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges/my');
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/badges/my', options: _ownerOptions);
   }
 
   Future<Response<Map<String, dynamic>>> completeQuiz({
@@ -568,11 +569,12 @@ class BackendApiService {
       '/api/v1/gamification/quiz/complete',
       queryParameters: {'quiz_id': quizId},
       data: {'answers': answers},
+      options: _ownerOptions,
     );
   }
 
-  Future<Response<List<dynamic>>> getLeaderboard() async {
-    return _dio.get<List<dynamic>>('/api/v1/gamification/leaderboard');
+  Future<Response<Map<String, dynamic>>> getLeaderboard() async {
+    return _dio.get<Map<String, dynamic>>('/api/v1/gamification/leaderboard', options: _ownerOptions);
   }
 
   // ====================

@@ -33,6 +33,7 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_fir
     next_level_xp = xp_for_level(current_level + 1)
     current_level_xp = 0 if current_level <= 1 else xp_for_level(current_level)
     return {
+        "userId": uid,
         "total_xp": total_xp,
         "current_level": current_level,
         "level_title": (stats or {}).get("levelTitle", "Beginner Watcher"),
@@ -72,6 +73,7 @@ async def record_activity(current_user: dict = Depends(get_current_firebase_user
     badges = check_and_unlock_badges(current_user["id"])
     return {
         **streak,
+        "userId": current_user["id"],
         "previous_streak": streak["previousStreak"],
         "new_streak": streak["currentStreak"],
         "longest_streak": streak["longestStreak"],
@@ -85,7 +87,7 @@ async def read_xp_history(
     limit: int = Query(default=50, ge=1, le=100),
     current_user: dict = Depends(get_current_firebase_user),
 ):
-    return {"events": get_xp_history(current_user["id"], limit)}
+    return {"userId": current_user["id"], "events": get_xp_history(current_user["id"], limit)}
 
 
 @router.get("/leaderboard")
@@ -105,7 +107,7 @@ async def get_available_badges(current_user: dict = Depends(get_current_firebase
 async def get_my_badges(current_user: dict = Depends(get_current_firebase_user)):
     snapshot = get_firestore_client().collection("users").document(current_user["id"]).get()
     data = snapshot.to_dict() if snapshot.exists else {}
-    return {"badges": (data or {}).get("badges", [])}
+    return {"userId": current_user["id"], "badges": (data or {}).get("badges", [])}
 
 
 @router.post("/quiz/complete")
@@ -120,4 +122,4 @@ async def complete_quiz(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Quiz not found")
-    return result
+    return {**result, "userId": current_user["id"]}

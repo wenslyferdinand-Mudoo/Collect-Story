@@ -29,7 +29,10 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gamificationProvider.notifier).loadUserData();
+      if (!mounted) return;
+      if (!ref.read(gamificationProvider).isLoading) {
+        ref.read(gamificationProvider.notifier).loadUserData();
+      }
       ref.read(collectionProvider.notifier).initialize();
     });
   }
@@ -75,6 +78,14 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 108),
               children: [
                 _buildHeader(insights),
+                if (gState.error != null)
+                  TextButton.icon(
+                    onPressed: () => ref.read(gamificationProvider.notifier).refresh(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Progression non actualisée. Réessayer'),
+                  )
+                else if (gState.isLoading && !gState.hasConfirmedStats)
+                  const LinearProgressIndicator(),
                 const SizedBox(height: 10),
                 if (_tab == _ProgressionTab.overview)
                   _IdentityHeader(insights: insights),

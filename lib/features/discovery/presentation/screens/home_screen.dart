@@ -271,8 +271,9 @@ class _ProgressionStrip extends ConsumerWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${insights.xpToNextLevel} XP avant le niveau '
-                      '${insights.currentLevel + 1}',
+                      gState.error != null ? 'Progression non actualisée' :
+                        gState.isLoading && !gState.hasConfirmedStats ? 'Actualisation de la progression…' :
+                          '${insights.xpToNextLevel} XP avant le niveau ${insights.currentLevel + 1}',
                       maxLines: 1,
                       style: TextStyle(
                         color: context.palette.textTertiary,
