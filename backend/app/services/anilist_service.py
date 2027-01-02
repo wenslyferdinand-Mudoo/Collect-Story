@@ -9,6 +9,10 @@ from typing import Optional, Dict, Any, List
 from app.core.config import settings
 
 
+class AniListContentNotFound(ValueError):
+    """A structurally valid provider response explicitly contains no media."""
+
+
 class AniListService:
     """AniList GraphQL API service"""
 
@@ -168,10 +172,12 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": anime_id})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
 
-        if not media:
-            raise ValueError(f"Anime with ID {anime_id} not found")
+        if media is None and isinstance(result.get("data"), dict) and "Media" in result["data"]:
+            raise AniListContentNotFound("Anime not found")
+        if not isinstance(media, dict) or not media:
+            raise RuntimeError("AniList response unavailable")
 
         return self._transform_media(media)
 
@@ -225,10 +231,12 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": manga_id})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
 
-        if not media:
-            raise ValueError(f"Manga with ID {manga_id} not found")
+        if media is None and isinstance(result.get("data"), dict) and "Media" in result["data"]:
+            raise AniListContentNotFound("Manga not found")
+        if not isinstance(media, dict) or not media:
+            raise RuntimeError("AniList response unavailable")
 
         return self._transform_media(media)
 
@@ -313,7 +321,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": media_id, "type": type_filter})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
         if not media:
             return []
 

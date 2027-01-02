@@ -6,6 +6,8 @@ Proxy to TMDb and AniList APIs with caching
 from datetime import date
 from typing import Optional, Literal
 
+import httpx
+
 from starlette.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -13,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
 from app.services.tmdb_service import TmdbService
-from app.services.anilist_service import AniListService
+from app.services.anilist_service import AniListService, AniListContentNotFound
 from app.services.catalog_search import collect_search
 
 router = APIRouter()
@@ -21,6 +23,55 @@ router = APIRouter()
 # Initialize services
 tmdb_service = TmdbService()
 anilist_service = AniListService()
+
+
+def _provider_error(exc: Exception) -> HTTPException:
+    """Do not serialize provider URLs, secrets or arbitrary exception text."""
+    if isinstance(exc, AniListContentNotFound) or (
+        isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404
+    ):
+        return HTTPException(status_code=404, detail="Content not found")
+    return HTTPException(status_code=503, detail="Content provider unavailable")
+
+
+def _valid_details(data, content_id: int, content_type: str) -> bool:
+    if not isinstance(data, dict) or type(data.get("id")) is not int or data["id"] != content_id:
+        return False
+    title = data.get("name") if content_type == "tv" else data.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return False
+    if data.get("adult") is True:
+        return False
+    if content_type in ("anime", "manga"):
+        return data.get("type") == content_type
+    declared_type = data.get("media_type")
+    return declared_type is None or declared_type == content_type
+
+
+async def _load_details(content_id: int, content_type: str, fetch):
+    # The cache optimizes catalog reads, it has no authority to deny access to
+    # a verified provider result. Both cache I/O operations are synchronous SDK.
+    store = None
+    try:
+        store = await run_in_threadpool(get_db_service)
+        cached = await run_in_threadpool(store.get_cached_content, str(content_id), content_type)
+        if _valid_details(cached, content_id, content_type):
+            return cached
+    except Exception:
+        pass
+
+    try:
+        data = await fetch(content_id)
+    except Exception as exc:
+        raise _provider_error(exc) from None
+    if not _valid_details(data, content_id, content_type):
+        raise HTTPException(status_code=503, detail="Content provider response invalid")
+    if store is not None:
+        try:
+            await run_in_threadpool(store.cache_content, str(content_id), content_type, data)
+        except Exception:
+            pass
+    return data
 
 
 def _normalize_anilist_for_catalog(item: dict) -> dict:
@@ -165,11 +216,8 @@ async def get_movie_genres(
     """Get TMDb movie genres."""
     try:
         return await tmdb_service.get_genres("movie")
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch movie genres: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/genres")
@@ -179,11 +227,8 @@ async def get_tv_genres(
     """Get TMDb TV genres."""
     try:
         return await tmdb_service.get_genres("tv")
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch TV genres: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/movie/{movie_id}/watch-providers")
@@ -194,11 +239,8 @@ async def get_movie_watch_providers(
     """Get streaming providers for a movie."""
     try:
         return await tmdb_service.get_watch_providers(movie_id, "movie")
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch watch providers: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/{series_id}/watch-providers")
@@ -209,11 +251,8 @@ async def get_tv_watch_providers(
     """Get streaming providers for a TV series."""
     try:
         return await tmdb_service.get_watch_providers(series_id, "tv")
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch watch providers: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/movie/{movie_id}")
@@ -224,26 +263,7 @@ async def get_movie_details(
     """
     Get detailed information about a movie from TMDb.
     """
-    try:
-        # Check cache first
-        db = get_db_service()
-        cached = db.get_cached_content(str(movie_id), "movie")
-
-        if cached:
-            return cached
-
-        # Fetch from TMDb
-        data = await tmdb_service.get_movie_details(movie_id)
-
-        # Cache result
-        db.cache_content(str(movie_id), "movie", data)
-
-        return data
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Movie not found: {str(e)}"
-        )
+    return await _load_details(movie_id, "movie", tmdb_service.get_movie_details)
 
 
 @router.get("/tv/{series_id}")
@@ -254,22 +274,7 @@ async def get_tv_details(
     """
     Get detailed information about a TV series from TMDb.
     """
-    try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(series_id), "tv")
-
-        if cached:
-            return cached
-
-        data = await tmdb_service.get_tv_details(series_id)
-        db.cache_content(str(series_id), "tv", data)
-
-        return data
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"TV series not found: {str(e)}"
-        )
+    return await _load_details(series_id, "tv", tmdb_service.get_tv_details)
 
 
 @router.get("/anime/trending")
@@ -288,11 +293,8 @@ async def get_trending_anime(
             "page": page,
             "per_page": per_page,
         }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch trending anime: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/anime/popular")
@@ -311,11 +313,8 @@ async def get_popular_anime(
             "page": page,
             "per_page": per_page,
         }
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch popular anime: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/anime/{anime_id}")
@@ -326,22 +325,7 @@ async def get_anime_details(
     """
     Get detailed information about an anime from AniList.
     """
-    try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(anime_id), "anime")
-
-        if cached:
-            return cached
-
-        data = await anilist_service.get_anime_details(anime_id)
-        db.cache_content(str(anime_id), "anime", data)
-
-        return data
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Anime not found: {str(e)}"
-        )
+    return await _load_details(anime_id, "anime", anilist_service.get_anime_details)
 
 
 @router.get("/manga/{manga_id}")
@@ -352,22 +336,7 @@ async def get_manga_details(
     """
     Get detailed information about a manga from AniList.
     """
-    try:
-        db = get_db_service()
-        cached = db.get_cached_content(str(manga_id), "manga")
-
-        if cached:
-            return cached
-
-        data = await anilist_service.get_manga_details(manga_id)
-        db.cache_content(str(manga_id), "manga", data)
-
-        return data
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Manga not found: {str(e)}"
-        )
+    return await _load_details(manga_id, "manga", anilist_service.get_manga_details)
 
 
 @router.get("/movie/{movie_id}/videos")
@@ -380,11 +349,8 @@ async def get_movie_videos(
         data = await tmdb_service._make_request(f"movie/{movie_id}/videos")
         videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
         return {"results": videos, "content_id": movie_id, "content_type": "movie"}
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch movie videos: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/{series_id}/videos")
@@ -397,11 +363,8 @@ async def get_tv_videos(
         data = await tmdb_service._make_request(f"tv/{series_id}/videos")
         videos = [v for v in data.get("results", []) if v.get("site") == "YouTube"]
         return {"results": videos, "content_id": series_id, "content_type": "tv"}
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to fetch TV videos: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/movie/{movie_id}/credits")
@@ -414,8 +377,8 @@ async def get_movie_credits(
         data = await tmdb_service._make_request(f"movie/{movie_id}/credits")
         cast = data.get("cast", [])[:15]
         return {"cast": cast, "content_id": movie_id}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/{series_id}/credits")
@@ -428,8 +391,8 @@ async def get_tv_credits(
         data = await tmdb_service._make_request(f"tv/{series_id}/credits")
         cast = data.get("cast", [])[:15]
         return {"cast": cast, "content_id": series_id}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/movie/{movie_id}/similar")
@@ -442,8 +405,8 @@ async def get_similar_movies(
     try:
         data = await tmdb_service.get_similar(movie_id, "movie", page)
         return {"results": data.get("results", [])[:10]}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/{series_id}/similar")
@@ -456,8 +419,8 @@ async def get_similar_tv(
     try:
         data = await tmdb_service.get_similar(series_id, "tv", page)
         return {"results": data.get("results", [])[:10]}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/movie/{movie_id}/recommendations")
@@ -470,8 +433,8 @@ async def get_movie_recommendations(
     try:
         data = await tmdb_service.get_recommendations(movie_id, "movie", page)
         return {"results": data.get("results", [])[:10]}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/tv/{series_id}/recommendations")
@@ -484,8 +447,8 @@ async def get_tv_recommendations(
     try:
         data = await tmdb_service.get_recommendations(series_id, "tv", page)
         return {"results": data.get("results", [])[:10]}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/anime/{anime_id}/recommendations")
@@ -497,8 +460,8 @@ async def get_anime_recommendations(
     try:
         data = await anilist_service.get_recommendations(anime_id, "anime")
         return {"results": data}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/manga/{manga_id}/recommendations")
@@ -510,8 +473,8 @@ async def get_manga_recommendations(
     try:
         data = await anilist_service.get_recommendations(manga_id, "manga")
         return {"results": data}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.get("/popular")
@@ -628,16 +591,10 @@ async def tmdb_proxy_endpoint(
     try:
         data = await tmdb_service.proxy_request(endpoint, params)
         return data
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Proxy request failed: {str(e)}"
-        )
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid proxy request") from None
+    except Exception as exc:
+        raise _provider_error(exc) from None
 
 
 @router.post("/internal/anilist-proxy")
@@ -654,8 +611,5 @@ async def anilist_proxy_endpoint(
     try:
         data = await anilist_service._make_request(query, variables)
         return data
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"AniList proxy request failed: {str(e)}"
-        )
+    except Exception as exc:
+        raise _provider_error(exc) from None

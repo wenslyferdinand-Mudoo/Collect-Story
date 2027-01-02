@@ -39,10 +39,10 @@ async def get_trailer(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
@@ -60,15 +60,15 @@ async def get_video_details(
         if not results:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Video {video_id} not found",
+                detail="Video not found",
             )
         return results[0] if results else {}
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
@@ -100,10 +100,10 @@ async def get_content_videos(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
@@ -128,8 +128,8 @@ async def search_youtube(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )

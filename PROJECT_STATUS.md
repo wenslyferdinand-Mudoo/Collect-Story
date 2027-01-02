@@ -432,3 +432,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | HTTPX URL, Uvicorn access/error, exception 500 | VALIDÉ tests synthétiques/configuration |
 | Suite backend | 140/140 Auth+Firestore démo ; lint fatal OK |
 | Sentry, autres erreurs API, Docker réel, hébergement, CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AD : erreurs de catalogue et cache
+| Contrôle | Statut |
+|---|---|
+| Cache en panne, mauvaise identité, faux 404 | Défauts reproduits/corrigés |
+| Distinction 404/503, aucune exception brute, identité provider | VALIDÉ tests synthétiques |
+| Suite backend | 145/145 démo ; lint fatal OK |
+| Provider réel, YouTube détails/quota, proxies et Sentry | NON VÉRIFIÉ / lots suivants |
