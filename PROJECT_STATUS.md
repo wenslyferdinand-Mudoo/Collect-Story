@@ -349,3 +349,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Catégorie route, normalisation série→tv, Unicode | VALIDÉ sur modèle et widget ; route réelle à recetter |
 | Suite Flutter | 102/102 VALIDÉS ; analyse 215 infos, 0 erreur/avertissement |
 | Catalogue réel, appareil et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot S : fiche média résiliente
+| Contrôle | Statut |
+|---|---|
+| Panne complémentaire et réponse périmée | Défauts reproduits puis corrigés |
+| Affichage base immédiate et identité exacte | VALIDÉ en tests locaux |
+| Région exacte, lien TMDb vérifié | VALIDÉ en tests synthétiques ; catalogue réel non vérifié |
+| Suite Flutter | 107/107 VALIDÉS ; analyse 210 infos, 0 erreur/avertissement |
+| Recette appareil, fournisseurs et région personnalisée | NON VÉRIFIÉ |

@@ -1,5 +1,5 @@
-import '../../../../features/discovery/presentation/providers/content_details_provider.dart';
 import '../../../../domain/entities/content_entity.dart';
+import '../../../../features/discovery/presentation/providers/content_details_provider.dart';
 
 /// Unified media details model used by the production Media Details screen.
 /// Wraps the backend-normalized [ContentDetails] and surfaces every field
@@ -15,6 +15,10 @@ class MediaDetailsModel {
     this.isFavorite = false,
     this.isWatchlist = false,
     this.viewingHistoryCount = 0,
+    this.supplementsLoading = false,
+    this.supplementsUnavailable = false,
+    this.watchProvidersVerified = false,
+    this.watchRegion,
   });
 
   final ContentDetails content;
@@ -26,6 +30,10 @@ class MediaDetailsModel {
   final bool isFavorite;
   final bool isWatchlist;
   final int viewingHistoryCount;
+  final bool supplementsLoading;
+  final bool supplementsUnavailable;
+  final bool watchProvidersVerified;
+  final String? watchRegion;
 
   String get id => content.id;
   String get type => content.type;
@@ -50,6 +58,10 @@ class MediaDetailsModel {
     bool? isFavorite,
     bool? isWatchlist,
     int? viewingHistoryCount,
+    bool? supplementsLoading,
+    bool? supplementsUnavailable,
+    bool? watchProvidersVerified,
+    String? watchRegion,
   }) =>
       MediaDetailsModel(
         content: content ?? this.content,
@@ -61,6 +73,10 @@ class MediaDetailsModel {
         isFavorite: isFavorite ?? this.isFavorite,
         isWatchlist: isWatchlist ?? this.isWatchlist,
         viewingHistoryCount: viewingHistoryCount ?? this.viewingHistoryCount,
+        supplementsLoading: supplementsLoading ?? this.supplementsLoading,
+        supplementsUnavailable: supplementsUnavailable ?? this.supplementsUnavailable,
+        watchProvidersVerified: watchProvidersVerified ?? this.watchProvidersVerified,
+        watchRegion: watchRegion ?? this.watchRegion,
       );
 }
 

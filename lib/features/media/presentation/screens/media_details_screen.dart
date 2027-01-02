@@ -41,15 +41,6 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
   String get _key => '${widget.contentId}:${widget.contentType == 'series' ? 'tv' : widget.contentType}';
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref.read(mediaDetailsProvider(_key).notifier).load();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final mediaAsync = ref.watch(mediaDetailsProvider(_key));
     ref.watch(mediaActionsProvider(_key));
@@ -95,7 +86,16 @@ class _MediaDetailsScreenState extends ConsumerState<MediaDetailsScreen> {
                       _WatchProvidersSection(
                         providers: media.watchProviders,
                         link: media.content.watchProviderLink,
+                        region: media.watchRegion,
+                        verified: media.watchProvidersVerified,
+                        isLoading: media.supplementsLoading,
                       ),
+                      if (media.supplementsUnavailable)
+                        TextButton.icon(
+                          onPressed: () => ref.read(mediaDetailsProvider(_key).notifier).load(),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Certaines informations sont indisponibles. Réessayer'),
+                        ),
                       const SizedBox(height: 24),
                       if (media.overview != null &&
                           media.overview!.isNotEmpty) ...[
@@ -1326,9 +1326,18 @@ class _HistoryCard extends ConsumerWidget {
 }
 
 class _WatchProvidersSection extends StatelessWidget {
-  const _WatchProvidersSection({required this.providers, this.link});
+  const _WatchProvidersSection({
+    required this.providers,
+    required this.verified,
+    required this.isLoading,
+    this.link,
+    this.region,
+  });
   final Map<String, List<WatchProvider>> providers;
   final String? link;
+  final String? region;
+  final bool verified;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -1340,11 +1349,15 @@ class _WatchProvidersSection extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Où regarder',
+          Text(region == null ? 'Où regarder' : 'Où regarder ($region)',
               style: context.textStyle(AppTextStyles.titleMedium)),
           const SizedBox(height: 8),
           Text(
-            'Non disponible en streaming pour le moment.',
+            isLoading && region != null
+                ? 'Vérification des plateformes…'
+                : verified && region != null
+                    ? 'Aucune disponibilité renseignée pour la région $region.'
+                    : 'Disponibilité non vérifiée.',
             style: context.textStyle(AppTextStyles.bodyMedium
                 .copyWith(color: context.palette.textTertiary)),
           ),
@@ -1358,7 +1371,7 @@ class _WatchProvidersSection extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Où regarder',
+            Text(region == null ? 'Où regarder' : 'Où regarder ($region)',
                 style: context.textStyle(AppTextStyles.titleMedium)),
             if (link != null)
               TextButton(
