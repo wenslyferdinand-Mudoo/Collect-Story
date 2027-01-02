@@ -995,3 +995,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 287/287 régression ; analyse CI0 après style, 193 infos, zéro erreur/avertissement |
 | Backend/règles | 311/311 et 25/25 précédents, code inchangé |
 | Persistance Android réelle, signature APK, CI et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CL : apparence et langue fiables
+| Contrôle | Statut |
+|---|---|
+| Échec écriture et ordre des changements thème/langue | 3 défauts reproduits/corrigés |
+| Restauration, code valide, disposal, reset global | 5 nouveaux tests, 15/15 ciblés avec préférences existantes |
+| Flutter | 292/292 régression, analyse CI0 192 infos, zéro erreur/avertissement |
+| Backend/règles | 311/311 et 25/25 précédents, code inchangé |
+| Persistance Android réelle, APK, GitHub Actions, production | NON VÉRIFIÉ |

@@ -376,8 +376,13 @@ class _ThemeTile extends ConsumerWidget {
             );
           },
         );
-        if (picked != null) {
-          await ref.read(themeModeProvider.notifier).setMode(picked);
+        if (picked != null && context.mounted) {
+          final saved = await ref.read(themeModeProvider.notifier).setMode(picked);
+          if (!saved && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Thème non enregistré. Réessayez.')),
+            );
+          }
         }
       },
     );
@@ -653,9 +658,9 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (context.mounted && confirmed == true) {
-    await ref.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    final resetTheme = await ref.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
     if (!context.mounted) return;
-    await ref.read(languageProvider.notifier).set('fr');
+    final resetLanguage = await ref.read(languageProvider.notifier).set('fr');
     if (!context.mounted) return;
     final notifs = ref.read(notificationsProvider.notifier);
     final resetNotifications = <bool>[
@@ -675,9 +680,9 @@ Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(resetNotifications && resetPrivacy
+            content: Text(resetTheme && resetLanguage && resetNotifications && resetPrivacy
                 ? 'Préférences réinitialisées.'
-                : 'Certaines préférences de notification ou de confidentialité n’ont pas été enregistrées.',),),
+                : 'Certaines préférences n’ont pas été enregistrées.',),),
       );
     }
   }
