@@ -456,3 +456,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Opt-in explicite, filter minimal, options SDK 3.1.0 | VALIDÉ sans transport réel |
 | Suite backend | 154/154 démo ; lint fatal OK |
 | Envoi réellement activé / hébergement / CI | NON VÉRIFIÉ, désactivé par défaut |
+
+### 2027-01-02 — Lot AG : readiness et diagnostics
+| Contrôle | Statut |
+|---|---|
+| Faux prêt Firestore/Redis, Redis inutile | Défauts reproduits/corrigés |
+| Lecture sentinelle démo, cache probe, garde production, diagnostics dev | VALIDÉ synthétique + émulateur |
+| Suite backend | 161/161 démo ; lint fatal OK |
+| Base réelle, Redis réel/reconnexion, quota et production | NON VÉRIFIÉ |

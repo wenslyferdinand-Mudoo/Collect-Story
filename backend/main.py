@@ -3,13 +3,16 @@ Collect Story - FastAPI Backend
 Main application entry point with security layer
 """
 
+import asyncio
 import math
+import time
 import re
 from datetime import datetime
 
 import sentry_sdk
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
 
 from app.core.config import settings
@@ -248,54 +251,108 @@ async def health_check():
     }
 
 
-@app.get("/health/ready", tags=["Health"])
-async def readiness_check():
-    """
-    Deep readiness probe — verifies the backend can talk to its dependencies
-    (Firebase Admin, optionally Redis/DB). Returns 503 if any required
-    component is down so orchestrators (k8s, ECS) stop routing traffic.
-    """
-    from datetime import datetime, timezone
+_READINESS_CACHE_TTL = 30.0
+_readiness_lock = asyncio.Lock()
+_readiness_cached = None
+_readiness_expires = 0.0
 
-    services: dict = {}
-    overall_ok = True
 
-    # Firebase Admin SDK
+def _probe_firestore():
+    """Read one dedicated non-user sentinel; its existence is not required."""
+    from app.core.firebase import get_firestore_client
+    client = get_firestore_client()
     try:
-        from app.core.firebase import is_firebase_initialized
-        services["firebase"] = "ok" if is_firebase_initialized() else "down"
-        if services["firebase"] != "ok":
+        client.collection("serviceHealth").document("readiness-probe").get(
+            timeout=2.0, retry=None,
+        )
+    finally:
+        client.close()
+
+
+async def _probe_readiness():
+    from app.core.firebase import is_firebase_initialized
+
+    services = {}
+    overall_ok = True
+    try:
+        initialized = is_firebase_initialized()
+    except Exception:
+        initialized = False
+    services["firebase_admin"] = "initialized" if initialized else "down"
+    if initialized:
+        try:
+            await run_in_threadpool(_probe_firestore)
+            services["firestore"] = "ok"
+        except Exception:
+            services["firestore"] = "down"
             overall_ok = False
-    except Exception as e:  # pragma: no cover
-        services["firebase"] = f"error: {type(e).__name__}"
+    else:
+        services["firestore"] = "not_checked"
         overall_ok = False
 
-    # Redis (optional — only fail readiness if REDIS_URL is set & we can't ping)
-    if settings.REDIS_URL:
-        try:
-            import redis.asyncio as redis_asyncio
-            client = redis_asyncio.from_url(settings.REDIS_URL,
-                                            socket_connect_timeout=2)
-            pong = await client.ping()
-            services["redis"] = "ok" if pong else "down"
-            await client.close()
-        except Exception as e:
-            services["redis"] = f"unavailable: {type(e).__name__}"
-            # Redis is not strictly required for readiness in dev.
-            if settings.is_production:
-                overall_ok = False
+    storage = settings.RATE_LIMIT_STORAGE_BACKEND
+    if storage == "memory":
+        services["redis"] = "not_required"
+        if settings.is_production:
+            services["rate_limit"] = "production_requires_shared_storage"
+            overall_ok = False
+        else:
+            services["rate_limit"] = "memory"
+    elif storage == "redis":
+        client = None
+        ok = False
+        if settings.REDIS_URL:
+            try:
+                import redis.asyncio as redis_asyncio
+                client = redis_asyncio.from_url(
+                    settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2,
+                )
+                ok = bool(await asyncio.wait_for(client.ping(), timeout=3))
+            except Exception:
+                pass
+            finally:
+                if client is not None:
+                    try:
+                        await asyncio.wait_for(client.aclose(), timeout=1)
+                    except Exception:
+                        pass
+        services["redis"] = "ok" if ok else "down"
+        if settings.is_production and settings.RATE_LIMIT_REDIS_FALLBACK:
+            services["rate_limit"] = "production_requires_fail_closed"
+            overall_ok = False
+        elif ok:
+            services["rate_limit"] = "redis_reachable"
+        elif settings.RATE_LIMIT_REDIS_FALLBACK and not settings.is_production:
+            services["rate_limit"] = "memory_fallback_configured"
+        else:
+            services["rate_limit"] = "unavailable"
+            overall_ok = False
+    else:
+        services["rate_limit"] = "invalid_configuration"
+        overall_ok = False
+    return overall_ok, services
 
-    payload = {
-        "status": "ready" if overall_ok else "degraded",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "environment": settings.ENV,
-        "services": services,
-    }
-    if not overall_ok:
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content=payload,
-        )
+
+@app.get("/health/ready", tags=["Health"])
+async def readiness_check():
+    """Bounded, read-only dependency probe; cached to limit readiness traffic."""
+    from datetime import datetime, timezone
+    global _readiness_cached, _readiness_expires
+    async with _readiness_lock:
+        now = time.monotonic()
+        if _readiness_cached is None or now >= _readiness_expires:
+            overall_ok, services = await _probe_readiness()
+            _readiness_cached = {
+                "status": "ready" if overall_ok else "degraded",
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+                "environment": settings.ENV,
+                "services": services,
+            }
+            _readiness_expires = time.monotonic() + _READINESS_CACHE_TTL
+        payload = dict(_readiness_cached)
+        payload["timestamp"] = datetime.now(timezone.utc).isoformat()
+    if payload["status"] != "ready":
+        return JSONResponse(status_code=503, content=payload)
     return payload
 
 
@@ -324,6 +381,18 @@ app.include_router(api_router, prefix="/api/v1")
 # them conditionally instead of using runtime guards so they don't even appear
 # in OpenAPI in production.
 
+async def dev_test_api_key(_api_key: str = Depends(require_internal_api_key)):
+    """Authorized development key check; never echo the key."""
+    return {"message": "API key valid"}
+
+
+async def dev_trigger_sentry_error(_api_key: str = Depends(require_internal_api_key)):
+    """Authorized development diagnostic, unavailable without opt-in."""
+    if not _SENTRY_ACTIVE:
+        raise HTTPException(status_code=503, detail="Diagnostics disabled")
+    raise RuntimeError("Synthetic diagnostic event")
+
+
 if settings.is_development:
 
     @app.get("/test/auth", tags=["Testing"])
@@ -338,18 +407,8 @@ if settings.is_development:
             },
         }
 
-    @app.get("/test/api-key", tags=["Testing"])
-    async def test_api_key(api_key: str = Depends(require_internal_api_key)):
-        """Test endpoint to verify internal API key (dev only)."""
-        return {
-            "message": "API key valid",
-            "key_preview": f"{api_key[:8]}...",
-        }
-
-    @app.get("/sentry-debug", tags=["Testing"])
-    async def trigger_sentry_error():
-        """Intentionally raises to verify Sentry error capture (dev only)."""
-        _ = 1 / 0
+    app.add_api_route("/test/api-key", dev_test_api_key, methods=["GET"], tags=["Testing"])
+    app.add_api_route("/sentry-debug", dev_trigger_sentry_error, methods=["GET"], tags=["Testing"])
 
 
 # ====================
