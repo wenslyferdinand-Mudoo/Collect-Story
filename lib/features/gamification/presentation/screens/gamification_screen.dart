@@ -2,15 +2,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/xp_pill.dart';
 import '../../../../domain/entities/badge_entity.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../models/progression_insights.dart';
+import '../providers/quiz_catalog_provider.dart';
 
 class GamificationScreen extends ConsumerStatefulWidget {
   const GamificationScreen({super.key});
@@ -21,12 +24,16 @@ class GamificationScreen extends ConsumerStatefulWidget {
 
 class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   _ProgressionTab _tab = _ProgressionTab.overview;
+  String _badgeFilter = 'Tous';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gamificationProvider.notifier).loadUserData();
+      if (!mounted) return;
+      if (!ref.read(gamificationProvider).isLoading) {
+        ref.read(gamificationProvider.notifier).loadUserData();
+      }
       ref.read(collectionProvider.notifier).initialize();
     });
   }
@@ -37,8 +44,14 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     final cState = ref.watch(collectionProvider);
     final user = ref.watch(authProvider).user;
 
+    final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
+      confirmedQuizAttempts:
+          quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true
+          ? quizCatalog!.quizzes.length
+          : null,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,
@@ -46,19 +59,24 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: context.palette.primary,
         onRefresh: () async {
           await ref.read(gamificationProvider.notifier).refresh();
           await ref.read(collectionProvider.notifier).refresh();
+          await ref.read(quizCatalogProvider.notifier).refresh();
         },
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF0A0B0E), Color(0xFF090C12), Color(0xFF090A0D)],
+              colors: [
+                context.palette.background,
+                context.palette.backgroundSecondary,
+                context.palette.backgroundTertiary,
+              ],
             ),
           ),
           child: SafeArea(
@@ -68,8 +86,28 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 108),
               children: [
                 _buildHeader(insights),
+                if (gState.error != null)
+                  TextButton.icon(
+                    onPressed: () =>
+                        ref.read(gamificationProvider.notifier).refresh(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Progression non actualisée. Réessayer'),
+                  )
+                else if (gState.isLoading && !gState.hasConfirmedStats)
+                  const LinearProgressIndicator(),
+                if (!cState.hasCompleteSnapshot || cState.isStale)
+                  TextButton.icon(
+                    onPressed: cState.isLoading
+                        ? null
+                        : () => ref.read(collectionProvider.notifier).refresh(),
+                    icon: const Icon(Icons.sync),
+                    label: Text(cState.hasCompleteSnapshot
+                        ? 'Dernières statistiques de collection confirmées. Actualiser'
+                        : 'Collection partielle ou en attente. Actualiser',),
+                  ),
                 const SizedBox(height: 10),
-                if (_tab == _ProgressionTab.overview)
+                if (_tab == _ProgressionTab.overview &&
+                    (cState.hasCompleteSnapshot || cState.items.isNotEmpty))
                   _IdentityHeader(insights: insights),
                 if (_tab == _ProgressionTab.overview)
                   const SizedBox(height: 10),
@@ -78,7 +116,12 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                   onChanged: (value) => setState(() => _tab = value),
                 ),
                 const SizedBox(height: 14),
-                ..._buildTabContent(insights),
+                if (!cState.hasCompleteSnapshot &&
+                    cState.items.isEmpty &&
+                    _tab != _ProgressionTab.badges)
+                  const Text('Statistiques de collection non confirmées.')
+                else
+                  ..._buildTabContent(insights),
               ],
             ),
           ),
@@ -88,15 +131,13 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
   }
 
   Widget _buildHeader(ProgressionInsights insights) {
-    final xp = NumberFormat.decimalPattern('fr_FR').format(insights.totalXp);
-
     return Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Text(
             'Ma Progression',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.palette.textPrimary,
               fontSize: 24,
               fontWeight: FontWeight.w800,
               height: 1.0,
@@ -108,32 +149,18 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF2D3138)),
+              border: Border.all(color: context.palette.border),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.notifications_none,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               size: 17,
             ),
           )
         else
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.accentGold,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              '★ $xp XP',
-              style: const TextStyle(
-                color: Colors.black,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
+          XpPill(xp: insights.totalXp),
       ],
     );
   }
@@ -159,13 +186,17 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 10),
       _OverviewStatsGrid(insights: i),
       const SizedBox(height: 16),
-      const _SectionTitle('Évolution annuelle', actionLabel: 'Année 2024'),
+      _SectionTitle(
+        'Évolution annuelle',
+        actionLabel: 'Année ${DateTime.now().year}',
+      ),
       _LineCard(values: i.monthlyCounts),
       const SizedBox(height: 16),
-      const _SectionTitle('Objectifs du mois', actionLabel: 'Voir tout'),
+      const _SectionTitle('Objectifs personnels', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
       SizedBox(
-        height: 108,
+        height:
+            108 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: i.activeGoals.length,
@@ -190,9 +221,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                     child: LinearProgressIndicator(
                       value: i.collectionScore / 100,
                       minHeight: 9,
-                      backgroundColor: const Color(0xFF2A2A2F),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primary,
+                      backgroundColor: context.palette.surfaceVariant,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        context.palette.primary,
                       ),
                     ),
                   ),
@@ -200,8 +231,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
                 const SizedBox(width: 10),
                 Text(
                   '${i.collectionScore}%',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -210,13 +241,13 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
             const SizedBox(height: 8),
             Text(
               i.collectionScoreSummary,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: context.palette.textSecondary),
             ),
           ],
         ),
       ),
       const SizedBox(height: 16),
-      const _SectionTitle('Recommandations IA', actionLabel: 'Voir tout'),
+      const _SectionTitle('Suggestions personnelles', actionLabel: 'Voir tout'),
       ...i.aiRecommendations.map(
         (e) => Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -232,31 +263,26 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 10),
       _StatisticsTopGrid(insights: i),
       const SizedBox(height: 16),
-      Row(
+      _QuizStudioCard(insights: i),
+      const SizedBox(height: 16),
+      _AdaptivePair(
         children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _SectionTitle(
-                  'Évolution mensuelle',
-                  actionLabel: 'Année 2024',
-                ),
-                _LineCard(values: i.monthlyCounts),
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SectionTitle(
+                'Évolution mensuelle',
+                actionLabel: 'Année ${DateTime.now().year}',
+              ),
+              _LineCard(values: i.monthlyCounts),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _SectionTitle('Temps par catégorie'),
-                _DonutLegendCard(data: i.categoryPercents),
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SectionTitle('Titres par catégorie'),
+              _DonutLegendCard(data: i.categoryPercents),
+            ],
           ),
         ],
       ),
@@ -264,7 +290,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const _SectionTitle('Répartition par année', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
       SizedBox(
-        height: 90,
+        height:
+            90 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: i.byYear.length,
@@ -274,11 +301,10 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      Row(
+      _AdaptivePair(
         children: [
-          Expanded(child: _BarsCard(title: 'Genres', data: i.topGenres)),
-          const SizedBox(width: 10),
-          Expanded(child: _BarsCard(title: 'Origines', data: i.topOrigins)),
+          _BarsCard(title: 'Genres', data: i.topGenres),
+          _BarsCard(title: 'Origines', data: i.topOrigins),
         ],
       ),
       const SizedBox(height: 16),
@@ -312,46 +338,90 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      const _SectionTitle('Boutique de récompenses', actionLabel: 'Voir tout'),
+      const _SectionTitle('Récompenses envisagées · non disponibles'),
       const SizedBox(height: 10),
       const _RewardShopRow(),
     ];
   }
 
   List<Widget> _buildBadges(ProgressionInsights i) {
+    final unlockedIds = i.unlockedBadges.map((b) => b.id).toSet();
+    final filtered = i.badges.where((badge) {
+      final unlocked = unlockedIds.contains(badge.id);
+      return switch (_badgeFilter) {
+        'Débloqués' => unlocked,
+        'En cours' => !unlocked && (i.progressForBadge(badge) ?? 0) > 0,
+        'Rares+' => badge.rarity == BadgeRarity.rare ||
+            badge.rarity == BadgeRarity.epic ||
+            badge.rarity == BadgeRarity.legendary,
+        _ => true,
+      };
+    }).toList();
+
+    final recent = i.unlockedBadges
+        .where((badge) => badge.unlockedAt != null)
+        .toList()
+      ..sort((a, b) => b.unlockedAt!.compareTo(a.unlockedAt!));
     return [
-      const _SectionTitle('Aperçu des badges', actionLabel: 'Voir tous'),
+      _SectionTitle(
+        'Aperçu des badges',
+        actionLabel: 'Voir tous',
+        onAction: () => context.push('/badges'),
+      ),
       const SizedBox(height: 10),
       _BadgesTopGrid(insights: i),
       const SizedBox(height: 16),
       const _SectionTitle('Badges récents', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
-      SizedBox(
-        height: 154,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: math.min(8, i.badges.length),
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (_, index) => _BadgeTile(
-            badge: i.badges[index],
-            unlocked: i.unlockedBadges.any((b) => b.id == i.badges[index].id),
+      if (recent.isEmpty)
+        _GlassCard(child: Text('Aucun succès daté confirmé.'))
+      else
+        SizedBox(
+          height: 154 *
+              math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: math.min(8, recent.length),
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, index) => _BadgeTile(
+              badge: recent[index],
+              unlocked: true,
+            ),
           ),
         ),
+      const SizedBox(height: 12),
+      _BadgesFilterChips(
+        value: _badgeFilter,
+        onChanged: (chip) => setState(() => _badgeFilter = chip),
       ),
       const SizedBox(height: 12),
-      const _BadgesFilterChips(),
-      const SizedBox(height: 12),
-      const _SectionTitle('Tous les badges'),
-      ...i.badges.map(
-        (badge) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: _BadgeProgressCard(
-            badge: badge,
-            progress: i.progressForBadge(badge),
-            unlocked: i.unlockedBadges.any((b) => b.id == badge.id),
+      _SectionTitle(
+        'Tous les badges',
+        actionLabel: 'Vue grille',
+        onAction: () => context.push('/badges'),
+      ),
+      if (filtered.isEmpty)
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: Text(
+              'Aucun badge dans ce filtre.',
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 13),
+            ),
+          ),
+        )
+      else
+        ...filtered.map(
+          (badge) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _BadgeProgressCard(
+              badge: badge,
+              progress: i.progressForBadge(badge),
+              unlocked: unlockedIds.contains(badge.id),
+            ),
           ),
         ),
-      ),
     ];
   }
 
@@ -368,13 +438,13 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const _SectionTitle('Répartition par genre', actionLabel: 'Voir tout'),
       _DonutLegendCard(data: i.genrePercents),
       const SizedBox(height: 14),
-      const _SectionTitle('Temps passé'),
+      const _SectionTitle('Durées des films renseignées'),
       const SizedBox(height: 10),
       _ActivityTimeGrid(insights: i),
       const SizedBox(height: 14),
-      const _SectionTitle('Séries en cours', actionLabel: 'Voir tout'),
+      const _SectionTitle('Séries archivées'),
       const SizedBox(height: 10),
-      _OngoingSeriesRow(items: i.ongoingSeries),
+      _ArchivedSeriesRow(items: i.archivedSeries),
     ];
   }
 }
@@ -397,85 +467,95 @@ class _ProgressionTabs extends StatelessWidget {
     ];
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF15181E),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFF2A2E35)),
+        color: context.palette.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: context.palette.isDark
+            ? Border.all(color: context.palette.border, width: 0.75)
+            : null,
       ),
-      child: Row(
-        children: tabs
-            .map(
-              (tab) => Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => onChanged(tab.$1),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      gradient: tab.$1 == value
-                          ? const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x6637181D), Color(0x66301015)],
-                            )
-                          : null,
-                      color: tab.$1 == value ? null : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        tab.$2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: tab.$1 == value
-                              ? AppColors.primary
-                              : AppColors.textSecondary,
-                          fontWeight: tab.$1 == value
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          fontSize: 11,
-                          height: 1.1,
-                        ),
-                      ),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final tab in tabs)
+            Semantics(
+              button: true,
+              selected: tab.$1 == value,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => onChanged(tab.$1),
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  constraints:
+                      const BoxConstraints(minHeight: 48, minWidth: 48),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: tab.$1 == value
+                        ? context.palette.ctaContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    tab.$2,
+                    style: TextStyle(
+                      color: tab.$1 == value
+                          ? context.palette.ctaContent
+                          : context.palette.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
                     ),
                   ),
                 ),
               ),
-            )
-            .toList(growable: false),
+            ),
+        ],
       ),
     );
   }
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, {this.actionLabel});
+  const _SectionTitle(this.title, {this.actionLabel, this.onAction});
   final String title;
   final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final label = actionLabel;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-              height: 1.15,
-            ),
+        Text(
+          title,
+          style: TextStyle(
+            color: context.palette.textPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+            height: 1.15,
           ),
         ),
-        if (actionLabel != null)
+        if (label != null && onAction != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(label),
+          ),
+        if (label != null &&
+            onAction == null &&
+            !label.toLowerCase().startsWith('voir '))
           Text(
-            actionLabel!,
-            style: const TextStyle(
-              color: AppColors.primary,
+            label,
+            style: TextStyle(
+              color: context.palette.textSecondary,
               fontWeight: FontWeight.w600,
               fontSize: 12,
               height: 1.2,
@@ -500,13 +580,9 @@ class _GlassCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF161A22), Color(0xFF13161D)],
-        ),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2A2E35)),
+        border: Border.all(color: context.palette.border),
         boxShadow: const [
           BoxShadow(
             color: Color(0x26000000),
@@ -527,7 +603,6 @@ class _IdentityHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final xp = NumberFormat.decimalPattern('fr_FR').format(insights.totalXp);
     final nextXp =
         NumberFormat.decimalPattern('fr_FR').format(insights.xpToNextLevel);
 
@@ -540,14 +615,12 @@ class _IdentityHeader extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2D313A), Color(0xFF181C24)],
-                  ),
+                  color: context.palette.surfaceVariant,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.person,
-                  color: AppColors.textPrimary,
+                  color: context.palette.textPrimary,
                   size: 22,
                 ),
               ),
@@ -556,34 +629,20 @@ class _IdentityHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            insights.username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.verified,
-                          color: AppColors.primary,
-                          size: 13,
-                        ),
-                      ],
+                    Text(
+                      insights.username,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        height: 1.15,
+                      ),
                     ),
                     const SizedBox(height: 1),
                     Text(
                       'Niveau ${insights.currentLevel}',
-                      style: const TextStyle(
-                        color: AppColors.primary,
+                      style: TextStyle(
+                        color: context.palette.primary,
                         fontWeight: FontWeight.w600,
                         fontSize: 11,
                         height: 1.1,
@@ -592,52 +651,89 @@ class _IdentityHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.accentGold,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '★ $xp XP',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 9),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 4,
-                    value: insights.levelProgress,
-                    backgroundColor: const Color(0xFF2A2A2F),
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(AppColors.primary),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
+              XpPill(xp: insights.totalXp),
               Text(
                 'Prochain : $nextXp XP',
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
-                  fontSize: 10,
-                  height: 1.1,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
+                  fontSize: 11,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              minHeight: 4,
+              value: insights.levelProgress,
+              backgroundColor: context.palette.surfaceVariant,
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(context.palette.primary),
+            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _AdaptivePair extends StatelessWidget {
+  const _AdaptivePair({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final large = MediaQuery.textScalerOf(context).scale(12) > 16;
+          if (large || constraints.maxWidth < 340) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [children[0], const SizedBox(height: 10), children[1]],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: children[0]),
+              const SizedBox(width: 10),
+              Expanded(child: children[1]),
+            ],
+          );
+        },
+      );
+}
+
+class _MetricGrid extends StatelessWidget {
+  const _MetricGrid({required this.maxColumns, required this.children});
+  final int maxColumns;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+        final minWidth = 76 * math.max(1, scale);
+        final columns = ((constraints.maxWidth + 8) / (minWidth + 8))
+            .floor()
+            .clamp(1, maxColumns);
+        final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final child in children) SizedBox(width: width, child: child),
+          ],
+        );
+      },
     );
   }
 }
@@ -647,57 +743,45 @@ class _MetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
-    this.iconColor = AppColors.primary,
+    this.iconColor,
   });
-
   final String label;
   final String value;
   final IconData icon;
-  final Color iconColor;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     return _GlassCard(
       padding: const EdgeInsets.all(9),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxHeight < 88;
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: compact ? 13 : 15, color: iconColor),
-              SizedBox(height: compact ? 3 : 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: compact ? 15 : 18,
-                    height: 1.05,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 76),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: iconColor ?? context.palette.primary),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: TextStyle(
+                color: context.palette.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+                height: 1.1,
               ),
-              SizedBox(height: compact ? 1 : 2),
-              Text(
-                label,
-                style: TextStyle(
-                  color: AppColors.textTertiary,
-                  fontSize: compact ? 9 : 10,
-                  height: 1.1,
-                ),
-                maxLines: compact ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: context.palette.textTertiary,
+                fontSize: 11,
+                height: 1.15,
               ),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -709,16 +793,11 @@ class _OverviewStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.05,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
-          label: 'Films vus',
+          label: 'Films archivés',
           value: '${insights.movies}',
           icon: Icons.movie_creation_outlined,
         ),
@@ -726,43 +805,50 @@ class _OverviewStatsGrid extends StatelessWidget {
           label: 'Séries',
           value: '${insights.series}',
           icon: Icons.live_tv_outlined,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
           label: 'Animes',
           value: '${insights.anime}',
           icon: Icons.animation_outlined,
-          iconColor: const Color(0xFFB0BEC5),
+          iconColor: context.palette.statSlate,
         ),
         _MetricCard(
           label: 'Mangas',
           value: '${insights.manga}',
           icon: Icons.menu_book_outlined,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Comics',
           value: '${insights.comics}',
           icon: Icons.book_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
-          label: 'Temps',
+          label: 'Durée films',
           value: insights.totalTimeText,
           icon: Icons.schedule,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
+        if (insights.unknownWatchCount > 0)
+          _MetricCard(
+            label: 'État à préciser',
+            value: '${insights.unknownWatchCount}',
+            icon: Icons.help_outline,
+            iconColor: context.palette.textSecondary,
+          ),
         _MetricCard(
-          label: 'Note',
+          label: 'Note catalogue',
           value: insights.avgRatingText,
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
         _MetricCard(
           label: 'Favoris',
           value: '${insights.favorites}',
           icon: Icons.favorite_border,
-          iconColor: const Color(0xFFFF2B4B),
+          iconColor: context.palette.statPink,
         ),
       ],
     );
@@ -775,16 +861,11 @@ class _StatisticsTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      crossAxisCount: 5,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 0.88,
+    return _MetricGrid(
+      maxColumns: 5,
       children: [
         _MetricCard(
-          label: 'Temps total',
+          label: 'Durée films',
           value: insights.totalTimeText,
           icon: Icons.access_time,
         ),
@@ -792,25 +873,25 @@ class _StatisticsTopGrid extends StatelessWidget {
           label: 'Jours actifs',
           value: '${insights.activeDays}',
           icon: Icons.calendar_today,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
-          label: 'Contenus vus',
-          value: '${insights.totalItems}',
+          label: 'Visionnés déclarés',
+          value: '${insights.watchedCount}',
           icon: Icons.play_circle_outline,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
-          label: 'Note moyenne',
+          label: 'Note catalogue',
           value: insights.avgRatingText,
           icon: Icons.auto_graph,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Favoris',
           value: '${insights.favorites}',
           icon: Icons.favorite_border,
-          iconColor: const Color(0xFFFF2B4B),
+          iconColor: context.palette.statPink,
         ),
       ],
     );
@@ -823,37 +904,33 @@ class _GoalsTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'En cours',
           value: '${insights.activeGoals.length}',
           icon: Icons.gps_fixed,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Terminés',
           value: '${insights.completedGoals.length}',
           icon: Icons.check_circle_outline,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
-          label: 'Récompenses',
-          value: '${insights.completedGoals.length}',
+          label: 'À confirmer',
+          value:
+              '${insights.activeGoals.where((goal) => !goal.isVerified).length}',
           icon: Icons.emoji_events_outlined,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
         _MetricCard(
-          label: 'XP gagnés',
+          label: 'XP total',
           value: insights.totalXpText,
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
       ],
     );
@@ -866,37 +943,32 @@ class _BadgesTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'Obtenus',
           value: '${insights.unlockedBadges.length}',
           icon: Icons.star_border,
-          iconColor: AppColors.accentGold,
+          iconColor: context.palette.accentGold,
         ),
         _MetricCard(
           label: 'En cours',
           value: '${insights.inProgressBadges.length}',
           icon: Icons.workspace_premium_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
         _MetricCard(
           label: 'Rares',
           value: '${insights.rareCount}',
           icon: Icons.diamond_outlined,
-          iconColor: const Color(0xFF2D8CFF),
+          iconColor: context.palette.statBlue,
         ),
         _MetricCard(
           label: 'Légendaires',
           value: '${insights.legendaryCount}',
           icon: Icons.emoji_events_outlined,
-          iconColor: const Color(0xFFF44336),
+          iconColor: context.palette.statRed,
         ),
       ],
     );
@@ -909,13 +981,8 @@ class _ActivityTimeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'Total',
@@ -926,19 +993,19 @@ class _ActivityTimeGrid extends StatelessWidget {
           label: 'Ce mois',
           value: insights.monthTimeText,
           icon: Icons.calendar_month,
-          iconColor: const Color(0xFFFF9800),
+          iconColor: context.palette.statOrange,
         ),
         _MetricCard(
           label: 'Semaine',
           value: insights.weekTimeText,
           icon: Icons.insights,
-          iconColor: const Color(0xFF4CD964),
+          iconColor: context.palette.statGreen,
         ),
         _MetricCard(
           label: 'Aujourd\'hui',
           value: insights.todayTimeText,
           icon: Icons.timer_outlined,
-          iconColor: const Color(0xFF9C27FF),
+          iconColor: context.palette.statPurple,
         ),
       ],
     );
@@ -955,7 +1022,12 @@ class _LineCard extends StatelessWidget {
       child: SizedBox(
         height: 180,
         child: CustomPaint(
-          painter: _LineChartPainter(values),
+          painter: _LineChartPainter(
+            values,
+            context.palette.primary,
+            context.palette.border,
+            context.palette.textPrimary,
+          ),
           child: const SizedBox.expand(),
         ),
       ),
@@ -964,9 +1036,12 @@ class _LineCard extends StatelessWidget {
 }
 
 class _LineChartPainter extends CustomPainter {
-  _LineChartPainter(this.values);
+  _LineChartPainter(this.values, this.accent, this.gridColor, this.ringColor);
 
   final List<int> values;
+  final Color accent;
+  final Color gridColor;
+  final Color ringColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -982,7 +1057,7 @@ class _LineChartPainter extends CustomPainter {
     });
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF2A2A2F)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i < 5; i++) {
       final y = i * (size.height / 4);
@@ -1000,15 +1075,18 @@ class _LineChartPainter extends CustomPainter {
     canvas.drawPath(
       area,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x66E50914), Color(0x00E50914)],
+          colors: [
+            accent.withValues(alpha: 0.4),
+            accent.withValues(alpha: 0),
+          ],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
     final linePaint = Paint()
-      ..color = AppColors.primary
+      ..color = accent
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
 
@@ -1018,18 +1096,21 @@ class _LineChartPainter extends CustomPainter {
     }
     canvas.drawPath(line, linePaint);
 
-    final white = Paint()..color = Colors.white;
-    final red = Paint()..color = AppColors.primary;
+    final ring = Paint()..color = ringColor;
+    final red = Paint()..color = accent;
     for (final point in points) {
       canvas
-        ..drawCircle(point, 3.2, white)
+        ..drawCircle(point, 3.2, ring)
         ..drawCircle(point, 2.3, red);
     }
   }
 
   @override
   bool shouldRepaint(covariant _LineChartPainter oldDelegate) {
-    return oldDelegate.values != values;
+    return oldDelegate.values != values ||
+        oldDelegate.accent != accent ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.ringColor != ringColor;
   }
 }
 
@@ -1037,17 +1118,9 @@ class _DonutLegendCard extends StatelessWidget {
   const _DonutLegendCard({required this.data});
   final List<RankValue> data;
 
-  static const _colors = [
-    Color(0xFFE53935),
-    Color(0xFFFB8C00),
-    Color(0xFF43A047),
-    Color(0xFF1E88E5),
-    Color(0xFF8E24AA),
-    Color(0xFF78909C),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette.chartPalette;
     return _GlassCard(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1058,7 +1131,8 @@ class _DonutLegendCard extends StatelessWidget {
             child: CustomPaint(
               painter: _DonutPainter(
                 data.map((e) => e.value).toList(growable: false),
-                _colors,
+                colors,
+                context.palette.surfaceVariant,
               ),
               child: const SizedBox.expand(),
             ),
@@ -1067,41 +1141,41 @@ class _DonutLegendCard extends StatelessWidget {
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(data.length, (index) {
-                final value = data[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: _colors[index % _colors.length],
-                          borderRadius: BorderRadius.circular(999),
-                        ),
+              final value = data[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors[index % colors.length],
+                        borderRadius: BorderRadius.circular(999),
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          value.label,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 11,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        '${value.value.round()}%',
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        value.label,
+                        style: TextStyle(
+                          color: context.palette.textSecondary,
                           fontSize: 11,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                  ),
-                );
-              }),
+                    ),
+                    Text(
+                      '${value.value.round()}%',
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ),
         ],
       ),
@@ -1110,9 +1184,10 @@ class _DonutLegendCard extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.values, this.colors);
+  _DonutPainter(this.values, this.colors, this.trackColor);
   final List<double> values;
   final List<Color> colors;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1131,7 +1206,7 @@ class _DonutPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 20
-          ..color = const Color(0xFF2A2A2F),
+          ..color = trackColor,
       );
       return;
     }
@@ -1155,7 +1230,9 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) {
-    return oldDelegate.values != values || oldDelegate.colors != colors;
+    return oldDelegate.values != values ||
+        oldDelegate.colors != colors ||
+        oldDelegate.trackColor != trackColor;
   }
 }
 
@@ -1167,13 +1244,16 @@ class _YearCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 96,
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        96 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: selected ? AppColors.primary : const Color(0xFF2A2A2F),
+          color: selected ? context.palette.primary : context.palette.border,
         ),
       ),
       child: Column(
@@ -1181,8 +1261,8 @@ class _YearCard extends StatelessWidget {
         children: [
           Text(
             '${item.year}',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1190,7 +1270,7 @@ class _YearCard extends StatelessWidget {
           Text(
             '${item.count} contenus',
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
         ],
       ),
@@ -1211,8 +1291,8 @@ class _BarsCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1228,8 +1308,8 @@ class _BarsCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           entry.label,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
                             fontSize: 12,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -1237,8 +1317,8 @@ class _BarsCard extends StatelessWidget {
                       ),
                       Text(
                         entry.value.toStringAsFixed(0),
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 11,
                         ),
                       ),
@@ -1249,10 +1329,18 @@ class _BarsCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                     child: LinearProgressIndicator(
                       minHeight: 6,
-                      value: (entry.value / 100).clamp(0.0, 1.0),
-                      backgroundColor: const Color(0xFF2A2A2F),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primary,
+                      value: (entry.value /
+                              math.max(
+                                1,
+                                data.fold<double>(
+                                  0,
+                                  (max, entry) => math.max(max, entry.value),
+                                ),
+                              ))
+                          .clamp(0.0, 1.0),
+                      backgroundColor: context.palette.surfaceVariant,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        context.palette.primary,
                       ),
                     ),
                   ),
@@ -1292,15 +1380,15 @@ class _WeekBarsCard extends StatelessWidget {
                     Container(
                       height: 70 * ratio + 8,
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: context.palette.primary,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       dayLabels[index],
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
                         fontSize: 10,
                       ),
                     ),
@@ -1319,16 +1407,9 @@ class _HeatmapCard extends StatelessWidget {
   const _HeatmapCard({required this.weeks});
   final List<List<int>> weeks;
 
-  static const _palette = [
-    Color(0xFF1E2127),
-    Color(0xFF5A1A1A),
-    Color(0xFF822020),
-    Color(0xFFB42B2B),
-    Color(0xFFE50914),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final heatmapColors = context.palette.heatmapPalette;
     return _GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1349,7 +1430,8 @@ class _HeatmapCard extends StatelessWidget {
                                     margin:
                                         const EdgeInsets.symmetric(vertical: 1),
                                     decoration: BoxDecoration(
-                                      color: _palette[intensity.clamp(0, 4)],
+                                      color:
+                                          heatmapColors[intensity.clamp(0, 4)],
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
@@ -1364,9 +1446,9 @@ class _HeatmapCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Faible → Forte activité',
-            style: TextStyle(color: AppColors.textTertiary, fontSize: 11),
+            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -1381,12 +1463,15 @@ class _GoalMiniCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 230,
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        230 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2A2A2F)),
+        border: Border.all(color: context.palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1395,16 +1480,18 @@ class _GoalMiniCard extends StatelessWidget {
             goal.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            '${goal.current}/${goal.target} • ${goal.periodLabel}',
+            goal.isVerified
+                ? '${goal.current}/${goal.target} • ${goal.periodLabel}'
+                : 'Progression non actualisée',
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
           const SizedBox(height: 7),
           ClipRRect(
@@ -1412,9 +1499,9 @@ class _GoalMiniCard extends StatelessWidget {
             child: LinearProgressIndicator(
               minHeight: 6,
               value: goal.progress,
-              backgroundColor: const Color(0xFF2A2A2F),
+              backgroundColor: context.palette.surfaceVariant,
               valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  AlwaysStoppedAnimation<Color>(context.palette.primary),
             ),
           ),
         ],
@@ -1427,13 +1514,14 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({required this.goal});
   final GoalProgress goal;
 
-  Color _goalColor(String title) {
+  Color _goalColor(BuildContext context, String title) {
+    final p = context.palette;
     final lower = title.toLowerCase();
-    if (lower.contains('anime')) return const Color(0xFFFF9800);
-    if (lower.contains('manga')) return const Color(0xFF4CD964);
-    if (lower.contains('série')) return const Color(0xFF2D8CFF);
-    if (lower.contains('note')) return const Color(0xFF9C27FF);
-    return AppColors.primary;
+    if (lower.contains('anime')) return p.statOrange;
+    if (lower.contains('manga')) return p.statGreen;
+    if (lower.contains('série')) return p.statBlue;
+    if (lower.contains('note')) return p.statPurple;
+    return p.primary;
   }
 
   IconData _goalIcon(String title) {
@@ -1447,7 +1535,7 @@ class _GoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = _goalColor(goal.title);
+    final accent = _goalColor(context, goal.title);
 
     return _GlassCard(
       child: Row(
@@ -1468,16 +1556,18 @@ class _GoalCard extends StatelessWidget {
               children: [
                 Text(
                   goal.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${goal.current}/${goal.target} • ${goal.periodLabel}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  goal.isVerified
+                      ? '${goal.current}/${goal.target} • ${goal.periodLabel}'
+                      : 'Progression non actualisée',
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1487,31 +1577,36 @@ class _GoalCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     minHeight: 6,
                     value: goal.progress,
-                    backgroundColor: const Color(0xFF2A2A2F),
+                    backgroundColor: context.palette.surfaceVariant,
                     valueColor: AlwaysStoppedAnimation<Color>(accent),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Text(
-                'Récompense',
-                style: TextStyle(color: AppColors.textTertiary, fontSize: 11),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '★ ${goal.rewardXp} XP',
-                style: const TextStyle(
-                  color: AppColors.accentGold,
-                  fontWeight: FontWeight.w700,
+          if (goal.rewardXp != null) ...[
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  'Récompense',
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  '★ ${goal.rewardXp} XP',
+                  style: TextStyle(
+                    color: context.palette.accentGold,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1527,21 +1622,24 @@ class _GoalDoneCard extends StatelessWidget {
     return _GlassCard(
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: AppColors.accentGreen),
+          Icon(Icons.check_circle, color: context.palette.accentGreen),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '${goal.title} • +${goal.rewardXp} XP',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              goal.rewardXp == null
+                  ? goal.title
+                  : '${goal.title} • +${goal.rewardXp} XP',
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
           Text(
             'Terminé',
-            style:
-                TextStyle(color: AppColors.accentGreen.withValues(alpha: 0.9)),
+            style: TextStyle(
+              color: context.palette.accentGreen.withValues(alpha: 0.9),
+            ),
           ),
         ],
       ),
@@ -1553,17 +1651,16 @@ class _RewardShopRow extends StatelessWidget {
   const _RewardShopRow();
 
   static const _items = [
-    ('�', 'Titre exclusif', 'Maître Cinéphile', 2000),
-    ('🟪', 'Cadre de profil', 'Édition Otaku', 1500),
-    ('�', 'Thème d\'app', 'Rouge Sombre', 1000),
-    ('⚡', 'Boost XP', '+20% pendant 7j', 700),
-    ('☁️', 'Sauvegarde cloud', '30 jours premium', 1800),
+    (Icons.emoji_events_outlined, 'Titre exclusif', 'Maître Cinéphile'),
+    (Icons.account_circle_outlined, 'Cadre de profil', 'Édition Otaku'),
+    (Icons.palette_outlined, 'Thème d’app', 'Rouge Sombre'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 138,
+      height:
+          138 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _items.length,
@@ -1571,22 +1668,29 @@ class _RewardShopRow extends StatelessWidget {
         itemBuilder: (_, index) {
           final item = _items[index];
           return Container(
-            width: 150,
+            width: math.min(
+              MediaQuery.sizeOf(context).width - 32,
+              150 *
+                  math.max(
+                    1,
+                    MediaQuery.textScalerOf(context).scale(12) / 12,
+                  ),
+            ),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2A2A2F)),
+              border: Border.all(color: context.palette.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.$1, style: const TextStyle(fontSize: 22)),
+                Icon(item.$1, color: context.palette.textSecondary, size: 22),
                 const SizedBox(height: 6),
                 Text(
                   item.$2,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
@@ -1596,8 +1700,8 @@ class _RewardShopRow extends StatelessWidget {
                   item.$3,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 11,
                   ),
                 ),
@@ -1606,14 +1710,14 @@ class _RewardShopRow extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0E1015),
+                    color: context.palette.surface,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0xFF2A2E35)),
+                    border: Border.all(color: context.palette.border),
                   ),
                   child: Text(
-                    '★ ${item.$4} XP',
-                    style: const TextStyle(
-                      color: AppColors.accentGold,
+                    'Concept',
+                    style: TextStyle(
+                      color: context.palette.accentGold,
                       fontWeight: FontWeight.w700,
                       fontSize: 11,
                     ),
@@ -1637,13 +1741,16 @@ class _BadgeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 130,
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        130 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF171A20),
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: unlocked ? AppColors.primary : const Color(0xFF2A2A2F),
+          color: unlocked ? context.palette.primary : context.palette.border,
         ),
       ),
       child: Column(
@@ -1653,15 +1760,17 @@ class _BadgeTile extends StatelessWidget {
             unlocked
                 ? Icons.workspace_premium_rounded
                 : Icons.workspace_premium_outlined,
-            color: unlocked ? AppColors.primary : AppColors.textTertiary,
+            color: unlocked
+                ? context.palette.primary
+                : context.palette.textTertiary,
           ),
           const SizedBox(height: 8),
           Text(
             badge.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.palette.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1669,7 +1778,7 @@ class _BadgeTile extends StatelessWidget {
           Text(
             badge.rarity.displayName,
             style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
         ],
       ),
@@ -1677,37 +1786,53 @@ class _BadgeTile extends StatelessWidget {
   }
 }
 
+/// Filtres de badges fonctionnels — réf. Kotlin `BadgeFilter`
+/// (Tous / Débloqués / En cours / Rares+).
 class _BadgesFilterChips extends StatelessWidget {
-  const _BadgesFilterChips();
+  const _BadgesFilterChips({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const chips = ['Tous', 'Débloqués', 'En cours', 'Rares+'];
 
   @override
   Widget build(BuildContext context) {
-    const chips = ['Tous', 'Communs', 'Rares', 'Épiques', 'Légendaires'];
     return SizedBox(
-      height: 38,
+      height: 48 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: chips.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
           final chip = chips[index];
-          final selected = chip == 'Tous';
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.primary.withValues(alpha: 0.16)
-                  : const Color(0xFF171A20),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: selected ? AppColors.primary : const Color(0xFF2A2A2F),
+          final selected = chip == value;
+          return GestureDetector(
+            onTap: () => onChanged(chip),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              decoration: BoxDecoration(
+                color: selected
+                    ? context.palette.primary.withValues(alpha: 0.16)
+                    : context.palette.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: selected
+                      ? context.palette.primary
+                      : context.palette.border,
+                ),
               ),
-            ),
-            child: Text(
-              chip,
-              style: TextStyle(
-                color: selected ? AppColors.primary : AppColors.textSecondary,
-                fontWeight: FontWeight.w500,
+              child: Text(
+                chip,
+                style: TextStyle(
+                  color: selected
+                      ? context.palette.primary
+                      : context.palette.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           );
@@ -1725,7 +1850,7 @@ class _BadgeProgressCard extends StatelessWidget {
   });
 
   final BadgeEntity badge;
-  final double progress;
+  final double? progress;
   final bool unlocked;
 
   @override
@@ -1735,7 +1860,9 @@ class _BadgeProgressCard extends StatelessWidget {
         children: [
           Icon(
             unlocked ? Icons.verified : Icons.workspace_premium_outlined,
-            color: unlocked ? AppColors.accentGreen : AppColors.textSecondary,
+            color: unlocked
+                ? context.palette.accentGreen
+                : context.palette.textSecondary,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1744,38 +1871,46 @@ class _BadgeProgressCard extends StatelessWidget {
               children: [
                 Text(
                   badge.name,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   badge.description,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
                 const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
-                    value: progress,
-                    backgroundColor: const Color(0xFF2A2A2F),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      unlocked ? AppColors.accentGreen : AppColors.primary,
+                if (progress != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 6,
+                      value: progress,
+                      backgroundColor: context.palette.surfaceVariant,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        unlocked
+                            ? context.palette.accentGreen
+                            : context.palette.primary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            '${(progress * 100).round()}%',
-            style: const TextStyle(color: AppColors.textTertiary),
+          Flexible(
+            child: Text(
+              progress == null
+                  ? 'Non confirmé'
+                  : '${(progress! * 100).round()}%',
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 11),
+            ),
           ),
         ],
       ),
@@ -1796,12 +1931,12 @@ class _AiRecommendationCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.16),
+              color: context.palette.primary.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.psychology_alt_outlined,
-              color: AppColors.primary,
+              color: context.palette.primary,
             ),
           ),
           const SizedBox(width: 10),
@@ -1811,16 +1946,16 @@ class _AiRecommendationCard extends StatelessWidget {
               children: [
                 Text(
                   rec.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   rec.description,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -1828,7 +1963,7 @@ class _AiRecommendationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(rec.priority, style: const TextStyle(color: AppColors.primary)),
+          Text(rec.priority, style: TextStyle(color: context.palette.primary)),
         ],
       ),
     );
@@ -1848,26 +1983,27 @@ class _ActivityCard extends StatelessWidget {
     return 'Il y a ${diff.inDays}j';
   }
 
-  (Color, IconData) _accentForSubtitle(String subtitle) {
+  (Color, IconData) _accentForSubtitle(BuildContext context, String subtitle) {
+    final p = context.palette;
     final value = subtitle.toLowerCase();
     if (value.contains('review') || value.contains('comment')) {
-      return (const Color(0xFFFF9800), Icons.chat_bubble_outline);
+      return (p.statOrange, Icons.chat_bubble_outline);
     }
     if (value.contains('termin')) {
-      return (const Color(0xFF27D34D), Icons.check);
+      return (p.statGreen, Icons.check);
     }
     if (value.contains('favoris')) {
-      return (const Color(0xFF9C27FF), Icons.favorite_outline);
+      return (p.statPurple, Icons.favorite_outline);
     }
     if (value.contains('liste')) {
-      return (const Color(0xFF2D8CFF), Icons.add);
+      return (p.statBlue, Icons.add);
     }
-    return (AppColors.primary, Icons.play_arrow);
+    return (p.primary, Icons.play_arrow);
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accentForSubtitle(event.subtitle);
+    final accent = _accentForSubtitle(context, event.subtitle);
 
     return _GlassCard(
       child: Row(
@@ -1877,17 +2013,20 @@ class _ActivityCard extends StatelessWidget {
             height: 60,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF2A2F39), Color(0xFF171B22)],
+                colors: [
+                  context.palette.surfaceVariant,
+                  context.palette.surface,
+                ],
               ),
             ),
             alignment: Alignment.center,
             child: Text(
               event.title.isNotEmpty ? event.title[0].toUpperCase() : '•',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.palette.textPrimary,
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
               ),
@@ -1910,26 +2049,29 @@ class _ActivityCard extends StatelessWidget {
               children: [
                 Text(
                   event.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   event.subtitle,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _timeAgo(event.date),
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            _timeAgo(event.date),
-            style: const TextStyle(color: AppColors.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -1937,38 +2079,45 @@ class _ActivityCard extends StatelessWidget {
   }
 }
 
-class _OngoingSeriesRow extends StatelessWidget {
-  const _OngoingSeriesRow({required this.items});
+class _ArchivedSeriesRow extends StatelessWidget {
+  const _ArchivedSeriesRow({required this.items});
   final List<CollectionItemEntity> items;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return const _GlassCard(
+      return _GlassCard(
         child: Text(
-          'Aucune série en cours pour le moment.',
-          style: TextStyle(color: AppColors.textSecondary),
+          'Aucune série archivée pour le moment.',
+          style: TextStyle(color: context.palette.textSecondary),
         ),
       );
     }
 
     return SizedBox(
-      height: 122,
+      height:
+          122 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
           final item = items[index];
-          final progress = ((item.content?.episodeCount ?? 24) % 16 + 4) / 20;
 
           return Container(
-            width: 186,
+            width: math.min(
+              MediaQuery.sizeOf(context).width - 32,
+              186 *
+                  math.max(
+                    1,
+                    MediaQuery.textScalerOf(context).scale(12) / 12,
+                  ),
+            ),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFF171A20),
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2A2A2F)),
+              border: Border.all(color: context.palette.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1981,10 +2130,13 @@ class _OngoingSeriesRow extends StatelessWidget {
                       height: 36,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(6),
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xFF2B313A), Color(0xFF161A20)],
+                          colors: [
+                            context.palette.surfaceVariant,
+                            context.palette.surface,
+                          ],
                         ),
                       ),
                     ),
@@ -1994,20 +2146,25 @@ class _OngoingSeriesRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item.content?.title ?? 'Série #${item.contentId}',
+                            item.title.isNotEmpty
+                                ? item.title
+                                : item.content?.title ??
+                                    'Série #${item.contentId}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: context.palette.textPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 12,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'S${item.content?.seasonCount ?? 1} · Épisode ${item.content?.episodeCount ?? '--'}',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            item.content?.episodeCount != null
+                                ? '${item.content!.episodeCount} épisodes au catalogue'
+                                : 'Épisodes non renseignés',
+                            style: TextStyle(
+                              color: context.palette.textSecondary,
                               fontSize: 10,
                             ),
                           ),
@@ -2017,22 +2174,11 @@ class _OngoingSeriesRow extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 5,
-                    backgroundColor: const Color(0xFF2A2A2F),
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(AppColors.primary),
-                  ),
-                ),
-                const SizedBox(height: 6),
                 Text(
-                  '${(progress * 100).round()}%',
+                  'Progression non renseignée',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    color: AppColors.textTertiary,
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
                     fontSize: 11,
                   ),
                 ),
@@ -2041,6 +2187,143 @@ class _OngoingSeriesRow extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Entrée vers le Quiz Studio — réf. Kotlin `QuizAnalyticsCard`.
+class _QuizStudioCard extends StatelessWidget {
+  const _QuizStudioCard({required this.insights});
+
+  final ProgressionInsights insights;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = insights;
+    return _GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.quiz_outlined,
+                color: context.palette.accentPurple,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Quiz Studio',
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  !i.quizHistoryConfirmed
+                      ? 'Historique non actualisé'
+                      : i.quizAttemptsCount == 0
+                          ? (i.availableQuizCount == null
+                              ? 'Catalogue non actualisé'
+                              : '${i.availableQuizCount} quiz au catalogue')
+                          : '${i.quizAttemptsCount} terminés • Précision ${i.quizAverageScore}%',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Joués',
+                  value:
+                      i.quizHistoryConfirmed ? '${i.quizAttemptsCount}' : '—',
+                ),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Moyenne',
+                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0
+                      ? '—'
+                      : '${i.quizAverageScore}%',
+                ),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Record',
+                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0
+                      ? '—'
+                      : '${i.quizBestScore}%',
+                ),
+              ),
+              Expanded(
+                child: _QuizMetric(
+                  label: 'Solides',
+                  value: i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.palette.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => context.push('/quiz'),
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: const Text(
+                'Ouvrir le Quiz Studio',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuizMetric extends StatelessWidget {
+  const _QuizMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            color: context.palette.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
+        ),
+      ],
     );
   }
 }

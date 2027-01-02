@@ -55,21 +55,21 @@ class BadgeEntity extends Equatable {
     BadgeEntity(
       id: 'first_watch',
       name: 'Premier Pas',
-      description: 'Ajoute ton premier contenu à ta collection',
+      description: 'Enregistre ton premier contenu vu',
       iconPath: 'assets/badges/first_watch.png',
       xpBonus: 10,
     ),
     BadgeEntity(
       id: 'cinema_explorer',
       name: 'Explorateur',
-      description: 'Ajoute 5 films à ta collection',
+      description: 'Enregistre 5 films vus',
       iconPath: 'assets/badges/explorer.png',
       xpBonus: 25,
     ),
     BadgeEntity(
       id: 'anime_starter',
       name: 'Otaku Débutant',
-      description: 'Ajoute ton premier anime',
+      description: 'Enregistre ton premier anime vu',
       iconPath: 'assets/badges/anime_starter.png',
       xpBonus: 15,
     ),
@@ -104,7 +104,7 @@ class BadgeEntity extends Equatable {
     BadgeEntity(
       id: '100_collection_club',
       name: 'Club des 100',
-      description: 'Atteins 100 items dans ta collection',
+      description: 'Enregistre 100 contenus vus',
       iconPath: 'assets/badges/100_club.png',
       rarity: BadgeRarity.rare,
       xpBonus: 150,
@@ -138,7 +138,7 @@ class BadgeEntity extends Equatable {
     BadgeEntity(
       id: '500_collection_club',
       name: 'Club des 500',
-      description: 'Atteins 500 items dans ta collection',
+      description: 'Enregistre 500 contenus vus',
       iconPath: 'assets/badges/500_club.png',
       rarity: BadgeRarity.epic,
       xpBonus: 400,
@@ -146,7 +146,7 @@ class BadgeEntity extends Equatable {
     BadgeEntity(
       id: 'genre_diversifier',
       name: 'Diversificateur',
-      description: 'Collectionne dans 15 genres différents',
+      description: 'Succès envisagé, pas encore actif',
       iconPath: 'assets/badges/diversifier.png',
       rarity: BadgeRarity.epic,
       xpBonus: 250,
@@ -156,7 +156,7 @@ class BadgeEntity extends Equatable {
     BadgeEntity(
       id: 'legendary_collector',
       name: 'Collectionneur Légendaire',
-      description: 'Atteins 1000 items dans ta collection',
+      description: 'Enregistre 1000 contenus vus',
       iconPath: 'assets/badges/legendary.png',
       rarity: BadgeRarity.legendary,
       xpBonus: 1000,

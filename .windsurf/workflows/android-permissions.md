@@ -19,7 +19,7 @@ Contains:
 - SDK versions (min: 21, target: 34)
 - Firebase services configuration
 - WorkManager initialization
-- Security flags (cleartext disabled, backup enabled)
+- Security flags (cleartext disabled, Android backup disabled with `android:allowBackup="false"`)
 
 ### 2. Network Security Config
 Location: `android/app/src/main/res/xml/network_security_config.xml`
@@ -28,13 +28,15 @@ Location: `android/app/src/main/res/xml/network_security_config.xml`
 - Domain-specific certificate pinning
 - Debug overrides (remove in production)
 
-### 3. Backup Configuration
+### 3. Android Backup — Disabled
 
-**Legacy (Android 6-11):**
-`android/app/src/main/res/xml/backup_descriptor.xml`
+Android application backup and device-to-device data transfer are disabled in
+`android/app/src/main/AndroidManifest.xml` through
+`android:allowBackup="false"`.
 
-**Modern (Android 12+):**
-`android/app/src/main/res/xml/data_extraction_rules.xml`
+No `backup_descriptor.xml` or `data_extraction_rules.xml` is used or required.
+Do not reintroduce backup XML resources unless backup is explicitly re-enabled
+and the policy is reviewed for authentication-token confidentiality.
 
 ## Quick Commands
 
@@ -114,7 +116,7 @@ Before production release:
 
 - [ ] Remove `debug-overrides` from `network_security_config.xml`
 - [ ] Set `cleartextTrafficPermitted="false"` everywhere
-- [ ] Verify no sensitive data in backups
+- [x] Android backup disabled via `android:allowBackup="false"`
 - [ ] Remove unused permissions
 - [ ] Test on Android 10, 11, 12, 13, 14
 
@@ -125,10 +127,10 @@ Before production release:
 2. Request runtime permission if Android 6+
 3. Check if permission is granted: `Settings > Apps > Collect Story > Permissions`
 
-### Backup not working
-1. Check Google account is configured on device
-2. Verify `android:allowBackup="true"`
-3. Check `data_extraction_rules.xml` for Android 12+
+### Backup disabled
+
+Android backup is intentionally disabled by `android:allowBackup="false"` in
+the main manifest. No backup XML descriptor is configured.
 
 ### Network errors on Android 10+
 1. Check `network_security_config.xml` includes your domain

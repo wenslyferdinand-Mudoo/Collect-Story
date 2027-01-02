@@ -1,279 +1,120 @@
-# Collect Story - Backend Deployment Guide
+# Collect Story — backend QA and deployment gates
 
-## 🚀 Quick Start (Windows)
+**Current status: private preproduction, NO-GO for deployment.** The candidate
+has been tested using synthetic data and isolated Firebase emulators. No real
+backend, signed application, canonical shared Firebase project/database or
+production rules are certified by this document.
 
-### 1. Configure Environment Variables
+## 1. Local QA environment
 
-Copy the example environment file and configure it:
-
+Use the approved Linux x86_64 CPython 3.11.18 dependency lock:
 ```bash
-copy .env.example .env
-```
-
-Edit `.env` with your actual values:
-
-**Required Variables:**
-```env
-# Firebase Admin SDK (from Firebase Console)
-FIREBASE_PROJECT_ID=your_project_id
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@yourproject.iam.gserviceaccount.com
-
-# JWT Secret (generate with: openssl rand -hex 32)
-JWT_SECRET=your_super_secure_random_key_min_32_chars
-
-# Internal API Key for Flutter communication
-INTERNAL_API_KEY=your_internal_api_key_here
-
-# TMDb API (from https://www.themoviedb.org/settings/api)
-TMDB_API_KEY=your_tmdb_api_key
-TMDB_READ_ACCESS_TOKEN=your_tmdb_read_token
-```
-
-### 2. Get Firebase Admin SDK Credentials
-
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Select your project
-3. Go to Project Settings → Service Accounts
-4. Click "Generate new private key"
-5. Save the JSON file
-6. Extract `private_key`, `client_email`, and `project_id` for `.env`
-
-### 3. Install Dependencies
-
-**Option A: Using start script (Recommended)**
-```bash
-start_server.bat
-```
-
-**Option B: Manual installation**
-```bash
-# Create virtual environment
+cd backend
 python -m venv venv
-
-# Activate it
-venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
+source venv/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r requirements-linux.lock
+python -m pip check
 ```
 
-### 4. Start the Server
+On Windows, the existing start_server.bat and direct requirements are not
+equivalent to the verified Linux lock. They are not a deployment procedure.
+For QA use synthetic settings and local loopback only; never run tests against
+real collections or existing accounts.
 
-**Development mode (with auto-reload):**
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
+The root CI definition documents the complete isolated integration command:
+`ENV=testing`, a dedicated `demo-` project, `FIRESTORE_DATABASE_ID=default`,
+loopback `FIRESTORE_EMULATOR_HOST` and `FIREBASE_AUTH_EMULATOR_HOST`, a
+throwaway locally generated service-account key, and all five existing
+`RUN_*_EMULATOR` flags. The root README describes the Firebase rules command.
+Use Node 24.24.0, Temurin 25 and the locked Firebase CLI for these emulator
+jobs; Android has its own toolchain.
 
-**Production mode:**
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4
-```
+## 2. Configuration and secrets
 
-### 5. Verify Deployment
+The backend's `.env.example` lists placeholder settings. Real values are
+server-only, supplied via an approved secret store or secure environment
+injection. Do not commit, print, transmit, concatenate into a CLI command, or
+embed API keys, Admin credentials, database credentials or JWT secrets in
+the client. No real credentials are necessary for synthetic QA.
 
-The server should be running at:
-- API Base: http://localhost:8000
-- Swagger Docs: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-- Health Check: http://localhost:8000/health
+Required configuration fields in current code: JWT_SECRET (32+ random
+characters), INTERNAL_API_KEY, DATABASE_URL (legacy required field; SQL storage
+is not demonstrated), FIREBASE_PROJECT_ID, FIREBASE_PRIVATE_KEY,
+FIREBASE_CLIENT_EMAIL, TMDB_API_KEY and YOUTUBE_API_KEY. The exact named
+database and provider authorization are separate release decisions. Do not
+provision PostgreSQL or run Alembic from old instructions.
 
-## 🧪 Test Authentication Flow
+Production must explicitly set ENV=production, DEBUG=false, TRUSTED_HOSTS, ALLOWED_ORIGINS,
+REDIS_URL, RATE_LIMIT_STORAGE_BACKEND=redis and
+RATE_LIMIT_REDIS_FALLBACK=false. TRUSTED_HOSTS requires approved exact hostnames
+(no wildcard or implicit brand domain); ALLOWED_ORIGINS requires approved HTTPS
+origins, or an explicitly empty value for native-only clients. A missing or
+invalid HTTP policy fails closed, and readiness reports 503. Trusted proxy headers remain OFF unless the
+actual ingress topology and authorized proxy addresses are reviewed. Sentry
+and other optional telemetry remain OFF unless explicitly approved. No real
+analytics/billing service is activated by a test or an environment
+placeholder.
 
-### Automated Tests
+## 3. Flutter and Android client contract
 
-Run the test script:
-```bash
-python test_auth_flow.py
-```
+- Flutter's public backend setting is `--dart-define=FASTAPI_BASE_URL=<approved-origin>`.
+  It is the origin without a path, e.g. `https://backend.example.invalid`
+  (illustration only, not a production URL). Release has no implicit backend
+  host and rejects non-HTTPS origins; debug cleartext is limited to local
+  loopback/emulator routes. Do not put INTERNAL_API_KEY, Firebase Admin keys,
+  JWT secrets, TMDb/YouTube keys or other provider credentials into the APK.
+- Sign in via Firebase Auth, then exchange the Firebase ID token in the body
+  of POST `/api/v1/auth/firebase`. Backend JWT refresh uses
+  POST `/api/v1/auth/refresh`; token rotation and owner validation are required.
+- Content, search, YouTube, collection, gamification, quiz and account
+  deletion require Firebase ID tokens. Viewing-history and ordinary profile
+  routes accept a valid owner-scoped authentication context (Firebase ID
+  token or backend JWT); Flutter currently selects Firebase ID tokens for
+  these typed routes. Backend JWTs serve the backend session flow and are
+  not a substitute for Firebase identity on Firebase-only routes. The client
+  sends no internal server API key.
+- Collection writes and progression awards go through FastAPI only; the
+  same Firebase project/database must be explicitly chosen and tested in
+  both Flutter and Kotlin before any deployment. See
+  [COLLECTION_CONTRACT_V1.md](../docs/COLLECTION_CONTRACT_V1.md).
+- Account deletion requires recent Firebase sign-in (max 5 minutes); destructive
+  operations are not part of the synthetic QA on real users.
 
-### Manual Test with curl
+## 4. Health and artifact verification
 
-#### Step 1: Test Health Check
-```bash
-curl http://localhost:8000/health
-```
+Local liveness and readiness endpoints are `/health` and `/health/ready`.
+Readiness returns 503 when dependencies are degraded. Liveness alone does
+not validate Auth, Firestore, Redis, provider accounts or production security.
+`/health/auth` reports whether the supplied token authenticated; a 200 alone
+does not indicate valid identity. API documentation is development-only.
 
-Expected response:
-```json
-{
-  "status": "healthy",
-  "version": "1.0.0"
-}
-```
+A Docker image can be prepared locally from the root Dockerfile path
+`backend/Dockerfile` using the pinned official Python image and hashed lock.
+Actual image build and container healthcheck still require verification.
+Do not run a public server or production deployment on the basis of this guide.
 
-#### Step 2: Test Protected Endpoint (Should Fail)
-```bash
-curl http://localhost:8000/api/v1/auth/me
-```
+## 5. Mandatory owner-approved gates before any deployment
 
-Expected: `401 Unauthorized`
+- [ ] Confirm the single shared Firebase project and named database for both clients.
+- [ ] Approve the exact backend origin/domain and production provider rights.
+- [ ] Validate isolated Auth + Firestore rules, indexes, Redis and proxy admission.
+- [ ] Review Docker actual build, runtime readiness, secret injection, HTTPS and rollback.
+- [ ] Confirm account deletion, retention and no cross-user data access.
+- [ ] Validate Android package IDs, signed APK/AAB and upgrade/physical tests.
+- [ ] Validate real app flows, legal/privacy support pages and publication policy.
+- [ ] Obtain explicit deployment approval and verify costs; no automatic purchase.
 
-#### Step 3: Test with Firebase Token
+No command to create keys or deploy infrastructure is part of this QA guide.
 
-**From Flutter app**, get the Firebase ID token:
-```dart
-String? idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-```
 
-**Exchange for backend JWT:**
-```bash
-curl -X POST http://localhost:8000/api/v1/auth/firebase \
-  -H "Content-Type: application/json" \
-  -d '{"firebase_token": "YOUR_FIREBASE_ID_TOKEN"}'
-```
+### Firebase binding gate (production)
 
-Expected response:
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIs...",
-  "refresh_token": "eyJhbGciOiJIUzI1NiIs...",
-  "token_type": "bearer",
-  "expires_in": 1800,
-  "user_id": "firebase_uid_here",
-  "email": "user@example.com"
-}
-```
-
-#### Step 4: Test Protected Endpoint with JWT
-```bash
-curl http://localhost:8000/api/v1/auth/me \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
-```
-
-Expected response:
-```json
-{
-  "id": "firebase_uid_here",
-  "email": "user@example.com",
-  "auth_provider": "firebase"
-}
-```
-
-## 📱 Flutter Integration
-
-### Configure Flutter to use Backend
-
-In `lib/core/constants/app_constants.dart`:
-```dart
-static const String apiBaseUrl = 'http://localhost:8000/api/v1';
-static const String internalApiKey = 'your_internal_api_key_here';
-```
-
-### Auth Flow Implementation
-
-```dart
-// 1. Sign in with Firebase
-final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-  email: email,
-  password: password,
-);
-
-// 2. Get Firebase ID token
-final idToken = await credential.user?.getIdToken();
-
-// 3. Exchange for backend JWT
-final response = await dio.post('/auth/firebase', data: {
-  'firebase_token': idToken,
-});
-
-// 4. Store tokens securely
-await secureStorage.write(
-  key: 'access_token',
-  value: response.data['access_token']
-);
-await secureStorage.write(
-  key: 'refresh_token',
-  value: response.data['refresh_token']
-);
-
-// 5. Use access token for API calls
-dio.options.headers['Authorization'] =
-  'Bearer ${response.data['access_token']}';
-```
-
-## 🔥 Firebase Configuration Checklist
-
-- [ ] Firebase project created
-- [ ] Authentication enabled (Email/Password + Google)
-- [ ] Firestore database created
-- [ ] Firestore security rules deployed
-- [ ] Service account key generated
-- [ ] `google-services.json` in `android/app/`
-- [ ] `GoogleService-Info.plist` in `ios/Runner/`
-
-## 🛠️ Troubleshooting
-
-### "ModuleNotFoundError: No module named 'jwt'"
-```bash
-pip install PyJWT
-```
-
-### "Failed to initialize Firebase"
-- Check `FIREBASE_PRIVATE_KEY` format (must include newlines as `\n`)
-- Verify `FIREBASE_CLIENT_EMAIL` matches the service account
-
-### "JWT_SECRET must be at least 32 characters"
-Generate a new secret:
-```bash
-openssl rand -hex 32
-```
-
-### CORS Errors from Flutter
-Update `ALLOWED_ORIGINS` in `.env`:
-```env
-ALLOWED_ORIGINS=http://localhost:8080,http://10.0.2.2:8000
-```
-
-## 🐳 Docker Deployment (Optional)
-
-```bash
-# Build and run with Docker
-docker-compose up --build
-
-# Or build manually
-docker build -t collect-story-api .
-docker run -p 8000:8000 --env-file .env collect-story-api
-```
-
-## 📊 Monitoring
-
-### Check Server Logs
-```bash
-# Real-time logs
-tail -f logs/app.log
-
-# Health check endpoint
-curl http://localhost:8000/health
-```
-
-### Metrics Endpoints
-- `/metrics` - Prometheus metrics (if enabled)
-- `/health` - Health status
-- `/health/auth` - Auth system health
-
-## 📝 API Documentation
-
-Once running, access interactive documentation:
-
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-- **OpenAPI JSON**: http://localhost:8000/openapi.json
-
-## 🔐 Security Notes
-
-⚠️ **CRITICAL**: Never commit `.env` to git!
-
-```bash
-# Verify .env is ignored
-git check-ignore .env
-# Should output: .env
-```
-
-⚠️ **Firebase Admin SDK** must never be exposed in Flutter code.
-
-⚠️ **JWT tokens** are short-lived (30 min). Use refresh tokens for long sessions.
-
----
-
-**Ready to deploy!** 🚀
+Before any release, document the single owner-approved Firebase project and
+database for Flutter, Android Native and FastAPI. Explicitly set
+`FIRESTORE_DATABASE_ID` (do not rely on the local candidate default).
+Admin credentials, registered Firebase app and `FIREBASE_PROJECT_ID` must refer
+to the same project. A configured credential file must exist; a missing file
+does not silently switch credentials. Production rejects both
+`FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`, as well as demo
+project IDs. Readiness does not report an initialized Firebase binding when
+these checks fail. These gates do not migrate data or deploy rules.

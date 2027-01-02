@@ -1,13 +1,22 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../presentation/providers/collection_provider.dart';
+import '../../../discovery/presentation/providers/search_history_provider.dart';
+import '../../../premium/presentation/providers/premium_provider.dart';
+import '../models/collection_backup.dart';
 import 'sub/language_settings_screen.dart';
+import 'sub/notifications_settings_screen.dart';
+import 'sub/privacy_settings_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -16,16 +25,22 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final premium = ref.watch(premiumStatusProvider);
+    final notifState = ref.watch(notificationsProvider);
+    final privacyState = ref.watch(privacyProvider);
+    final notifSummary = notifState.pushEnabled
+        ? 'Préférences locales enregistrées · en préparation'
+        : 'Notifications à venir';
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
+        backgroundColor: context.palette.background,
+        title: Text(
           'Paramètres',
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: ListView(
         children: [
@@ -43,12 +58,14 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: 'Statistiques et progression',
               onTap: () => context.push(AppConstants.routeDashboard),
             ),
-            if (!user.isPremium)
+            if (!premium.active)
               _SettingsTile(
                 icon: Icons.workspace_premium_outlined,
-                iconColor: AppColors.accentGold,
-                title: 'Passer Premium',
-                subtitle: 'Débloquer toutes les fonctionnalités',
+                iconColor: context.palette.accentGold,
+                title: premium.reported
+                    ? 'Premium non confirmé'
+                    : 'Premium à venir',
+                subtitle: 'Achats non disponibles',
                 onTap: () => context.push(AppConstants.routePremium),
               ),
           ],
@@ -56,13 +73,15 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsTile(
             icon: Icons.notifications_outlined,
             title: 'Notifications',
-            subtitle: 'Gérer vos alertes',
+            subtitle: notifSummary,
             onTap: () => context.push(AppConstants.routeSettingsNotifications),
           ),
           _SettingsTile(
             icon: Icons.security_outlined,
             title: 'Confidentialité',
-            subtitle: 'Données et permissions',
+            subtitle: privacyState.privateProfile
+                ? 'Préférence privée locale'
+                : 'Préférences locales',
             onTap: () => context.push(AppConstants.routeSettingsPrivacy),
           ),
           const _ThemeTile(),
@@ -72,6 +91,29 @@ class SettingsScreen extends ConsumerWidget {
             subtitle:
                 kSupportedLanguages[ref.watch(languageProvider)] ?? 'Français',
             onTap: () => context.push(AppConstants.routeSettingsLanguage),
+          ),
+          _SettingsTile(
+            icon: Icons.restart_alt_outlined,
+            title: 'Réinitialiser les préférences',
+            subtitle: 'Thème, langue, notifications et confidentialité',
+            onTap: () => _confirmResetPrefs(context, ref),
+          ),
+          const _SectionHeader('Sauvegarde & données'),
+          _SettingsTile(
+            icon: Icons.download_outlined,
+            title: 'Exporter la sauvegarde (JSON)',
+            subtitle: 'Collection complète et préférences',
+            onTap: () => _shareBackup(context, ref),
+          ),
+          _SettingsTile(
+            icon: Icons.ios_share_outlined,
+            title: 'Partager la sauvegarde',
+            onTap: () => _shareBackup(context, ref),
+          ),
+          _SettingsTile(
+            icon: Icons.history_toggle_off_outlined,
+            title: 'Vider l\'historique de recherche',
+            onTap: () => _confirmClearSearchHistory(context, ref),
           ),
           const _SectionHeader('Support'),
           _SettingsTile(
@@ -109,24 +151,24 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _SectionHeader('Version'),
           const _VersionTile(),
-          const Divider(color: AppColors.border, height: 32),
+          Divider(color: context.palette.border, height: 32),
           _SettingsTile(
             icon: Icons.logout,
             title: 'Déconnexion',
-            titleColor: AppColors.error,
-            iconColor: AppColors.error,
+            titleColor: context.palette.error,
+            iconColor: context.palette.error,
             onTap: () async {
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  backgroundColor: AppColors.surface,
-                  title: const Text(
+                  backgroundColor: context.palette.surface,
+                  title: Text(
                     'Déconnexion',
-                    style: TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: context.palette.textPrimary),
                   ),
-                  content: const Text(
+                  content: Text(
                     'Voulez-vous vraiment vous déconnecter ?',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(color: context.palette.textSecondary),
                   ),
                   actions: [
                     TextButton(
@@ -135,9 +177,9 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     TextButton(
                       onPressed: () => ctx.pop(true),
-                      child: const Text(
+                      child: Text(
                         'Déconnexion',
-                        style: TextStyle(color: AppColors.error),
+                        style: TextStyle(color: context.palette.error),
                       ),
                     ),
                   ],
@@ -154,8 +196,8 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.delete_forever_outlined,
               title: 'Supprimer mon compte',
               subtitle: 'Action définitive et irréversible',
-              titleColor: AppColors.error,
-              iconColor: AppColors.error,
+              titleColor: context.palette.error,
+              iconColor: context.palette.error,
               onTap: () => _confirmDeleteAccount(context, ref),
             ),
           const SizedBox(height: 40),
@@ -175,10 +217,10 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: AppColors.textTertiary,
+          color: context.palette.textTertiary,
           letterSpacing: 1.2,
         ),
       ),
@@ -206,20 +248,21 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      tileColor: AppColors.background,
+      tileColor: context.palette.background,
       leading: Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: (iconColor ?? AppColors.primary).withValues(alpha: 0.12),
+          color: (iconColor ?? context.palette.primary).withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(icon, size: 20, color: iconColor ?? AppColors.primary),
+        child:
+            Icon(icon, size: 20, color: iconColor ?? context.palette.primary),
       ),
       title: Text(
         title,
         style: TextStyle(
-          color: titleColor ?? AppColors.textPrimary,
+          color: titleColor ?? context.palette.textPrimary,
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
@@ -228,13 +271,13 @@ class _SettingsTile extends StatelessWidget {
           ? Text(
               subtitle!,
               style:
-                  const TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                  TextStyle(color: context.palette.textTertiary, fontSize: 13),
             )
           : null,
       trailing: onTap != null
-          ? const Icon(
+          ? Icon(
               Icons.chevron_right,
-              color: AppColors.textTertiary,
+              color: context.palette.textTertiary,
               size: 20,
             )
           : null,
@@ -274,52 +317,52 @@ class _ThemeTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(themeModeProvider);
     return ListTile(
-      tileColor: AppColors.background,
+      tileColor: context.palette.background,
       leading: Container(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.12),
+          color: context.palette.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(_icon(mode), size: 20, color: AppColors.primary),
+        child: Icon(_icon(mode), size: 20, color: context.palette.primary),
       ),
-      title: const Text(
+      title: Text(
         'Apparence',
         style: TextStyle(
-          color: AppColors.textPrimary,
+          color: context.palette.textPrimary,
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
       ),
       subtitle: Text(
         _label(mode),
-        style: const TextStyle(color: AppColors.textTertiary, fontSize: 13),
+        style: TextStyle(color: context.palette.textTertiary, fontSize: 13),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right,
-        color: AppColors.textTertiary,
+        color: context.palette.textTertiary,
         size: 20,
       ),
       onTap: () async {
         final picked = await showModalBottomSheet<ThemeMode>(
           context: context,
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.palette.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           builder: (ctx) {
             Widget item(ThemeMode m) => RadioListTile<ThemeMode>(
-                  activeColor: AppColors.primary,
+                  activeColor: context.palette.primary,
                   value: m,
                   groupValue: mode, // ignore: deprecated_member_use
                   onChanged: (v) =>
                       Navigator.of(ctx).pop(v), // ignore: deprecated_member_use
                   title: Text(
                     _label(m),
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: context.palette.textPrimary),
                   ),
-                  secondary: Icon(_icon(m), color: AppColors.primary),
+                  secondary: Icon(_icon(m), color: context.palette.primary),
                 );
             return SafeArea(
               child: Column(
@@ -333,8 +376,13 @@ class _ThemeTile extends ConsumerWidget {
             );
           },
         );
-        if (picked != null) {
-          await ref.read(themeModeProvider.notifier).setMode(picked);
+        if (picked != null && context.mounted) {
+          final saved = await ref.read(themeModeProvider.notifier).setMode(picked);
+          if (!saved && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Thème non enregistré. Réessayez.')),
+            );
+          }
         }
       },
     );
@@ -347,6 +395,9 @@ Future<void> _confirmDeleteAccount(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final expectedUid = ref.read(authProvider).user?.id;
+  if (expectedUid == null || expectedUid.isEmpty) return;
+  final notifier = ref.read(authProvider.notifier);
   final controller = TextEditingController();
   final confirmed = await showDialog<bool>(
     context: context,
@@ -355,26 +406,26 @@ Future<void> _confirmDeleteAccount(
         builder: (ctx, setLocal) {
           final canDelete = controller.text.trim().toUpperCase() == 'SUPPRIMER';
           return AlertDialog(
-            backgroundColor: AppColors.surface,
-            title: const Text(
+            backgroundColor: context.palette.surface,
+            title: Text(
               'Supprimer le compte',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.palette.error),
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Cette action supprimera définitivement votre compte, '
                   'votre collection, votre progression et toutes vos données. '
                   'Cette action est irréversible.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.palette.textSecondary),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Tapez SUPPRIMER pour confirmer :',
                   style: TextStyle(
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     fontSize: 12,
                   ),
                 ),
@@ -382,7 +433,7 @@ Future<void> _confirmDeleteAccount(
                   controller: controller,
                   autofocus: true,
                   textCapitalization: TextCapitalization.characters,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     hintText: 'SUPPRIMER',
                   ),
@@ -397,7 +448,7 @@ Future<void> _confirmDeleteAccount(
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.error,
+                  backgroundColor: context.palette.error,
                 ),
                 onPressed: canDelete ? () => Navigator.of(ctx).pop(true) : null,
                 child: const Text('Supprimer'),
@@ -409,20 +460,28 @@ Future<void> _confirmDeleteAccount(
     },
   );
 
-  if (confirmed != true || !context.mounted) return;
+  controller.dispose();
+  if (confirmed != true ||
+      !context.mounted ||
+      !notifier.mounted ||
+      ref.read(authProvider).user?.id != expectedUid) {
+    return;
+  }
 
-  var ok = await ref.read(authProvider.notifier).deleteAccount();
+  var ok = await notifier.deleteAccount(expectedUid: expectedUid);
   if (!context.mounted) return;
 
   // Ask for a password only after the backend explicitly rejects the
   // current session as too old. Google accounts launch provider reauth
   // directly from the repository and never display a password prompt.
-  if (!ok && ref.read(authProvider).error == 'Mot de passe requis.') {
+  if (!ok &&
+      ref.read(authProvider).user?.id == expectedUid &&
+      ref.read(authProvider).error == 'Mot de passe requis.') {
     final passwordController = TextEditingController();
     final password = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.palette.surface,
         title: const Text('Confirmer votre identité'),
         content: TextField(
           controller: passwordController,
@@ -431,7 +490,10 @@ Future<void> _confirmDeleteAccount(
           decoration: const InputDecoration(labelText: 'Mot de passe actuel'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, passwordController.text),
             child: const Text('Continuer'),
@@ -440,19 +502,240 @@ Future<void> _confirmDeleteAccount(
       ),
     );
     passwordController.dispose();
-    if (password == null || password.isEmpty || !context.mounted) return;
-    ok = await ref.read(authProvider.notifier).deleteAccount(password: password);
+    if (password == null ||
+        password.isEmpty ||
+        !context.mounted ||
+        !notifier.mounted ||
+        ref.read(authProvider).user?.id != expectedUid) {
+      return;
+    }
+    ok = await notifier.deleteAccount(
+      expectedUid: expectedUid,
+      password: password,
+    );
     if (!context.mounted) return;
   }
 
   if (ok) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Compte supprimé.')),
+      const SnackBar(content: Text('Le compte confirmé a été supprimé.')),
     );
-    context.go(AppConstants.routeLogin);
+    if (!ref.read(authProvider).isAuthenticated) {
+      context.go(AppConstants.routeLogin);
+    }
   } else {
-    final message = ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final auth = ref.read(authProvider);
+    final message = auth.user?.id != expectedUid
+        ? 'Le compte a changé. Procédure interrompue.'
+        : (auth.error ?? 'La suppression du compte a échoué.');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+// ─── Backup (parité Kotlin onExportJson / share backup) ───────────────────
+
+/// Native sharing is invoked only after the owner confirms the private file.
+final backupShareProvider =
+    Provider<Future<bool> Function(String, String)>((ref) {
+  return (json, filename) async {
+    final file = XFile.fromData(
+      utf8.encode(json),
+      name: filename,
+      mimeType: 'application/json',
+    );
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [file],
+        fileNameOverrides: [filename],
+        subject: 'Sauvegarde Collect Story',
+      ),
+    );
+    return result.status == ShareResultStatus.success;
+  };
+});
+
+Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
+  final expectedUid = ref.read(authProvider).user?.id;
+  try {
+    validateCollectionBackup(
+      expectedUid: expectedUid,
+      user: ref.read(authProvider).user,
+      collection: ref.read(collectionProvider),
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Exporter une copie privée ?'),
+        content: const Text(
+          'Le fichier JSON contient votre adresse e-mail, vos titres et vos '
+          'notes privées. Conservez-le dans un emplacement sûr. '
+          'Il représente la dernière collection complète disponible, '
+          'qui peut être ancienne hors ligne. Il n’inclut pas '
+          'le registre officiel des XP et de la progression.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Exporter'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || confirmed != true) {
+      return;
+    }
+
+    final now = DateTime.now().toUtc();
+    final json = buildCollectionBackupJson(
+      expectedUid: expectedUid,
+      user: ref.read(authProvider).user,
+      collection: ref.read(collectionProvider),
+      theme: ref.read(themeModeProvider).name,
+      language: ref.read(languageProvider),
+      now: now,
+    );
+    final stamp = now.toIso8601String().replaceAll(':', '-').split('.').first;
+    final shared = await ref.read(backupShareProvider)(
+      json,
+      'collect-story-backup-${stamp}Z.json',
+    );
+    if (context.mounted &&
+        ref.read(authProvider).user?.id == expectedUid &&
+        shared) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sauvegarde JSON exportée avec succès.'),
+        ),
+      );
+    }
+  } on CollectionBackupException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Échec de l’export. Réessayez.')),
+      );
+    }
+  }
+}
+
+Future<void> _confirmResetPrefs(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: context.palette.surface,
+      title: Text(
+        'Réinitialiser les préférences ?',
+        style: TextStyle(color: context.palette.textPrimary),
+      ),
+      content: Text(
+        'Thème, langue, notifications et confidentialité reviendront '
+        'à leurs valeurs par défaut.',
+        style: TextStyle(color: context.palette.textSecondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => ctx.pop(false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          onPressed: () => ctx.pop(true),
+          child: Text(
+            'Réinitialiser',
+            style: TextStyle(color: context.palette.error),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (context.mounted && confirmed == true) {
+    final resetTheme = await ref.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    if (!context.mounted) return;
+    final resetLanguage = await ref.read(languageProvider.notifier).set('fr');
+    if (!context.mounted) return;
+    final notifs = ref.read(notificationsProvider.notifier);
+    final resetNotifications = <bool>[
+      await notifs.setPushEnabled(false),
+      await notifs.setStreakReminder(false),
+      await notifs.setBadgeUnlocked(false),
+      await notifs.setRecommendations(false),
+    ].every((saved) => saved);
+    if (!context.mounted) return;
+    final privacy = ref.read(privacyProvider.notifier);
+    final resetPrivacy = <bool>[
+      await privacy.setPrivateProfile(false),
+      await privacy.setAnalytics(false),
+      await privacy.setCrashReports(false),
+      await privacy.setPersonalization(false),
+    ].every((saved) => saved);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(resetTheme && resetLanguage && resetNotifications && resetPrivacy
+                ? 'Préférences réinitialisées.'
+                : 'Certaines préférences n’ont pas été enregistrées.',),),
+      );
+    }
+  }
+}
+
+Future<void> _confirmClearSearchHistory(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final history = ref.read(searchHistoryProvider.notifier);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: context.palette.surface,
+      title: Text(
+        'Historique de recherche',
+        style: TextStyle(color: context.palette.textPrimary),
+      ),
+      content: Text(
+        'Effacer toutes vos recherches récentes ?',
+        style: TextStyle(color: context.palette.textSecondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => ctx.pop(false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          onPressed: () => ctx.pop(true),
+          child: Text(
+            'Effacer',
+            style: TextStyle(color: context.palette.error),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true &&
+      context.mounted &&
+      history.mounted &&
+      identical(history, ref.read(searchHistoryProvider.notifier))) {
+    final cleared = await history.clear();
+    if (context.mounted && history.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            cleared
+                ? 'Historique de recherche effacé.'
+                : 'Effacement impossible. Réessayez.',
+          ),
+        ),
+      );
+    }
   }
 }
 
@@ -461,21 +744,24 @@ class _VersionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ListTile(
-      tileColor: AppColors.background,
+    return ListTile(
+      tileColor: context.palette.background,
       leading: SizedBox(
         width: 36,
         height: 36,
-        child:
-            Icon(Icons.info_outline, color: AppColors.textTertiary, size: 20),
+        child: Icon(
+          Icons.info_outline,
+          color: context.palette.textTertiary,
+          size: 20,
+        ),
       ),
       title: Text(
         'Collect Story',
-        style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+        style: TextStyle(color: context.palette.textPrimary, fontSize: 15),
       ),
       subtitle: Text(
         'Version ${AppConstants.version}',
-        style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+        style: TextStyle(color: context.palette.textTertiary, fontSize: 13),
       ),
     );
   }

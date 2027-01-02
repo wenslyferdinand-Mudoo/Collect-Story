@@ -20,8 +20,10 @@ class CollectionItemEntity extends Equatable {
     this.review,
     this.isFavorite = false,
     this.watchlist = false,
+    this.watchStateKnown = true,
     this.isRewatched = false,
     this.rewatchCount = 0,
+    this.rewatchPendingIndex,
     this.xpEarned = 0,
     this.addedAt,
     this.updatedAt,
@@ -45,8 +47,18 @@ class CollectionItemEntity extends Equatable {
   final String? review;
   final bool isFavorite;
   final bool watchlist;
+
+  /// A legacy response without a boolean watchlist has no confirmed status.
+  final bool watchStateKnown;
+  bool get isDeclaredWatched => watchStateKnown && !watchlist;
+  bool get isDeclaredWatchlist => watchStateKnown && watchlist;
   final bool isRewatched;
   final int? rewatchCount;
+  /// Server-owned marker. Repeating this exact count resumes its reward.
+  final int? rewatchPendingIndex;
+  bool get hasPendingRewatch =>
+      isDeclaredWatched && rewatchPendingIndex != null &&
+      rewatchPendingIndex! > 0 && rewatchPendingIndex == rewatchCount;
 
   // Gamification data
   final int xpEarned;
@@ -83,8 +95,10 @@ class CollectionItemEntity extends Equatable {
     String? review,
     bool? isFavorite,
     bool? watchlist,
+    bool? watchStateKnown,
     bool? isRewatched,
     int? rewatchCount,
+    int? rewatchPendingIndex,
     int? xpEarned,
     DateTime? addedAt,
     DateTime? updatedAt,
@@ -107,8 +121,11 @@ class CollectionItemEntity extends Equatable {
       review: review ?? this.review,
       isFavorite: isFavorite ?? this.isFavorite,
       watchlist: watchlist ?? this.watchlist,
+      watchStateKnown:
+          watchStateKnown ?? (watchlist != null ? true : this.watchStateKnown),
       isRewatched: isRewatched ?? this.isRewatched,
       rewatchCount: rewatchCount ?? this.rewatchCount,
+      rewatchPendingIndex: rewatchPendingIndex ?? this.rewatchPendingIndex,
       xpEarned: xpEarned ?? this.xpEarned,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -123,5 +140,4 @@ class CollectionItemEntity extends Equatable {
   bool get hasRating => rating != null && rating!.isNotEmpty;
   bool get hasReview => review != null && review!.isNotEmpty;
   bool get isRecommended => recommendations.isNotEmpty;
-
 }

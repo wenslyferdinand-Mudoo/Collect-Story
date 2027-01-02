@@ -58,6 +58,7 @@ class AppConstants {
     20: 'Master Collector',
     25: 'Cinema Legend',
     30: 'Ultimate Collector',
+    50: 'Immortel du Cinéma',
   };
 
   // Memory Tags
@@ -71,8 +72,9 @@ class AppConstants {
 
   // Rating Options
   static const List<String> ratingOptions = [
-    'aimé',
     'adoré',
+    'aimé',
+    'bof',
     'détesté',
   ];
 

@@ -4,12 +4,14 @@ JWT authentication, API key validation, and security utilities
 """
 
 import secrets
+import hashlib
+import hmac
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any, Set
+from typing import Optional, Dict, Any
 
 import jwt
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 from passlib.context import CryptContext
 
@@ -28,28 +30,6 @@ internal_key_header = APIKeyHeader(name="X-Internal-Key", auto_error=False)
 # ====================
 # JWT Utilities
 # ====================
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Refresh token revocation list
-# ─────────────────────────────────────────────────────────────────────────────
-# In-memory list of revoked refresh-token JTIs (jwt id). Production deployments
-# should swap this for Redis (set with TTL = refresh expiry) so revocations
-# survive restarts and are shared across workers. The interface intentionally
-# stays a tiny set of free functions so the swap is a one-file change.
-
-_revoked_refresh_jtis: Set[str] = set()
-
-
-def revoke_refresh_jti(jti: str) -> None:
-    """Mark a refresh token's JTI as revoked. No-op if already revoked."""
-    if jti:
-        _revoked_refresh_jtis.add(jti)
-
-
-def is_refresh_jti_revoked(jti: str) -> bool:
-    """Check whether a refresh token has been revoked."""
-    return bool(jti) and jti in _revoked_refresh_jtis
-
 
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
     """Create JWT access token"""
@@ -87,12 +67,37 @@ def create_refresh_token(data: Dict[str, Any]) -> str:
 def decode_token(token: str) -> Optional[Dict[str, Any]]:
     """Decode and validate JWT token"""
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        payload = jwt.decode(
+            token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "iat", "sub", "type", "jti", "firebase_iat", "sid"]},
+        )
+        uid, jti, sid = payload.get("sub"), payload.get("jti"), payload.get("sid")
+        if (not isinstance(uid, str) or not uid or len(uid) > 128 or "/" in uid
+                or not isinstance(jti, str) or not jti or len(jti) > 128
+                or not isinstance(sid, str) or len(sid) != 32
+                or any(ch not in "0123456789abcdef" for ch in sid)
+                or type(payload.get("firebase_iat")) is not int
+                or payload["firebase_iat"] < 0 or payload["firebase_iat"] > payload["iat"]):
+            return None
         return payload
     except jwt.ExpiredSignatureError:
         return None
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, ValueError):
         return None
+
+
+async def validate_firebase_session(payload: Dict[str, Any]) -> bool:
+    """Backend JWTs cannot outlive the Firebase account/session that issued them."""
+    from app.core.firebase import get_user_by_uid
+
+    try:
+        account = await get_user_by_uid(payload["sub"])
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from exc
+    if not account or account.get("disabled") is not False:
+        return False
+    valid_after = account.get("tokens_valid_after_timestamp")
+    return type(valid_after) is int and payload["firebase_iat"] * 1000 >= valid_after
 
 
 def verify_token_type(payload: Dict[str, Any], expected_type: str) -> bool:
@@ -139,87 +144,106 @@ async def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
 # FastAPI Dependencies
 # ====================
 
+async def _authenticate_token(token: str, *, firebase_only: bool = False) -> Optional[Dict[str, Any]]:
+    if not isinstance(token, str) or not token or len(token) > 8192:
+        return None
+
+    # A valid signature in the backend's namespace is not enough: the token
+    # must still be an access token with a live Firebase account and session.
+    payload = decode_token(token)
+    if payload is not None:
+        if firebase_only or not verify_token_type(payload, "access"):
+            return None
+        from app.services.auth_sessions import active_session
+        if not await validate_firebase_session(payload) or not await active_session(payload):
+            return None
+        return {
+            "id": payload["sub"], "email": payload.get("email"),
+            "firebase_user": None, "auth_provider": "jwt", "session_id": payload["sid"],
+        }
+
+    firebase_user = await verify_firebase_id_token(token)
+    if not firebase_user:
+        return None
+    uid = firebase_user.get("uid")
+    if not isinstance(uid, str) or not uid:
+        return None
+    return {
+        "id": uid, "email": firebase_user.get("email"),
+        "firebase_user": firebase_user, "auth_provider": "firebase",
+    }
+
+
+async def get_request_authentication(request: Request, token: str) -> Optional[Dict[str, Any]]:
+    """One verified identity per exact token and request; never a global cache."""
+    digest = hashlib.sha256(token.encode("utf-8")).digest()
+    cached = getattr(request.state, "verified_auth_context", None)
+    if cached is not None and secrets.compare_digest(cached[0], digest):
+        _, user, error = cached
+        if error is not None:
+            raise error
+        return user
+    try:
+        user = await _authenticate_token(token)
+    except HTTPException as error:
+        request.state.verified_auth_context = (digest, None, error)
+        raise
+    request.state.verified_auth_context = (digest, user, None)
+    return user
+
+
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Security(security_bearer)
+    credentials: HTTPAuthorizationCredentials = Security(security_bearer),
+    request: Request = None,
 ) -> Dict[str, Any]:
-    """
-    Dependency to get current authenticated user from JWT or Firebase token.
-    Accepts both custom JWT tokens and Firebase ID tokens.
-    """
+    """Accept current Firebase identity or fully validated backend access session."""
     if not credentials:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    token = credentials.credentials
-
-    # First try Firebase token (preferred for Flutter clients)
-    firebase_user = await verify_firebase_id_token(token)
-    if firebase_user:
-        return {
-            "id": firebase_user["uid"],
-            "email": firebase_user.get("email"),
-            "firebase_user": firebase_user,
-            "auth_provider": "firebase"
-        }
-
-    # Then try custom JWT
-    payload = decode_token(token)
-    if payload and verify_token_type(payload, "access"):
-        return {
-            "id": payload.get("sub"),
-            "email": payload.get("email"),
-            "firebase_user": None,
-            "auth_provider": "jwt"
-        }
-
+    user = (await get_request_authentication(request, credentials.credentials)
+            if request is not None else await _authenticate_token(credentials.credentials))
+    if user is not None:
+        return user
     raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired token",
+        status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
 
 async def get_current_user_optional(
-    credentials: HTTPAuthorizationCredentials = Security(security_bearer)
+    credentials: HTTPAuthorizationCredentials = Security(security_bearer),
+    request: Request = None,
 ) -> Optional[Dict[str, Any]]:
-    """Optional authentication - returns None if not authenticated"""
     if not credentials:
         return None
-
     try:
-        return await get_current_user(credentials)
-    except HTTPException:
-        return None
+        return await get_current_user(credentials, request)
+    except HTTPException as error:
+        if error.status_code == 401:
+            return None
+        raise
 
 
 async def get_current_firebase_user(
     credentials: HTTPAuthorizationCredentials = Security(security_bearer),
+    request: Request = None,
 ) -> Dict[str, Any]:
-    """Require a valid Firebase ID token; custom backend JWTs are not accepted."""
+    """Require a revoked-checked Firebase identity, never a backend JWT."""
     if not credentials:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Firebase authentication required",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    firebase_user = await verify_firebase_id_token(credentials.credentials)
-    if not firebase_user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired Firebase ID token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    return {
-        "id": firebase_user["uid"],
-        "email": firebase_user.get("email"),
-        "firebase_user": firebase_user,
-        "auth_provider": "firebase",
-    }
+    user = (await get_request_authentication(request, credentials.credentials)
+            if request is not None else await _authenticate_token(credentials.credentials, firebase_only=True))
+    if user is not None and user["auth_provider"] == "firebase":
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Firebase ID token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 async def require_internal_api_key(
@@ -239,10 +263,10 @@ async def require_admin(
 ) -> Dict[str, Any]:
     """Dependency to require admin privileges"""
     # Check Firebase custom claims for admin
-    firebase_user = current_user.get("firebase_user", {})
-    claims = firebase_user.get("custom_claims", {})
+    firebase_user = current_user.get("firebase_user") or {}
 
-    if not claims.get("admin", False):
+    # Firebase ID tokens carry custom claims at the signed top level.
+    if current_user.get("auth_provider") != "firebase" or firebase_user.get("admin") is not True:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required"
@@ -256,10 +280,12 @@ async def require_admin(
 # ====================
 
 def get_rate_limit_key(user_id: Optional[str] = None, ip: Optional[str] = None) -> str:
-    """Generate rate limiting key"""
-    if user_id:
-        return f"rate_limit:user:{user_id}"
-    return f"rate_limit:ip:{ip or 'anonymous'}"
+    """Stable keyed pseudonym, never a cleartext user ID or IP in Redis."""
+    scope = "user" if user_id else "ip"
+    value = user_id or ip or "anonymous"
+    message = f"collect-story-rate-limit-v2\0{scope}\0{value}".encode("utf-8")
+    digest = hmac.new(settings.JWT_SECRET.encode("utf-8"), message, hashlib.sha256).hexdigest()
+    return f"rate_limit:v2:{scope}:{digest}"
 
 
 # ====================

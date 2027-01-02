@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/profile_photo.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
 /// Lightweight profile editor — currently exposes display name and avatar
@@ -21,13 +22,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _photoUrlController;
   bool _saving = false;
+  late final String? _ownerId;
+  late final String _initialPhotoUrl;
 
   @override
   void initState() {
     super.initState();
     final user = ref.read(authProvider).user;
+    _ownerId = user?.id;
     _nameController = TextEditingController(text: user?.displayName ?? '');
-    _photoUrlController = TextEditingController(text: user?.photoUrl ?? '');
+    _initialPhotoUrl = (user?.photoUrl ?? '').trim();
+    _photoUrlController = TextEditingController(text: _initialPhotoUrl);
   }
 
   @override
@@ -38,16 +43,23 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    final owner = _ownerId;
+    if (_saving ||
+        owner == null ||
+        ref.read(authProvider).user?.id != owner ||
+        !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
     setState(() => _saving = true);
+    final requestedPhoto = _photoUrlController.text.trim();
     final ok = await ref.read(authProvider.notifier).updateProfile(
+          expectedUid: owner,
           displayName: _nameController.text.trim(),
-          photoUrl: _photoUrlController.text.trim().isEmpty
-              ? null
-              : _photoUrlController.text.trim(),
+          photoUrl: requestedPhoto == _initialPhotoUrl ? null : requestedPhoto,
         );
     if (!mounted) return;
     setState(() => _saving = false);
+    if (ref.read(authProvider).user?.id != owner) return;
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -57,21 +69,44 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
       context.pop();
     }
-    // Errors are surfaced via the AuthState listener in the parent screen.
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ref.read(authProvider).error ?? 'Profil non confirmé. Réessayez.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text(
-          'Modifier le profil',
-          style: TextStyle(color: AppColors.textPrimary),
+    final safePhoto = safeProfilePhotoUrl(user?.photoUrl);
+    if (_ownerId == null || user?.id != _ownerId) {
+      return Scaffold(
+        backgroundColor: context.palette.background,
+        appBar: AppBar(title: const Text('Modifier le profil')),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Le compte a changé. Rouvrez le profil.'),
+            ),
+          ),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+      );
+    }
+    return Scaffold(
+      backgroundColor: context.palette.background,
+      appBar: AppBar(
+        backgroundColor: context.palette.background,
+        title: Text(
+          'Modifier le profil',
+          style: TextStyle(color: context.palette.textPrimary),
+        ),
+        iconTheme: IconThemeData(color: context.palette.textPrimary),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -84,19 +119,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 Center(
                   child: CircleAvatar(
                     radius: 48,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.2),
-                    backgroundImage: (user?.photoUrl ?? '').isNotEmpty
-                        ? NetworkImage(user!.photoUrl!)
-                        : null,
-                    child: (user?.photoUrl ?? '').isEmpty
+                    backgroundColor:
+                        context.palette.primary.withValues(alpha: 0.2),
+                    backgroundImage:
+                        safePhoto == null ? null : NetworkImage(safePhoto),
+                    child: safePhoto == null
                         ? Text(
                             (user?.displayName?.isNotEmpty ?? false)
                                 ? user!.displayName![0].toUpperCase()
                                 : '?',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 32,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
+                              color: context.palette.textPrimary,
                             ),
                           )
                         : null,
@@ -105,7 +140,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: _nameController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     labelText: "Nom d'affichage",
                     prefixIcon: Icon(Icons.person_outline),
@@ -121,18 +156,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _photoUrlController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: context.palette.textPrimary),
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
                     labelText: 'URL de la photo (optionnel)',
                     prefixIcon: Icon(Icons.image_outlined),
-                    helperText: 'Téléversement depuis la galerie en P5',
+                    helperText:
+                        'Laissez vide pour retirer la photo enregistrée.',
+                    helperMaxLines: 3,
                   ),
                   validator: (v) {
                     final t = v?.trim() ?? '';
                     if (t.isEmpty) return null;
-                    final uri = Uri.tryParse(t);
-                    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+                    if (safeProfilePhotoUrl(t) == null) {
                       return 'URL invalide';
                     }
                     return null;

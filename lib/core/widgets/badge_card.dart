@@ -10,7 +10,7 @@ class BadgeCard extends StatelessWidget {
     this.isUnlocked = false,
     this.progress,
     this.total,
-    this.color = AppColors.accentGold,
+    this.color,
     this.onTap,
   });
   final String name;
@@ -19,23 +19,24 @@ class BadgeCard extends StatelessWidget {
   final bool isUnlocked;
   final int? progress;
   final int? total;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? context.palette.accentGold;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isUnlocked ? color.withValues(alpha: 0.1) : AppColors.surface,
+          color: isUnlocked ? color.withValues(alpha: 0.1) : context.palette.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isUnlocked
                 ? color.withValues(alpha: 0.3)
-                : AppColors.surfaceVariant,
+                : context.palette.surfaceVariant,
           ),
           boxShadow: isUnlocked
               ? [
@@ -63,7 +64,7 @@ class BadgeCard extends StatelessWidget {
                         end: Alignment.bottomRight,
                       )
                     : null,
-                color: isUnlocked ? null : AppColors.backgroundTertiary,
+                color: isUnlocked ? null : context.palette.backgroundTertiary,
                 shape: BoxShape.circle,
                 boxShadow: isUnlocked
                     ? [
@@ -77,7 +78,7 @@ class BadgeCard extends StatelessWidget {
               ),
               child: Icon(
                 icon,
-                color: isUnlocked ? Colors.white : AppColors.textTertiary,
+                color: isUnlocked ? Colors.white : context.palette.textTertiary,
                 size: 32,
               ),
             ),
@@ -87,7 +88,7 @@ class BadgeCard extends StatelessWidget {
               name,
               style: TextStyle(
                 color:
-                    isUnlocked ? AppColors.textPrimary : AppColors.textTertiary,
+                    isUnlocked ? context.palette.textPrimary : context.palette.textTertiary,
                 fontSize: 13,
                 fontWeight: isUnlocked ? FontWeight.bold : FontWeight.w500,
               ),
@@ -100,7 +101,7 @@ class BadgeCard extends StatelessWidget {
               Text(
                 description!,
                 style: TextStyle(
-                  color: AppColors.textTertiary.withValues(alpha: 0.7),
+                  color: context.palette.textTertiary.withValues(alpha: 0.7),
                   fontSize: 11,
                 ),
                 textAlign: TextAlign.center,
@@ -115,7 +116,7 @@ class BadgeCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: progress! / total!,
-                  backgroundColor: AppColors.backgroundTertiary,
+                  backgroundColor: context.palette.backgroundTertiary,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     color.withValues(alpha: 0.5),
                   ),
@@ -125,8 +126,8 @@ class BadgeCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '$progress / $total',
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
+                style: TextStyle(
+                  color: context.palette.textTertiary,
                   fontSize: 10,
                 ),
               ),
@@ -135,7 +136,7 @@ class BadgeCard extends StatelessWidget {
             if (!isUnlocked && progress == null)
               Icon(
                 Icons.lock_outline,
-                color: AppColors.textTertiary.withValues(alpha: 0.5),
+                color: context.palette.textTertiary.withValues(alpha: 0.5),
                 size: 16,
               ),
           ],

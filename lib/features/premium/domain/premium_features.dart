@@ -1,12 +1,8 @@
-/// Catalog of features that are gated behind a Premium subscription.
-///
-/// Adding a new gated feature is a one-liner here: declare it, then call
-/// `PremiumGate.requires(...)` (or `user.isPremium` directly) at the
-/// relevant call site. This file is the **single source of truth** so we
-/// never end up with feature flags duplicated across screens.
+/// Candidate feature catalogue, not an approved commercial offer.
+/// No feature may be gated or promised before server entitlements, billing,
+/// user authorization and feature acceptance tests are in place.
 enum PremiumFeature {
-  /// Unlimited collection slots (free tier capped by
-  /// [AppConstants.freeCollectionLimit]).
+  /// Potential larger collection capacity, subject to approved offer.
   unlimitedCollection,
 
   /// More than 30 days of historical stats.
@@ -63,7 +59,7 @@ extension PremiumFeatureMeta on PremiumFeature {
       case PremiumFeature.earlyAccess:
         return 'Découvre les nouveautés en avant-première.';
       case PremiumFeature.prioritySupport:
-        return 'Réponse en moins de 24h, par email dédié.';
+        return 'Assistance prioritaire envisagée, délais non définis.';
     }
   }
 }

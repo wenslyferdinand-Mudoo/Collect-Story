@@ -23,8 +23,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       final response = await _api.getGamificationStats();
       return Right(response.data ?? <String, dynamic>{});
-    } catch (error) {
-      _logger.e('Failed to load gamification stats: $error');
+    } catch (_) {
+      _logger.e('Failed to load gamification stats');
       return const Left(ServerFailure(message: 'Failed to get user XP'));
     }
   }
@@ -75,8 +75,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       final response = await _api.getAvailableBadges();
       return Right(_mapBadgeCatalogue(response.data?['badges']));
-    } catch (error) {
-      _logger.e('Failed to load badge catalogue: $error');
+    } catch (_) {
+      _logger.e('Failed to load badge catalogue');
       return const Left(ServerFailure(message: 'Failed to get badges'));
     }
   }
@@ -86,8 +86,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       final response = await _api.getUserBadges();
       return Right(_mapBadges(response.data?['badges']));
-    } catch (error) {
-      _logger.e('Failed to load user badges: $error');
+    } catch (_) {
+      _logger.e('Failed to load user badges');
       return const Left(ServerFailure(message: 'Failed to get user badges'));
     }
   }
@@ -104,8 +104,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       final response = await _api.getStreakInfo();
       return Right(response.data ?? <String, dynamic>{});
-    } catch (error) {
-      _logger.e('Failed to load streak: $error');
+    } catch (_) {
+      _logger.e('Failed to load streak');
       return const Left(ServerFailure(message: 'Failed to get streak'));
     }
   }
@@ -115,8 +115,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       final response = await _api.recordActivity();
       return Right(response.data ?? <String, dynamic>{});
-    } catch (error) {
-      _logger.e('Failed to record activity: $error');
+    } catch (_) {
+      _logger.e('Failed to record activity');
       return const Left(ServerFailure(message: 'Failed to update streak'));
     }
   }
@@ -126,8 +126,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
     try {
       await _api.recordActivity();
       return const Right(null);
-    } catch (error) {
-      _logger.e('Failed to record activity: $error');
+    } catch (_) {
+      _logger.e('Failed to record activity');
       return const Left(ServerFailure(message: 'Failed to record activity'));
     }
   }
@@ -145,8 +145,8 @@ class GamificationRepositoryImpl implements GamificationRepository {
           .whereType<Map<dynamic, dynamic>>()
           .map(Map<String, dynamic>.from)
           .toList(growable: false));
-    } catch (error) {
-      _logger.e('Failed to load XP history: $error');
+    } catch (_) {
+      _logger.e('Failed to load XP history');
       return const Left(ServerFailure(message: 'Failed to get XP history'));
     }
   }

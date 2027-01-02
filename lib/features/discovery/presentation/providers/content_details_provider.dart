@@ -1,8 +1,7 @@
-import 'package:dartz/dartz.dart';
-import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/utils/tmdb_image.dart';
 import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../domain/repositories/content_repository.dart';
@@ -55,12 +54,39 @@ class ContentDetails {
   final Map<String, List<WatchProvider>> watchProviders;
   final String? watchProviderLink;
 
-  String get posterUrl =>
-      posterPath != null ? 'https://image.tmdb.org/t/p/w500$posterPath' : '';
+  ContentDetails copyWith({
+    List<CastMember>? cast,
+    List<ContentEntity>? similar,
+    List<VideoItem>? videos,
+    Map<String, List<VideoItem>>? videosByCategory,
+  }) =>
+      ContentDetails(
+        id: id,
+        title: title,
+        type: type,
+        originalTitle: originalTitle,
+        overview: overview,
+        posterPath: posterPath,
+        backdropPath: backdropPath,
+        rating: rating,
+        releaseDate: releaseDate,
+        releaseYear: releaseYear,
+        runtime: runtime,
+        genres: genres,
+        status: status,
+        originalLanguage: originalLanguage,
+        tagline: tagline,
+        cast: cast ?? this.cast,
+        similar: similar ?? this.similar,
+        videos: videos ?? this.videos,
+        videosByCategory: videosByCategory ?? this.videosByCategory,
+        watchProviders: watchProviders,
+        watchProviderLink: watchProviderLink,
+      );
 
-  String get backdropUrl => backdropPath != null
-      ? 'https://image.tmdb.org/t/p/w780$backdropPath'
-      : '';
+  String get posterUrl => TmdbImage.poster(posterPath, size: 'w500') ?? '';
+
+  String get backdropUrl => TmdbImage.backdrop(backdropPath) ?? '';
 
   VideoItem? get trailer {
     final fromCategory = videosByCategory['trailer'] ?? [];
@@ -110,8 +136,7 @@ class CastMember {
   final String? profilePath;
   final int? order;
 
-  String get profileUrl =>
-      profilePath != null ? 'https://image.tmdb.org/t/p/w185$profilePath' : '';
+  String get profileUrl => TmdbImage.poster(profilePath, size: 'w185') ?? '';
 }
 
 class WatchProvider {
@@ -127,8 +152,7 @@ class WatchProvider {
   final String? logoPath;
   final int? displayPriority;
 
-  String get logoUrl =>
-      logoPath != null ? 'https://image.tmdb.org/t/p/original$logoPath' : '';
+  String get logoUrl => TmdbImage.original(logoPath) ?? '';
 }
 
 class VideoItem {
@@ -156,13 +180,25 @@ class VideoItem {
   final String? viewCount;
   final String? thumbnailHighUrl;
 
-  String get youtubeUrl => 'https://www.youtube.com/watch?v=$key';
+  String get youtubeUrl =>
+      Uri.https('www.youtube.com', '/watch', {'v': key}).toString();
 
   /// Returns best available thumbnail: maxres/high from YouTube API v3,
   /// falling back to standard YouTube thumbnail URL.
-  String get thumbnailUrl => thumbnailHighUrl?.isNotEmpty ?? false
-      ? thumbnailHighUrl!
-      : 'https://img.youtube.com/vi/$key/hqdefault.jpg';
+  String get thumbnailUrl {
+    final candidate = Uri.tryParse(thumbnailHighUrl ?? '');
+    if (candidate != null &&
+        candidate.scheme == 'https' &&
+        candidate.userInfo.isEmpty &&
+        (!candidate.hasPort || candidate.port == 443) &&
+        (candidate.host == 'img.youtube.com' ||
+            candidate.host.endsWith('.ytimg.com')) &&
+        (candidate.path.startsWith('/vi/$key/') ||
+            candidate.path.startsWith('/vi_webp/$key/'))) {
+      return candidate.toString();
+    }
+    return 'https://img.youtube.com/vi/$key/hqdefault.jpg';
+  }
 }
 
 class ContentDetailsState {
@@ -170,9 +206,11 @@ class ContentDetailsState {
     this.details,
     this.isLoading = false,
     this.error,
+    this.videoCategories = const {},
   });
 
   final ContentDetails? details;
+  final Map<String, AsyncValue<List<VideoItem>>> videoCategories;
   final bool isLoading;
   final String? error;
 
@@ -180,11 +218,13 @@ class ContentDetailsState {
     ContentDetails? details,
     bool? isLoading,
     String? error,
+    Map<String, AsyncValue<List<VideoItem>>>? videoCategories,
   }) {
     return ContentDetailsState(
       details: details ?? this.details,
       isLoading: isLoading ?? this.isLoading,
       error: error,
+      videoCategories: videoCategories ?? this.videoCategories,
     );
   }
 }
@@ -196,97 +236,126 @@ class ContentDetailsNotifier extends StateNotifier<ContentDetailsState> {
   final ContentRepository _repository;
   final BackendApiService _api;
 
+  int _epoch = 0;
+  static const videoCategories = {'trailer', 'interview', 'making-of', 'fan'};
+  static String _canonicalType(String type) => type == 'series' ? 'tv' : type;
+  bool _current(int epoch) => mounted && _epoch == epoch;
+
   Future<void> loadDetails(String id, String type) async {
+    if (!mounted) return;
+    final epoch = ++_epoch;
+    final kind = _canonicalType(type);
     state = const ContentDetailsState(isLoading: true);
     try {
-      final detailsFuture = _repository.getContentDetails(id: id, type: type);
-      final creditsFuture = (type == 'movie' || type == 'tv')
-          ? _api.getContentCredits(id, type)
-          : null;
-      final similarFuture = (type == 'movie' || type == 'tv')
-          ? _repository.getSimilar(id: id, type: type)
-          : null;
-
-      final results = await Future.wait([
-        detailsFuture,
-        if (creditsFuture != null) creditsFuture,
-        if (similarFuture != null) similarFuture,
-      ]);
-
-      final detailsResult = results[0] as Either<dynamic, ContentEntity>;
-      final creditsRaw = results.length > 1 && creditsFuture != null
-          ? (results[1] as Response).data
-          : null;
-      final similarResult = results.length > 2
-          ? results[2] as Either<dynamic, List<ContentEntity>>
-          : null;
-
-      final entity = detailsResult.fold(
-        (l) => throw Exception(l.toString()),
-        (r) => r,
-      );
-      final similar =
-          similarResult?.fold((l) => <ContentEntity>[], (r) => r) ?? [];
-
-      // Fetch all 4 YouTube video categories in parallel (API key stays server-side)
-      var videos = <VideoItem>[];
-      var videosByCategory = <String, List<VideoItem>>{};
-      if (entity.title.isNotEmpty &&
-          (type == 'movie' || type == 'tv' || type == 'anime')) {
-        try {
-          const categories = ['trailer', 'interview', 'making-of', 'fan'];
-          final catResults = await Future.wait(
-            categories.map((cat) async {
-              try {
-                final r = await _api.getYouTubeByCategory(entity.title, cat);
-                return MapEntry(
-                  cat,
-                  _parseVideos(
-                    (r.data?['results'] as List?)
-                        ?.cast<Map<String, dynamic>>()
-                        .toList(),
-                    category: cat,
-                  ),
-                );
-              } catch (_) {
-                return MapEntry(cat, <VideoItem>[]);
-              }
-            }),
-          );
-          videosByCategory = Map.fromEntries(catResults);
-          videos = videosByCategory['trailer'] ?? [];
-        } catch (_) {
-          // YouTube fetch failed — non-blocking
-        }
+      final result = await _repository.getContentDetails(id: id, type: kind);
+      if (!_current(epoch)) return;
+      final entity = result.fold<ContentEntity?>((_) => null, (value) => value);
+      if (entity == null ||
+          entity.id != id ||
+          _canonicalType(entity.type) != kind ||
+          entity.title.trim().isEmpty) {
+        throw StateError('Titre non confirmé.');
       }
-
-      state = ContentDetailsState(
-        details: ContentDetails(
-          id: id,
-          title: entity.title,
-          type: type,
-          originalTitle: entity.originalTitle,
-          overview: entity.overview,
-          posterPath: entity.posterPath,
-          backdropPath: entity.backdropPath,
-          rating: entity.rating,
-          releaseDate: entity.releaseDate,
-          releaseYear: entity.releaseYear,
-          runtime: entity.runtime,
-          genres: entity.genres,
-          status: entity.status,
-          originalLanguage: entity.originalLanguage,
-          cast: _parseCast(creditsRaw?['cast']),
-          videos: videos,
-          videosByCategory: videosByCategory,
-          similar: similar,
-        ),
+      final details = ContentDetails(
+        id: id,
+        title: entity.title,
+        type: kind,
+        originalTitle: entity.originalTitle,
+        overview: entity.overview,
+        posterPath: entity.posterPath,
+        backdropPath: entity.backdropPath,
+        rating: entity.rating,
+        releaseDate: entity.releaseDate,
+        releaseYear: entity.releaseYear,
+        runtime: entity.runtime,
+        genres: entity.genres,
+        status: entity.status,
+        originalLanguage: entity.originalLanguage,
       );
-    } catch (e) {
-      if (kDebugMode) print('ContentDetailsNotifier error: $e');
+      state = ContentDetailsState(details: details);
+      if (kind == 'movie' || kind == 'tv') {
+        unawaited(_loadCredits(epoch, id, kind));
+        unawaited(_loadSimilar(epoch, id, kind));
+      }
+      // Video searches use significant provider quota. Perform them only after
+      // an explicit action on a category, never all four on page entry.
+    } catch (_) {
+      if (!_current(epoch)) return;
       state = const ContentDetailsState(
         error: 'Impossible de charger les détails. Vérifiez votre connexion.',
       );
+    }
+  }
+
+  Future<void> _loadCredits(int epoch, String id, String type) async {
+    try {
+      final response = await _api.getContentCredits(id, type);
+      if (!_current(epoch) || response.statusCode != 200) return;
+      final details = state.details;
+      if (details != null) {
+        state = state.copyWith(
+            details:
+                details.copyWith(cast: _parseCast(response.data?['cast'])),);
+      }
+    } catch (_) {
+      // Optional content must not hide a confirmed title.
+    }
+  }
+
+  Future<void> _loadSimilar(int epoch, String id, String type) async {
+    try {
+      final response = await _repository.getSimilar(id: id, type: type);
+      if (!_current(epoch)) return;
+      final details = state.details;
+      final items =
+          response.fold<List<ContentEntity>>((_) => [], (value) => value);
+      if (details != null) {
+        state = state.copyWith(details: details.copyWith(similar: items));
+      }
+    } catch (_) {
+      // Optional content must not hide a confirmed title.
+    }
+  }
+
+  Future<void> loadVideoCategory(String category) async {
+    if (!mounted || !videoCategories.contains(category)) return;
+    final details = state.details;
+    if (details == null || !{'movie', 'tv', 'anime'}.contains(details.type)) {
+      return;
+    }
+    final prior = state.videoCategories[category];
+    if (prior?.isLoading == true || prior?.hasValue == true) return;
+    final epoch = _epoch;
+    state = state.copyWith(videoCategories: {
+      ...state.videoCategories,
+      category: const AsyncLoading(),
+    },);
+    try {
+      final response = await _api.getYouTubeByCategory(details.title, category);
+      if (!_current(epoch)) return;
+      if (response.statusCode != 200 || response.data?['results'] is! List) {
+        throw StateError('Vidéos non confirmées.');
+      }
+      final videos =
+          _parseVideos(response.data!['results'], category: category);
+      final current = state.details!;
+      state = state.copyWith(
+        details: current.copyWith(
+          videos: category == 'trailer' ? videos : null,
+          videosByCategory: {...current.videosByCategory, category: videos},
+        ),
+        videoCategories: {
+          ...state.videoCategories,
+          category: AsyncData(videos),
+        },
+      );
+    } catch (_) {
+      if (!_current(epoch)) return;
+      state = state.copyWith(videoCategories: {
+        ...state.videoCategories,
+        category: AsyncError(StateError('Vidéos temporairement indisponibles.'),
+            StackTrace.current,),
+      },);
     }
   }
 
@@ -308,35 +377,38 @@ class ContentDetailsNotifier extends StateNotifier<ContentDetailsState> {
     }
   }
 
-  List<VideoItem> _parseVideos(dynamic data, {String category = 'trailer'}) {
-    try {
-      final list = (data as List<dynamic>?) ?? [];
-      return list
-          .map((v) {
-            final m = v as Map<String, dynamic>;
-            // Handle both YouTube API v3 response (videoId field) and TMDb (key field)
-            final videoId =
-                (m['videoId'] as String?) ?? (m['key'] as String?) ?? '';
-            final thumbnails = m['thumbnails'] as Map<String, dynamic>?;
-            final highThumb = thumbnails?['high'] as String?;
-            final maxresThumb = thumbnails?['maxres'] as String?;
-            return VideoItem(
-              key: videoId,
-              name: (m['title'] as String?) ?? (m['name'] as String?) ?? '',
-              type: (m['type'] as String?) ?? 'Trailer',
-              category: (m['category'] as String?) ?? category,
-              channelTitle: m['channelTitle'] as String?,
-              publishedAt: m['publishedAt'] as String?,
-              duration: m['duration'] as String?,
-              viewCount: m['viewCount'] as String?,
-              thumbnailHighUrl: maxresThumb ?? highThumb,
-            );
-          })
-          .where((v) => v.key.isNotEmpty)
-          .toList();
-    } catch (_) {
-      return [];
+  List<VideoItem> _parseVideos(dynamic data, {required String category}) {
+    final result = <VideoItem>[];
+    final seen = <String>{};
+    final validId = RegExp(r'^[A-Za-z0-9_-]{11}$');
+    for (final raw in data as List) {
+      if (raw is! Map) throw StateError('Vidéos non confirmées.');
+      final videoId = raw['videoId'] ?? raw['key'];
+      final title = raw['title'] ?? raw['name'];
+      if (videoId is! String ||
+          !validId.hasMatch(videoId) ||
+          title is! String ||
+          title.trim().isEmpty) {
+        throw StateError('Vidéos non confirmées.');
+      }
+      if (!seen.add(videoId)) continue;
+      final thumbnails = raw['thumbnails'];
+      String? string(Object? value) => value is String ? value : null;
+      result.add(VideoItem(
+        key: videoId,
+        name: title,
+        type: string(raw['type']) ?? 'Trailer',
+        category: category,
+        channelTitle: string(raw['channelTitle']),
+        publishedAt: string(raw['publishedAt']),
+        duration: string(raw['duration']),
+        viewCount: string(raw['viewCount']),
+        thumbnailHighUrl: thumbnails is Map
+            ? string(thumbnails['maxres']) ?? string(thumbnails['high'])
+            : null,
+      ),);
     }
+    return result;
   }
 }
 

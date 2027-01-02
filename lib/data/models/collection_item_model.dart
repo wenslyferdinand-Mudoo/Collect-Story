@@ -17,8 +17,10 @@ class CollectionItemModel extends CollectionItemEntity {
     super.review,
     super.isFavorite = false,
     super.watchlist = false,
+    super.watchStateKnown = true,
     super.isRewatched = false,
     super.rewatchCount = 0,
+    super.rewatchPendingIndex,
     super.xpEarned = 0,
     super.addedAt,
     super.updatedAt,
@@ -47,8 +49,10 @@ class CollectionItemModel extends CollectionItemEntity {
       review: entity.review,
       isFavorite: entity.isFavorite,
       watchlist: entity.watchlist,
+      watchStateKnown: entity.watchStateKnown,
       isRewatched: entity.isRewatched,
       rewatchCount: entity.rewatchCount,
+      rewatchPendingIndex: entity.rewatchPendingIndex,
       xpEarned: entity.xpEarned,
       addedAt: entity.addedAt,
       updatedAt: entity.updatedAt,
@@ -85,9 +89,13 @@ class CollectionItemModel extends CollectionItemEntity {
           (json['recommendations'] as List<dynamic>?)?.cast<String>() ?? [],
       review: json['review'] as String?,
       isFavorite: (json['isFavorite'] as bool?) ?? false,
-      watchlist: (json['watchlist'] as bool?) ?? false,
+      watchlist: json['watchlist'] is bool ? json['watchlist'] as bool : false,
+      watchStateKnown: json['watchlist'] is bool,
       isRewatched: (json['isRewatched'] as bool?) ?? false,
       rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      rewatchPendingIndex: json['rewatchPendingIndex'] is int
+          ? json['rewatchPendingIndex'] as int
+          : null,
       xpEarned: (json['xpEarned'] as int?) ?? 0,
       addedAt: json['addedAt'] != null
           ? DateTime.parse(json['addedAt'] as String)
@@ -125,9 +133,13 @@ class CollectionItemModel extends CollectionItemEntity {
           (json['recommendations'] as List<dynamic>?)?.cast<String>() ?? [],
       review: json['review'] as String?,
       isFavorite: (json['isFavorite'] as bool?) ?? false,
-      watchlist: (json['watchlist'] as bool?) ?? false,
+      watchlist: json['watchlist'] is bool ? json['watchlist'] as bool : false,
+      watchStateKnown: json['watchlist'] is bool,
       isRewatched: (json['isRewatched'] as bool?) ?? false,
       rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      rewatchPendingIndex: json['rewatchPendingIndex'] is int
+          ? json['rewatchPendingIndex'] as int
+          : null,
       xpEarned: (json['xpEarned'] as int?) ?? 0,
       addedAt: json['addedAt'] != null
           ? DateTime.parse(json['addedAt'] as String)
@@ -156,7 +168,7 @@ class CollectionItemModel extends CollectionItemEntity {
       'recommendations': recommendations,
       'review': review,
       'isFavorite': isFavorite,
-      'watchlist': watchlist,
+      if (watchStateKnown) 'watchlist': watchlist,
       'isRewatched': isRewatched,
       'rewatchCount': rewatchCount,
       'addedAt': addedAt?.toIso8601String(),
@@ -181,13 +193,25 @@ class CollectionItemModel extends CollectionItemEntity {
       'recommendations': recommendations,
       'review': review,
       'isFavorite': isFavorite,
-      'watchlist': watchlist,
+      if (watchStateKnown) 'watchlist': watchlist,
       'isRewatched': isRewatched,
       'rewatchCount': rewatchCount,
       'addedAt': addedAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
     };
   }
+
+  /// Local snapshot of server-confirmed values only. Keep read-only fields
+  /// out of request serialization but preserve them across offline restarts.
+  Map<String, dynamic> toCacheJson() => {
+        ...toJson(),
+        if (rewatchPendingIndex != null)
+          'rewatchPendingIndex': rewatchPendingIndex,
+        'xpEarned': xpEarned,
+        'quizCompleted': quizCompleted,
+        'quizScore': quizScore,
+        'source': source,
+      };
 
   CollectionItemModel copyWithModel({
     String? id,
@@ -204,8 +228,10 @@ class CollectionItemModel extends CollectionItemEntity {
     String? review,
     bool? isFavorite,
     bool? watchlist,
+    bool? watchStateKnown,
     bool? isRewatched,
     int? rewatchCount,
+    int? rewatchPendingIndex,
     int? xpEarned,
     DateTime? addedAt,
     DateTime? updatedAt,
@@ -228,8 +254,11 @@ class CollectionItemModel extends CollectionItemEntity {
       review: review ?? this.review,
       isFavorite: isFavorite ?? this.isFavorite,
       watchlist: watchlist ?? this.watchlist,
+      watchStateKnown:
+          watchStateKnown ?? (watchlist != null ? true : this.watchStateKnown),
       isRewatched: isRewatched ?? this.isRewatched,
       rewatchCount: rewatchCount ?? this.rewatchCount,
+      rewatchPendingIndex: rewatchPendingIndex ?? this.rewatchPendingIndex,
       xpEarned: xpEarned ?? this.xpEarned,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,

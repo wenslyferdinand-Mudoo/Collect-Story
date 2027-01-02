@@ -8,6 +8,7 @@ class MediaInsightsProvider {
   List<String> buildInsights({
     required MediaDetailsModel media,
     required List<ViewingHistoryEntryModel> history,
+    bool historyComplete = true,
   }) {
     final insights = <String>[];
     final reactions = <String>{};
@@ -26,7 +27,7 @@ class MediaInsightsProvider {
 
     if (history.isEmpty) {
       insights.add(
-          'Ajoute une première expérience pour obtenir des insights personnalisés.');
+          'Ajoute une première expérience pour obtenir des insights personnalisés.',);
       return insights;
     }
 
@@ -65,8 +66,9 @@ class MediaInsightsProvider {
     }
 
     if (history.length > 1) {
-      insights.add(
-          'Tu as ${history.length} expériences enregistrées pour ce contenu.');
+      insights.add(historyComplete
+          ? 'Tu as ${history.length} expériences enregistrées pour ce contenu.'
+          : 'Au moins ${history.length} expériences chargées pour ce contenu.',);
     }
 
     return insights;

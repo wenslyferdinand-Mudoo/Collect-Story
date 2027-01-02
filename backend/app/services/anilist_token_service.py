@@ -26,6 +26,8 @@ from firebase_admin import firestore
 
 from app.core.config import settings
 from app.core.firebase import get_firestore_client
+from app.core.account_deletion import require_account_writable
+from app.core.firestore_transactions import run_transaction
 
 
 logger = logging.getLogger(__name__)
@@ -48,10 +50,9 @@ def _derive_fernet_key() -> bytes:
             # Validate length (Fernet requires 32 raw bytes -> 44-char b64).
             Fernet(explicit.encode())
             return explicit.encode()
-        except Exception as exc:  # pragma: no cover - defensive
+        except Exception:  # pragma: no cover - defensive
             logger.warning(
-                "ANILIST_TOKEN_ENCRYPTION_KEY is invalid, falling back to derived key: %s",
-                exc,
+                "ANILIST_TOKEN_ENCRYPTION_KEY is invalid, falling back to derived key",
             )
 
     digest = hashlib.sha256(settings.JWT_SECRET.encode("utf-8")).digest()
@@ -118,7 +119,18 @@ def save_tokens(
     if refresh_token:
         payload["refreshToken"] = encrypt(refresh_token)
 
-    _doc_ref(firebase_uid).set(payload, merge=True)
+    client = get_firestore_client()
+    ref = (
+        client.collection("users").document(firebase_uid)
+        .collection(_INTEGRATION_SUBCOLLECTION).document(_INTEGRATION_DOC)
+    )
+
+    @firestore.transactional
+    def apply(transaction):
+        require_account_writable(client, transaction, firebase_uid)
+        transaction.set(ref, payload, merge=True)
+
+    run_transaction(client, apply)
     return {
         "anilist_user_id": anilist_user_id,
         "anilist_username": anilist_username,

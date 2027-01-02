@@ -48,7 +48,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ..showSnackBar(
             SnackBar(
               content: Text(next.error!),
-              backgroundColor: AppColors.error,
+              backgroundColor: context.palette.error,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -58,7 +58,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final authState = ref.watch(authProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -70,27 +70,29 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 20),
                 IconButton(
                   onPressed: () => context.go(AppConstants.routeLogin),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back,
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Créer un compte',
-                  style: AppTextStyles.displaySmall,
+                  style: context.textStyle(AppTextStyles.displaySmall),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Commence à collectionner tes histoires',
-                  style: AppTextStyles.bodyLarge.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: context.textStyle(AppTextStyles.bodyLarge.copyWith(
+                    color: context.palette.textSecondary,
+                  )),
                 ),
                 const SizedBox(height: 40),
                 TextFormField(
                   controller: _displayNameController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  autofillHints: const [AutofillHints.nickname],
+                  textInputAction: TextInputAction.next,
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     labelText: 'Nom d\'utilisateur',
                     prefixIcon: Icon(Icons.person_outlined),
@@ -104,7 +106,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _emailController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.next,
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     labelText: 'Email',
                     prefixIcon: Icon(Icons.email_outlined),
@@ -119,16 +123,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _passwordController,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  autofillHints: const [AutofillHints.newPassword],
+                  textInputAction: TextInputAction.done,
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: InputDecoration(
                     labelText: 'Mot de passe',
                     prefixIcon: const Icon(Icons.lock_outlined),
                     suffixIcon: IconButton(
+                      tooltip: _obscurePassword ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility_outlined
                             : Icons.visibility_off_outlined,
-                        color: AppColors.textTertiary,
+                        color: context.palette.textTertiary,
                       ),
                       onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
@@ -147,7 +154,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: ElevatedButton(
                     onPressed: authState.isLoading ? null : _register,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: context.palette.primary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

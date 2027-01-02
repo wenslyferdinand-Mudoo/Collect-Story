@@ -8,9 +8,16 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/ui_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/tmdb_image.dart';
+import '../../../../core/widgets/xp_pill.dart';
+import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
+import '../../../../presentation/providers/gamification_provider.dart';
+import '../../../gamification/presentation/models/progression_insights.dart';
+import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
+import '../widgets/cinematic_hero_card.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -24,7 +31,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(discoveryProvider.notifier).loadHomeData();
+      ref.read(collectionProvider.notifier).initialize();
     });
   }
 
@@ -32,11 +41,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(discoveryProvider);
     final hero = state.trending.take(5).toList(growable: false);
+    final cachedTrending = state.trending.any((item) => item.isCatalogFallback);
+    final cachedPopular = state.popular.any((item) => item.isCatalogFallback);
+    final cachedTopRated = state.topRated.any((item) => item.isCatalogFallback);
+    final partialTrending = state.trending.any((item) => item.isCatalogPartial);
+    final partialPopular = state.popular.any((item) => item.isCatalogPartial);
+    final partialTopRated = state.topRated.any((item) => item.isCatalogPartial);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: context.palette.primary,
         onRefresh: () => ref.read(discoveryProvider.notifier).refresh(),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -46,23 +61,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: _HeroSection(items: hero, isLoading: state.isLoading),
             ),
             const SliverToBoxAdapter(child: _Categories()),
-            SliverToBoxAdapter(
-              child: _ContentRail(
-                title: 'Tendances',
-                items: state.trending,
-                isLoading: state.isLoading,
+            const SliverToBoxAdapter(child: _ProgressionStrip()),
+            const SliverToBoxAdapter(child: _PersonalRail()),
+            if (cachedTrending || cachedPopular || cachedTopRated)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                  child: Text(
+                    'Catalogue temporaire : certains classements ne sont pas actualisés.',
+                    style: context.textStyle(AppTextStyles.bodySmall),
+                  ),
+                ),
               ),
+            if (partialTrending || partialPopular || partialTopRated)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                  child: Text(
+                    'Catalogue partiel : certains titres n’ont pas pu être vérifiés.',
+                    style: context.textStyle(AppTextStyles.bodySmall),
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: cachedTrending || partialTrending
+                  ? _ContentRail(
+                      title: cachedTrending
+                          ? 'Sélection alternative'
+                          : 'Tendances disponibles',
+                      items: state.trending,
+                      isLoading: state.isLoading,
+                    )
+                  : _RankedRail(
+                      title: 'Top tendances',
+                      items: state.trending,
+                      isLoading: state.isLoading,
+                    ),
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: 'Populaire',
+                title: cachedPopular
+                    ? 'Catalogue en cache'
+                    : partialPopular
+                        ? 'Titres populaires disponibles'
+                        : 'Populaire',
                 items: state.popular,
                 isLoading: state.isLoading,
               ),
             ),
             SliverToBoxAdapter(
               child: _ContentRail(
-                title: 'Les mieux notés',
+                title: cachedTopRated
+                    ? 'Notes en cache'
+                    : partialTopRated
+                        ? 'Titres notés disponibles'
+                        : 'Les mieux notés',
                 items: state.topRated,
                 isLoading: state.isLoading,
               ),
@@ -103,7 +156,7 @@ class _Header extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -112,15 +165,15 @@ class _Header extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: context.palette.textPrimary,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
                         'Découvre ton prochain coup de cœur',
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: context.palette.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -132,7 +185,8 @@ class _Header extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            GestureDetector(
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
               onTap: () => context.go(AppConstants.routeSearch),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -140,21 +194,26 @@ class _Header extends ConsumerWidget {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: context.palette.surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                    color:
+                        context.palette.surfaceVariant.withValues(alpha: 0.4),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.search, color: AppColors.textTertiary, size: 20),
-                    SizedBox(width: 12),
+                    Icon(
+                      Icons.search,
+                      color: context.palette.textTertiary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Rechercher films, séries, anime…',
                         style: TextStyle(
-                          color: AppColors.textTertiary,
+                          color: context.palette.textTertiary,
                           fontSize: 14,
                         ),
                         maxLines: 1,
@@ -176,26 +235,345 @@ class _XpBadge extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
-    final xp = user?.totalXp ?? 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.xpGradientStart, AppColors.xpGradientEnd],
+    return XpPill(xp: user?.totalXp ?? 0);
+  }
+}
+
+/// Bandeau de progression — réf. Kotlin `ProgressionEditorialStrip`
+/// (« Niveau X • N titres • Score/100 », barre de niveau, CTA Quiz).
+class _ProgressionStrip extends ConsumerWidget {
+  const _ProgressionStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final gState = ref.watch(gamificationProvider);
+    final cState = ref.watch(collectionProvider);
+    final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
+    final insights = ProgressionInsights.from(
+      items: cState.items,
+      confirmedQuizAttempts:
+          quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true
+          ? quizCatalog!.quizzes.length
+          : null,
+      gamificationState: gState,
+      allBadges: gState.allBadges,
+      unlockedBadges: gState.unlockedBadges,
+      displayName: ref.watch(authProvider).user?.displayName,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.palette.surface,
+          borderRadius: BorderRadius.circular(12),
         ),
-        borderRadius: BorderRadius.circular(20),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => context.go(AppConstants.routeGamification),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Niveau ${insights.currentLevel}  •  '
+                      '${insights.totalItems} ${insights.totalItems == 1 ? 'titre' : 'titres'}  •  '
+                      'Score ${insights.collectionScore}/100',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: insights.levelProgress.clamp(0.0, 1.0),
+                        minHeight: 4,
+                        backgroundColor: context.palette.backgroundElevated,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.palette.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      gState.error != null
+                          ? 'Progression non actualisée'
+                          : gState.isLoading && !gState.hasConfirmedStats
+                              ? 'Actualisation de la progression…'
+                              : '${insights.xpToNextLevel} XP avant le niveau ${insights.currentLevel + 1}',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: context.palette.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => context.push(AppConstants.routeQuiz),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: context.palette.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'Quiz',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Rail personnel — réf. Kotlin : « À voir bientôt » (watchlist) ou
+/// « Récemment ajoutés » selon l'état de la collection.
+class _PersonalRail extends ConsumerWidget {
+  const _PersonalRail();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(collectionProvider).items;
+    final watchlist = items
+        .where((i) => i.isDeclaredWatchlist)
+        .take(12)
+        .toList(growable: false);
+    final recent = [...items]..sort(
+        (a, b) =>
+            (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)),
+      );
+
+    final String title;
+    final List<CollectionItemEntity> rail;
+    if (watchlist.isNotEmpty) {
+      title = 'À voir bientôt';
+      rail = watchlist;
+    } else if (recent.isNotEmpty) {
+      title = 'Récemment ajoutés';
+      rail = recent.take(12).toList(growable: false);
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _RailHeader(
+          title: title,
+          actionLabel: 'Voir tout',
+          onAction: () => context.go(AppConstants.routeCollection),
+        ),
+        SizedBox(
+          height: _railHeight(context, 236),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: rail.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _CollectionPosterCard(item: rail[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CollectionPosterCard extends StatelessWidget {
+  const _CollectionPosterCard({required this.item});
+
+  final CollectionItemEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = item.content;
+    final url = TmdbImage.poster(content?.posterPath ?? item.posterPath);
+    final title = (content != null && content.title.isNotEmpty)
+        ? content.title
+        : item.title;
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${item.contentType}/${item.contentId}',
+      ),
+      child: SizedBox(
+        width: 140,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 140,
+                height: 190,
+                child: url == null
+                    ? const _PosterFallback()
+                    : CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => const _PosterFallback(),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: context.palette.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Ranked rail — réf. Kotlin RankedContentRail (numéros 1…N + poster)
+// ============================================================================
+
+class _RankedRail extends StatelessWidget {
+  const _RankedRail({
+    required this.title,
+    required this.items,
+    required this.isLoading,
+  });
+
+  final String title;
+  final List<ContentEntity> items;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final showSkeleton = items.isEmpty && isLoading;
+    if (items.isEmpty && !isLoading) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _RailHeader(
+          title: title,
+          actionLabel: 'Tout voir',
+          onAction: () => context.go(AppConstants.routeSearch),
+        ),
+        SizedBox(
+          height: _railHeight(context, 250),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: showSkeleton ? 6 : items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (_, i) => showSkeleton
+                ? const _PosterSkeleton()
+                : _RankedPosterCard(rank: i + 1, item: items[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RankedPosterCard extends StatelessWidget {
+  const _RankedPosterCard({required this.rank, required this.item});
+
+  final int rank;
+  final ContentEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = TmdbImage.poster(item.posterPath);
+    return GestureDetector(
+      onTap: () => context.push(
+        '${AppConstants.routeMedia}/${_routeType(item.type)}/${item.id}',
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          const Icon(Icons.star, size: 16, color: Colors.black),
-          const SizedBox(width: 4),
-          Text(
-            '$xp XP',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Text(
+              '$rank',
+              style: TextStyle(
+                color: context.palette.isDark
+                    ? const Color(0xFF343440)
+                    : context.palette.backgroundElevated,
+                fontSize: 72,
+                fontWeight: FontWeight.w800,
+                height: 0.95,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 120,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 120,
+                    height: 174,
+                    decoration: BoxDecoration(
+                      color: context.palette.surfaceVariant,
+                      border: context.palette.isDark
+                          ? Border.all(
+                              color: context.palette.surfaceVariant,
+                              width: 0.5,
+                            )
+                          : null,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: url == null
+                        ? const SizedBox.expand()
+                        : CachedNetworkImage(
+                            imageUrl: url,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) =>
+                                const SizedBox.expand(),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: context.palette.textPrimary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -222,6 +600,19 @@ class _HeroSectionState extends State<_HeroSection> {
   int _index = 0;
 
   @override
+  void didUpdateWidget(covariant _HeroSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_index >= widget.items.length) {
+      _index = widget.items.isEmpty ? 0 : widget.items.length - 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controller.hasClients && widget.items.isNotEmpty) {
+          _controller.jumpToPage(_index);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -229,33 +620,38 @@ class _HeroSectionState extends State<_HeroSection> {
 
   @override
   Widget build(BuildContext context) {
+    final height = CinematicHeroCard.recommendedHeight(
+      MediaQuery.sizeOf(context).width,
+      MediaQuery.textScalerOf(context),
+    );
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     if (widget.items.isEmpty) {
       if (!widget.isLoading) {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Container(
-            height: 220,
+            height: height,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                color: context.palette.surfaceVariant.withValues(alpha: 0.4),
               ),
             ),
-            child: const Center(
+            child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Icons.live_tv_rounded,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                     size: 36,
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
                     'Aucune tendance disponible',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                       fontSize: 13,
                     ),
                   ),
@@ -269,7 +665,7 @@ class _HeroSectionState extends State<_HeroSection> {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: _ShimmerBox(
-          height: 220,
+          height: height,
           borderRadius: BorderRadius.circular(20),
         ),
       );
@@ -280,12 +676,20 @@ class _HeroSectionState extends State<_HeroSection> {
       child: Column(
         children: [
           SizedBox(
-            height: 220,
+            height: height,
             child: PageView.builder(
               controller: _controller,
               itemCount: widget.items.length,
               onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => _HeroCard(item: widget.items[i]),
+              itemBuilder: (context, i) {
+                final item = widget.items[i];
+                return _HeroCard(
+                  key: ValueKey(
+                    '${_canonicalCatalogType(item.type)}:${item.id}',
+                  ),
+                  item: item,
+                );
+              },
             ),
           ),
           const SizedBox(height: 8),
@@ -294,14 +698,16 @@ class _HeroSectionState extends State<_HeroSection> {
             children: List.generate(
               widget.items.length,
               (i) => AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
+                duration: reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 250),
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 width: i == _index ? 18 : 6,
                 height: 6,
                 decoration: BoxDecoration(
                   color: i == _index
-                      ? AppColors.primary
-                      : AppColors.surfaceVariant,
+                      ? context.palette.primary
+                      : context.palette.surfaceVariant,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
@@ -313,129 +719,169 @@ class _HeroSectionState extends State<_HeroSection> {
   }
 }
 
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.item});
+class _HeroCard extends ConsumerStatefulWidget {
+  const _HeroCard({super.key, required this.item});
   final ContentEntity item;
 
   @override
+  ConsumerState<_HeroCard> createState() => _HeroCardState();
+}
+
+class _HeroCardState extends ConsumerState<_HeroCard> {
+  bool _adding = false;
+
+  Future<void> _addToMyList() async {
+    if (_adding) return;
+    final item = widget.item;
+    final canonical = _canonicalCatalogType(item.type);
+    if (canonical == null) return;
+    final user = ref.read(authProvider).user;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connectez-vous pour ajouter ce titre à votre liste.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    setState(() => _adding = true);
+    try {
+      await ref.read(collectionProvider.notifier).addToCollection(
+            CollectionItemEntity(
+              id: '',
+              userId: user.id,
+              contentId: item.id,
+              contentType: canonical,
+              title: item.title,
+              posterPath: item.posterPath,
+              watchlist: true,
+              addedAt: DateTime.now(),
+            ),
+          );
+      if (mounted && ref.read(authProvider).user?.id == user.id) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('«${item.title}» ajouté à votre liste.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted && ref.read(authProvider).user?.id == user.id) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ajout impossible. Réessayez dans un instant.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final url = TmdbImage.backdrop(item.backdropPath) ??
-        TmdbImage.poster(item.posterPath);
-    return GestureDetector(
-      onTap: () => context.push(
+    final item = widget.item;
+    final canonical = _canonicalCatalogType(item.type);
+    final collected = ref.watch(
+      collectionProvider.select(
+        (state) =>
+            canonical != null &&
+            state.items.any(
+              (i) =>
+                  i.contentId == item.id &&
+                  _canonicalCatalogType(i.contentType) == canonical,
+            ),
+      ),
+    );
+    return CinematicHeroCard(
+      item: item,
+      collected: collected,
+      isAdding: _adding,
+      onDetails: () => context.push(
         '${AppConstants.routeMedia}/${_routeType(item.type)}/${item.id}',
       ),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: AppColors.surface,
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.shadowMedium,
-              blurRadius: 14,
-              offset: Offset(0, 6),
-            ),
-          ],
+      onAdd: canonical == null ? null : _addToMyList,
+    );
+  }
+}
+
+/// The same numeric provider ID can identify completely unrelated media.
+String? _canonicalCatalogType(String type) => switch (type) {
+      'movie' => 'movie',
+      'series' || 'tv' => 'tv',
+      'anime' => 'anime',
+      'manga' => 'manga',
+      'comic' || 'comics' => 'comic',
+      _ => null,
+    };
+
+double _railHeight(BuildContext context, double base) {
+  final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+  return base + ((scale - 1) * 50).clamp(0.0, 150.0);
+}
+
+class _RailHeader extends StatelessWidget {
+  const _RailHeader({
+    required this.title,
+    required this.actionLabel,
+    required this.onAction,
+  });
+  final String title;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: context.palette.textPrimary,
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            fit: StackFit.expand,
+      ),
+    );
+    final action = TextButton(
+      onPressed: onAction,
+      style: TextButton.styleFrom(
+        textStyle: Theme.of(context)
+            .textTheme
+            .labelLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+      child: Text(actionLabel),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (scale > 1.35 && constraints.maxWidth < 430) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                Align(alignment: Alignment.centerRight, child: action),
+              ],
+            );
+          }
+          return Row(
             children: [
-              if (url != null)
-                CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) => const _ShimmerFill(),
-                  errorWidget: (_, __, ___) => const _PosterFallback(),
-                )
-              else
-                const _PosterFallback(),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xCC000000)],
-                    stops: [0.45, 1.0],
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'TENDANCE',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.title,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (item.rating != null) ...[
-                          const Icon(
-                            Icons.star,
-                            size: 16,
-                            color: AppColors.accentGold,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            item.rating!.toStringAsFixed(1),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
-                        if (item.releaseYear != null)
-                          Text(
-                            '${item.releaseYear}',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: heading),
+              const SizedBox(width: 8),
+              action,
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -460,7 +906,7 @@ class _Categories extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: SizedBox(
-        height: 88,
+        height: _railHeight(context, 88),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -490,18 +936,23 @@ class _CategoryChip extends StatelessWidget {
       context.go(AppConstants.routeCollection);
       return;
     }
-    // Push search screen (it will handle category selection in P2 via query
-    // params). For now we just go there so the chip is no longer dead.
-    context.go(AppConstants.routeSearch);
+    final type = data.type == 'series' ? 'tv' : data.type;
+    context.go(
+      Uri(
+        path: AppConstants.routeSearch,
+        queryParameters: {'type': type},
+      ).toString(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final scale = MediaQuery.textScalerOf(context).scale(11) / 11;
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
       onTap: () => _onTap(context),
       child: SizedBox(
-        width: 72,
+        width: (72 * scale).clamp(72.0, 144.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -509,20 +960,20 @@ class _CategoryChip extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: AppColors.surfaceVariant.withValues(alpha: 0.35),
+                  color: context.palette.surfaceVariant.withValues(alpha: 0.35),
                 ),
               ),
-              child: Icon(data.icon, color: AppColors.primary, size: 26),
+              child: Icon(data.icon, color: context.palette.primary, size: 26),
             ),
             const SizedBox(height: 6),
             Text(
               data.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
               maxLines: 1,
@@ -559,33 +1010,13 @@ class _ContentRail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              TextButton(
-                onPressed: () => context.go(AppConstants.routeSearch),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('Voir tout'),
-              ),
-            ],
-          ),
+        _RailHeader(
+          title: title,
+          actionLabel: 'Voir tout',
+          onAction: () => context.go(AppConstants.routeSearch),
         ),
         SizedBox(
-          height: 250,
+          height: _railHeight(context, 250),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -658,10 +1089,10 @@ class _PosterCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.star,
                                 size: 11,
-                                color: AppColors.accentGold,
+                                color: context.palette.accentGold,
                               ),
                               const SizedBox(width: 2),
                               Text(
@@ -683,10 +1114,10 @@ class _PosterCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               item.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -696,9 +1127,9 @@ class _PosterCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   '${item.releaseYear}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                   ),
                   maxLines: 1,
                 ),
@@ -760,14 +1191,24 @@ class _ShimmerBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Container(
+        height: height,
+        width: width,
+        decoration: BoxDecoration(
+          color: context.palette.surface,
+          borderRadius: borderRadius,
+        ),
+      );
+    }
     return Shimmer.fromColors(
-      baseColor: AppColors.surface,
-      highlightColor: AppColors.surfaceVariant,
+      baseColor: context.palette.surface,
+      highlightColor: context.palette.surfaceVariant,
       child: Container(
         height: height,
         width: width,
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: borderRadius,
         ),
       ),
@@ -780,10 +1221,13 @@ class _ShimmerFill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return ColoredBox(color: context.palette.surface);
+    }
     return Shimmer.fromColors(
-      baseColor: AppColors.surface,
-      highlightColor: AppColors.surfaceVariant,
-      child: Container(color: AppColors.surface),
+      baseColor: context.palette.surface,
+      highlightColor: context.palette.surfaceVariant,
+      child: Container(color: context.palette.surface),
     );
   }
 }
@@ -793,13 +1237,13 @@ class _PosterFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: AppColors.surfaceVariant,
+    return ColoredBox(
+      color: context.palette.surfaceVariant,
       child: Center(
         child: Icon(
           Icons.movie_outlined,
           size: 36,
-          color: AppColors.textTertiary,
+          color: context.palette.textTertiary,
         ),
       ),
     );
@@ -834,17 +1278,17 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_off_rounded,
             size: 48,
-            color: AppColors.textTertiary,
+            color: context.palette.textTertiary,
           ),
           const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: context.palette.textSecondary,
               fontSize: 14,
             ),
           ),

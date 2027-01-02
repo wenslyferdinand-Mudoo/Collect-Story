@@ -1,8 +1,7 @@
-import 'package:dartz/dartz.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/failures.dart';
 import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../domain/repositories/content_repository.dart';
@@ -13,11 +12,25 @@ import '../models/media_details_model.dart';
 /// Production media details provider.
 /// It wraps the existing [ContentDetails] data layer and enriches it with the
 /// user's local viewing state (history count, in-collection flags, etc.).
+class _Optional<T> {
+  const _Optional(this.data, {this.failed = false});
+  final T? data;
+  final bool failed;
+}
+
+class _DetailsFailure implements Exception {
+  const _DetailsFailure(this.message);
+  final String message;
+}
+
+String _canonicalDetailsType(String type) => type == 'series' ? 'tv' : type;
+
 class MediaDetailsNotifier
     extends StateNotifier<AsyncValue<MediaDetailsModel>> {
   MediaDetailsNotifier(this._repository, this._api, this._contentId,
-      this._contentType, this._region)
-      : super(const AsyncValue.loading()) {
+      String contentType, this._region,)
+      : _contentType = _canonicalDetailsType(contentType),
+        super(const AsyncValue.loading()) {
     load();
   }
 
@@ -27,71 +40,135 @@ class MediaDetailsNotifier
   final String _contentType;
   final String _region;
 
-  Future<void> load() async {
-    state = const AsyncValue.loading();
+  int _epoch = 0;
+
+  bool _current(int epoch) => mounted && epoch == _epoch;
+
+  Future<_Optional<Map<String, dynamic>>> _optionalMap(
+    Future<Response<Map<String, dynamic>>> Function() fetch,
+    bool Function(Map<String, dynamic>) valid,
+  ) async {
     try {
-      final detailsFuture =
-          _repository.getContentDetails(id: _contentId, type: _contentType);
-      final videosFuture = _isTmdbType
-          ? _api.getContentVideos(_contentId, _contentType)
-          : _nullFuture<Map<String, dynamic>>();
-      final creditsFuture = _isTmdbType
-          ? _api.getContentCredits(_contentId, _contentType)
-          : _nullFuture<Map<String, dynamic>>();
-      final providersFuture = _isTmdbType
-          ? _api.getWatchProviders(_contentId, _contentType)
-          : _nullFuture<Map<String, dynamic>>();
-      final recommendationsFuture = _repository.getRecommendations(
+      final result = await fetch();
+      final body = result.data;
+      if (result.statusCode != 200 ||
+          body == null ||
+          !valid(body) ||
+          ((body['content_id'] ?? body['id']) != null &&
+              (body['content_id'] ?? body['id']).toString() != _contentId) ||
+          (body['content_type'] != null &&
+              _canonicalDetailsType(body['content_type'].toString()) !=
+                  _contentType)) {
+        return const _Optional(null, failed: true);
+      }
+      return _Optional(body);
+    } catch (_) {
+      return const _Optional(null, failed: true);
+    }
+  }
+
+  Future<_Optional<List<ContentEntity>>> _optionalRecommendations() async {
+    try {
+      final result = await _repository.getRecommendations(
         id: _contentId,
         type: _contentType,
       );
-
-      final results = await Future.wait([
-        detailsFuture,
-        videosFuture,
-        creditsFuture,
-        providersFuture,
-        recommendationsFuture,
-      ]);
-
-      final detailsResult = results[0] as Either<dynamic, ContentEntity>;
-      final videosResponse = results[1] as Response<Map<String, dynamic>>;
-      final creditsResponse = results[2] as Response<Map<String, dynamic>>;
-      final providersResponse = results[3] as Response<Map<String, dynamic>>;
-      final recommendationsResult =
-          results[4] as Either<dynamic, List<ContentEntity>>;
-
-      final details = detailsResult.fold(
-        (l) => throw Exception(l.toString()),
-        (r) => r,
+      return result.fold(
+        (_) => const _Optional(null, failed: true),
+        (items) => _Optional(items),
       );
-
-      final recommendations = recommendationsResult.fold(
-        (l) => <ContentEntity>[],
-        (r) => r,
-      );
-
-      final contentDetails = _buildContentDetailsFromEntity(
-        details,
-        videosData: videosResponse.data,
-        creditsData: creditsResponse.data,
-        providersData: providersResponse.data,
-        recommendations: recommendations,
-      );
-
-      state = AsyncValue.data(
-        MediaDetailsModel(
-          content: contentDetails,
-          viewingHistoryCount: 0, // Hydrated by viewingHistoryProvider.
-        ),
-      );
-    } on DioException catch (e, st) {
-      final message = _handleDioError(e);
-      state = AsyncValue.error(message, st);
-    } catch (e, st) {
-      if (kDebugMode) print('[MediaDetails] load failed: $e');
-      state = AsyncValue.error('Une erreur inattendue est survenue.', st);
+    } catch (_) {
+      return const _Optional(null, failed: true);
     }
+  }
+
+  Future<void> load() async {
+    if (!mounted) return;
+    final epoch = ++_epoch;
+    state = const AsyncValue.loading();
+    try {
+      final notApplicable =
+          Future.value(const _Optional<Map<String, dynamic>>(null));
+      // The supplements start in parallel but are not prerequisites of the
+      // title itself. Their errors are contained even if the base request fails.
+      final videos = _isTmdbType
+          ? _optionalMap(() => _api.getContentVideos(_contentId, _contentType),
+              (body) => body['results'] is List,)
+          : notApplicable;
+      final credits = _isTmdbType
+          ? _optionalMap(() => _api.getContentCredits(_contentId, _contentType),
+              (body) => body['cast'] is List,)
+          : notApplicable;
+      final providers = _isTmdbType
+          ? _optionalMap(
+              () => _api.getWatchProviders(_contentId, _contentType),
+              (body) =>
+                  body['results'] is Map<String, dynamic> &&
+                  (body['results'][_region] == null ||
+                      body['results'][_region] is Map<String, dynamic>),)
+          : notApplicable;
+      final recommendations = _optionalRecommendations();
+      final result = await _repository.getContentDetails(
+          id: _contentId, type: _contentType,);
+      if (!_current(epoch)) return;
+      final details = result.fold(
+        (failure) => throw _DetailsFailure(_handleFailure(failure)),
+        (value) => value,
+      );
+      if (details.id != _contentId ||
+          details.title.trim().isEmpty ||
+          _canonicalDetailsType(details.type) != _contentType) {
+        throw const _DetailsFailure('Identité du titre non confirmée.');
+      }
+
+      state = AsyncValue.data(MediaDetailsModel(
+        content: _buildContentDetailsFromEntity(details),
+        supplementsLoading: true,
+        watchRegion: _isTmdbType ? _region : null,
+      ),);
+
+      final videoResult = await videos;
+      final creditResult = await credits;
+      final providerResult = await providers;
+      final related = await recommendations;
+      if (!_current(epoch)) return;
+      state = AsyncValue.data(MediaDetailsModel(
+        content: _buildContentDetailsFromEntity(
+          details,
+          videosData: videoResult.data,
+          creditsData: creditResult.data,
+          providersData: providerResult.data,
+          recommendations: related.data ?? const [],
+        ),
+        supplementsUnavailable: videoResult.failed ||
+            creditResult.failed ||
+            providerResult.failed ||
+            related.failed,
+        watchProvidersVerified: _isTmdbType && !providerResult.failed,
+        watchRegion: _isTmdbType ? _region : null,
+      ),);
+    } on DioException catch (e, st) {
+      if (_current(epoch)) state = AsyncValue.error(_handleDioError(e), st);
+    } on _DetailsFailure catch (failure, st) {
+      if (_current(epoch)) state = AsyncValue.error(failure.message, st);
+    } catch (_, st) {
+      if (_current(epoch)) {
+        state =
+            AsyncValue.error('Impossible de charger ce titre. Réessayez.', st);
+      }
+    }
+  }
+
+  String _handleFailure(Failure failure) {
+    if (failure is NotFoundFailure) return 'Contenu introuvable.';
+    if (failure is AuthenticationFailure || failure is UnauthorizedFailure) {
+      return 'Accès refusé. Veuillez vous reconnecter.';
+    }
+    if (failure is RateLimitFailure) {
+      return 'Trop de requêtes. Réessayez plus tard.';
+    }
+    if (failure is NetworkFailure) return 'Connexion indisponible. Réessayez.';
+    return 'Impossible de charger ce titre. Réessayez.';
   }
 
   String _handleDioError(DioException e) {
@@ -135,7 +212,7 @@ class MediaDetailsNotifier
     return ContentDetails(
       id: entity.id,
       title: entity.title,
-      type: entity.type,
+      type: _canonicalDetailsType(entity.type),
       originalTitle: entity.originalTitle,
       overview: entity.overview,
       posterPath: entity.posterPath,
@@ -157,9 +234,6 @@ class MediaDetailsNotifier
   }
 
   bool get _isTmdbType => _contentType == 'movie' || _contentType == 'tv';
-
-  Future<Response<T>> _nullFuture<T>() async =>
-      Response<T>(requestOptions: RequestOptions(path: ''), data: null as T?);
 
   List<CastMember> _parseCast(dynamic data) {
     try {
@@ -197,7 +271,9 @@ class MediaDetailsNotifier
               site: m['site'] as String? ?? 'YouTube',
             );
           })
-          .where((v) => v.key.isNotEmpty)
+          .where((v) =>
+              v.site.toLowerCase() == 'youtube' &&
+              RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(v.key),)
           .toList();
     } catch (_) {
       return [];
@@ -226,9 +302,7 @@ class MediaDetailsNotifier
   Map<String, List<WatchProvider>> _parseWatchProviders(dynamic data) {
     try {
       final results = data as Map<String, dynamic>? ?? {};
-      final regionData = results[_region] as Map<String, dynamic>? ??
-          results.values.firstWhere((v) => v is Map<String, dynamic>,
-              orElse: () => null) as Map<String, dynamic>?;
+      final regionData = results[_region] as Map<String, dynamic>?;
 
       if (regionData == null) return {};
 
@@ -256,10 +330,18 @@ class MediaDetailsNotifier
   String? _parseWatchProviderLink(dynamic data) {
     try {
       final results = data as Map<String, dynamic>? ?? {};
-      final regionData = results[_region] as Map<String, dynamic>? ??
-          results.values.firstWhere((v) => v is Map<String, dynamic>,
-              orElse: () => null) as Map<String, dynamic>?;
-      return regionData?['link'] as String?;
+      final regionData = results[_region] as Map<String, dynamic>?;
+      final link = regionData?['link'];
+      if (link is! String) return null;
+      final uri = Uri.tryParse(link);
+      if (uri == null ||
+          uri.scheme != 'https' ||
+          uri.userInfo.isNotEmpty ||
+          !{'www.themoviedb.org', 'themoviedb.org'}.contains(uri.host) ||
+          (uri.hasPort && uri.port != 443)) {
+        return null;
+      }
+      return uri.toString();
     } catch (_) {
       return null;
     }

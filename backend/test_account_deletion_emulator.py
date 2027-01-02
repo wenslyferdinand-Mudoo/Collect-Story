@@ -18,6 +18,16 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True)
+def require_demo_loopback():
+    # Never exercise destructive account tests against a real project or host.
+    from app.core.config import settings
+    assert settings.FIREBASE_PROJECT_ID.startswith("demo-")
+    for name in ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST"):
+        host = os.environ.get(name, "")
+        assert host.startswith("127.0.0.1:") and host.rsplit(":", 1)[1].isdigit()
+
+
 class FailOnceFirestore:
     def __init__(self, client):
         self._client = client
@@ -38,6 +48,8 @@ def _seed(client, uid):
     user = client.collection("users").document(uid)
     user.collection("collection").document("movie_1").set({"userId": uid})
     user.collection("xpHistory").document("event_1").set({"awardedXp": 10})
+    user.collection("authSessions").document("synthetic-session").set({"revoked": False})
+    user.collection("viewingHistoryRequests").document("synthetic-request").set({"entryId": "opaque-synthetic"})
     user.collection("integrations").document("anilist").collection("tokens").document("primary").set({"token": "test"})
     client.collection("userStats").document(uid).set({"totalXp": 42})
     client.collection("streaks").document(uid).set({"currentStreak": 3})
@@ -65,6 +77,7 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
         pass
     firebase_auth.create_user(uid=uid, email=f"{uid}@example.test")
     client = get_firestore_client()
+    client.collection("accountDeletionLocks").document(uid).delete()
     client.recursive_delete(client.collection("users").document(uid))
     for name in ("userStats", "streaks", "userQuizResults"):
         client.collection(name).document(uid).delete()
@@ -80,8 +93,9 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
     with pytest.raises(HTTPException) as first:
         users.delete_my_account(current_user=claims)
     assert first.value.status_code == 503
-    # Auth must remain available while Firestore cleanup is incomplete.
+    # Auth remains for retry; the write barrier is already durable.
     assert firebase_auth.get_user(uid).uid == uid
+    assert client.collection("accountDeletionLocks").document(uid).get().to_dict()["status"] == "pending"
 
     monkeypatch.setattr(users, "get_firestore_client", lambda: client)
     assert users.delete_my_account(current_user=claims) == {"deleted": True}
@@ -90,6 +104,8 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
         f"users/{uid}",
         f"users/{uid}/collection/movie_1",
         f"users/{uid}/xpHistory/event_1",
+        f"users/{uid}/authSessions/synthetic-session",
+        f"users/{uid}/viewingHistoryRequests/synthetic-request",
         f"users/{uid}/integrations/anilist/tokens/primary",
         f"userStats/{uid}",
         f"streaks/{uid}",
@@ -110,6 +126,12 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
 
     # A repeat request is safe even though the Auth account is already gone.
     assert users.delete_my_account(current_user=claims) == {"deleted": True}
+    lock = client.collection("accountDeletionLocks").document(uid)
+    marker = lock.get().to_dict()
+    assert marker["status"] == "completed"
+    assert set(marker) == {"status", "startedAt", "completedAt", "purgeAfter"}
+    assert marker["purgeAfter"] > marker["completedAt"]
+    lock.delete()
 
 
 def test_collection_api_writes_only_canonical_path_and_rewards_once():
@@ -208,3 +230,112 @@ def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
     assert collected[0]["id"] == "movie_000"
     assert collected[-1]["id"] == "movie_119"
     client.recursive_delete(client.collection("users").document(uid))
+
+
+def test_real_demo_auth_exchange_rotation_and_logout():
+    """Auth emulator + named Firestore; never a production credential or account."""
+    import time
+    from uuid import uuid4
+    import httpx
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.v1.endpoints import auth as auth_endpoints
+    from app.core.firebase import initialize_firebase, get_firestore_client
+
+    initialize_firebase()
+    host = os.environ["FIREBASE_AUTH_EMULATOR_HOST"]
+    email = f"synthetic-{uuid4().hex}@example.test"
+    # Ephemeral emulator-only credential, never emitted to output.
+    auth_url = f"http://{host}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo"
+    response = httpx.post(auth_url, json={
+        "email": email, "password": "Synthetic-Password-Only-For-Emulator!", "returnSecureToken": True,
+    }, timeout=10, trust_env=False)
+    assert response.status_code == 200
+    body = response.json()
+    uid, firebase_token = body["localId"], body["idToken"]
+    db = get_firestore_client()
+    app = FastAPI()
+    app.include_router(auth_endpoints.router)
+    try:
+        with TestClient(app) as client:
+            issued = client.post("/firebase", json={"firebase_token": firebase_token})
+            assert issued.status_code == 200, issued.status_code
+            tokens = issued.json()
+            auth_header = {"Authorization": f"Bearer {tokens['access_token']}"}
+            assert client.get("/me", headers=auth_header).status_code == 200
+            refreshed = client.post("/refresh", json={"refresh_token": tokens["refresh_token"]})
+            assert refreshed.status_code == 200
+            assert client.post("/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
+            newer = refreshed.json()
+            # Firebase's token revocation time has second precision.
+            time.sleep(1.1)
+            assert client.post("/logout", json={"refresh_token": newer["refresh_token"]},
+                               headers={"Authorization": f"Bearer {newer['access_token']}"}).status_code == 200
+            assert client.get("/me", headers={"Authorization": f"Bearer {newer['access_token']}"}).status_code == 401
+            assert client.get("/me", headers={"Authorization": f"Bearer {firebase_token}"}).status_code == 401
+    finally:
+        db.recursive_delete(db.collection("users").document(uid))
+        try:
+            firebase_auth.delete_user(uid)
+        except firebase_auth.UserNotFoundError:
+            pass
+        db.close()
+
+
+def test_inflight_writes_cannot_recreate_account_during_final_deletion(monkeypatch):
+    import asyncio
+    from uuid import uuid4
+    from app.services import authoritative_gamification, auth_sessions, anilist_token_service
+    from app.core.firebase import FirestoreService, get_firestore_client, initialize_firebase
+
+    initialize_firebase()
+    uid = "synthetic-deletion-race-" + uuid4().hex
+    firebase_auth.create_user(uid=uid, email=f"{uid}@example.test")
+    client = get_firestore_client()
+    service = FirestoreService()
+    client.collection("users").document(uid).set({"id": uid})
+    original_delete = firebase_auth.delete_user
+    original_auth_time = datetime.now(timezone.utc).timestamp()
+    attempts = []
+
+    def delete_after_inflight_attempt(target):
+        # Represents handlers that passed authentication before deletion began.
+        for write in (
+            lambda: service.create_user_doc(uid, {"id": uid}),
+            lambda: service.create_viewing_history(uid, {
+                "contentId": "42", "contentType": "movie", "title": "Synthetic in-flight",
+            }),
+            lambda: service.create_collection(uid, {"contentId": "42", "contentType": "movie"}),
+            lambda: authoritative_gamification.award_verified_event(uid, "synthetic", "late", 10),
+            lambda: asyncio.run(auth_sessions.create_session({
+                "sub": uid, "sid": uuid4().hex, "jti": "synthetic",
+                "firebase_iat": int(original_auth_time), "exp": int(original_auth_time) + 60,
+            })),
+            lambda: anilist_token_service.save_tokens(uid, access_token="synthetic-only",
+                refresh_token=None, expires_in=60),
+        ):
+            with pytest.raises(HTTPException) as error:
+                write()
+            assert error.value.status_code == 409
+            attempts.append(error.value.status_code)
+        original_delete(target)
+
+    monkeypatch.setattr(firebase_auth, "delete_user", delete_after_inflight_attempt)
+    try:
+        assert users.delete_my_account({
+            "id": uid, "firebase_user": {"auth_time": original_auth_time},
+        }) == {"deleted": True}
+        assert attempts == [409] * 6
+        assert not client.collection("users").document(uid).get().exists
+        assert list(client.collection("viewingHistory").where("userId", "==", uid).stream()) == []
+    finally:
+        monkeypatch.setattr(firebase_auth, "delete_user", original_delete)
+        try:
+            original_delete(uid)
+        except firebase_auth.UserNotFoundError:
+            pass
+        client.recursive_delete(client.collection("users").document(uid))
+        for doc in client.collection("viewingHistory").where("userId", "==", uid).stream():
+            doc.reference.delete()
+        client.collection("accountDeletionLocks").document(uid).delete()

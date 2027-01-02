@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:collect_story/core/di/injection.dart';
-import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
 import 'package:collect_story/presentation/app.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +14,7 @@ import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/router_providers.dart';
+import 'core/services/crash_report_service.dart';
 import 'firebase_options.dart';
 
 final logger = Logger();
@@ -35,31 +34,30 @@ void main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     logger.i('[main] Firebase initialized with build-time options');
-  } catch (e) {
+  } catch (_) {
     logger.w(
-      '[main] Build-time Firebase options unavailable ($e), retrying with native config',
+      '[main] Build-time Firebase options unavailable; retrying native config',
     );
     try {
       await Firebase.initializeApp();
       logger.i('[main] ✅ Firebase initialized with native config');
-    } catch (e2) {
-      logger.e('[main] ❌ Firebase initialization failed: $e2');
+    } catch (_) {
+      logger.e('[main] Firebase initialization failed');
       // Continue — app will run without Firebase features
     }
   }
 
-  // Initialize Crashlytics (only if Firebase initialized)
-  try {
-    FlutterError.onError = (errorDetails) {
-      FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-    };
-    PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      return true;
-    };
-  } catch (e) {
-    logger.w('Crashlytics setup failed: $e');
-  }
+  // Crashlytics automatic transmission remains disabled, including before
+  // Dart starts via the native manifest. Manual submission is opt-in only.
+  await crashReportService.initialize();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(crashReportService.record('Framework failure', details.stack));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(crashReportService.record('Unhandled application failure', stack));
+    return false;
+  };
 
   // Initialize Hive
   await Hive.initFlutter();
@@ -89,9 +87,9 @@ void main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
-    logger.i('[main] ✅ hasSeenOnboarding=$hasSeenOnboarding');
-  } catch (e) {
-    logger.w('[main] Could not read hasSeenOnboarding: $e');
+    logger.i('[main] Onboarding preference loaded');
+  } catch (_) {
+    logger.w('[main] Could not read onboarding preference');
   }
 
   logger.i('[main] ✅ runApp starting');
@@ -99,12 +97,12 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
-        hasSeenOnboardingProvider.overrideWithValue(hasSeenOnboarding),
+        hasSeenOnboardingProvider.overrideWith((_) => hasSeenOnboarding),
       ],
       child: const CollectStoryApp(),
     ),
   );
 
-  // Defer permission requests — NEVER block runApp with dialogs
-  unawaited(PermissionService.requestStartupPermissions());
+  // Startup never asks for unused permissions. Future delivery must make
+  // its request only after explicit consent in the corresponding flow.
 }

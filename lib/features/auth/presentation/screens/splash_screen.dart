@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,16 +24,27 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   bool _animationComplete = false;
   bool _minDurationElapsed = false;
 
+  Timer? _minimumTimer;
+
   @override
-  void initState() {
-    super.initState();
-    // Minimum display time pour le branding
-    Future.delayed(const Duration(milliseconds: 2500), () {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_minimumTimer != null || _minDurationElapsed) return;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 900);
+    _minimumTimer = Timer(duration, () {
       if (mounted) {
         setState(() => _minDurationElapsed = true);
         _signalIfReady();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _minimumTimer?.cancel();
+    super.dispose();
   }
 
   void _onAnimationComplete() {
@@ -40,7 +53,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   void _signalIfReady() {
-    if (_animationComplete && _minDurationElapsed) {
+    if (mounted && _animationComplete && _minDurationElapsed &&
+        !ref.read(splashCompletedProvider)) {
       ref.read(splashCompletedProvider.notifier).state = true;
     }
   }
@@ -52,7 +66,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       body: Center(
         child: AnimatedLogo(
           size: 140,
-          duration: const Duration(milliseconds: 1800),
+          duration: const Duration(milliseconds: 700),
           onAnimationComplete: _onAnimationComplete,
           color: Colors.white,
         ),

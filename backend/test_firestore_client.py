@@ -68,3 +68,119 @@ def test_get_firestore_client_uses_configured_database(
         database=expected_database_id,
     )
     assert result is client_mock.return_value
+
+
+def _binding_settings(monkeypatch, *, production=False, explicit_database=True):
+    monkeypatch.setenv("ENV", "production" if production else "testing")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "synthetic-collect-story")
+    monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+    monkeypatch.delenv("FIRESTORE_EMULATOR_HOST", raising=False)
+    monkeypatch.delenv("FIREBASE_CREDENTIALS_PATH", raising=False)
+    if explicit_database:
+        monkeypatch.setenv("FIRESTORE_DATABASE_ID", "default")
+    else:
+        monkeypatch.delenv("FIRESTORE_DATABASE_ID", raising=False)
+    config = Settings(_env_file=None)
+    monkeypatch.setattr(firebase_module, "settings", config)
+    return config
+
+
+def _bound_app(project, credential_project=None):
+    app = MagicMock()
+    app.project_id = project
+    app.credential.project_id = credential_project or project
+    return app
+
+
+@pytest.mark.parametrize("emulator_var", ["FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST"])
+def test_production_rejects_emulator_environment(monkeypatch, emulator_var):
+    config = _binding_settings(monkeypatch, production=True)
+    monkeypatch.setenv(emulator_var, "127.0.0.1:9099")
+    app = _bound_app(config.FIREBASE_PROJECT_ID)
+    get_app = MagicMock(return_value=app)
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app", get_app)
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    assert firebase_module.is_firebase_initialized() is False
+    get_app.assert_not_called()
+
+
+def test_production_requires_explicit_database(monkeypatch):
+    config = _binding_settings(monkeypatch, production=True, explicit_database=False)
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app",
+                        lambda: _bound_app(config.FIREBASE_PROJECT_ID))
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    assert firebase_module.is_firebase_initialized() is False
+
+
+@pytest.mark.parametrize(("app_project", "credential_project"), [
+    ("unrelated-project", "synthetic-collect-story"),
+    ("synthetic-collect-story", "unrelated-project"),
+])
+def test_existing_admin_binding_must_match_configured_project(monkeypatch, app_project, credential_project):
+    _binding_settings(monkeypatch)
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app",
+                        lambda: _bound_app(app_project, credential_project))
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    assert firebase_module.is_firebase_initialized() is False
+
+
+def test_mismatched_certificate_does_not_initialize_admin(monkeypatch):
+    _binding_settings(monkeypatch)
+    get_app = MagicMock(side_effect=ValueError("not initialized"))
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app", get_app)
+    cert = MagicMock()
+    cert.project_id = "unrelated-project"
+    monkeypatch.setattr(firebase_module.credentials, "Certificate", lambda _: cert)
+    init = MagicMock()
+    monkeypatch.setattr(firebase_module.firebase_admin, "initialize_app", init)
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    init.assert_not_called()
+
+
+def test_configured_credential_file_missing_does_not_fallback(monkeypatch, tmp_path):
+    config = _binding_settings(monkeypatch)
+    config.FIREBASE_CREDENTIALS_PATH = str(tmp_path / "missing.json")
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app", MagicMock(side_effect=ValueError("not initialized")))
+    cert = MagicMock()
+    cert.project_id = config.FIREBASE_PROJECT_ID
+    monkeypatch.setattr(firebase_module.credentials, "Certificate", MagicMock(return_value=cert))
+    init = MagicMock()
+    monkeypatch.setattr(firebase_module.firebase_admin, "initialize_app", init)
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    init.assert_not_called()
+
+
+def test_valid_explicit_production_binding_is_accepted(monkeypatch):
+    config = _binding_settings(monkeypatch, production=True)
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app",
+                        lambda: _bound_app(config.FIREBASE_PROJECT_ID))
+    firebase_module.initialize_firebase()
+    assert firebase_module.is_firebase_initialized() is True
+
+
+def test_production_demo_project_cannot_be_initialized(monkeypatch):
+    config = _binding_settings(monkeypatch, production=True)
+    config.FIREBASE_PROJECT_ID = "demo-synthetic-collect-story"
+    monkeypatch.setattr(firebase_module.firebase_admin, "get_app",
+                        lambda: _bound_app(config.FIREBASE_PROJECT_ID))
+    with pytest.raises(RuntimeError):
+        firebase_module.initialize_firebase()
+    assert firebase_module.is_firebase_initialized() is False
+
+
+@pytest.mark.asyncio
+async def test_production_auth_emulator_does_not_reach_token_verifier(monkeypatch):
+    _binding_settings(monkeypatch, production=True)
+    monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
+    verifier = MagicMock()
+    monkeypatch.setattr(firebase_module.auth, "verify_id_token", verifier)
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as error:
+        await firebase_module.verify_firebase_token("synthetic-never-valid")
+    assert error.value.status_code == 503
+    verifier.assert_not_called()

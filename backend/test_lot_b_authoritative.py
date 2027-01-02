@@ -136,16 +136,11 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
     client = FakeClient()
     client.collection("quizzes").document("quiz-1").set({
         "questions": [
-            {"options": ["a", "b"], "correct_answer": 1},
+            {"options": ["a", "b"], "correct_answer": 1, "explanation": "Synthetic explanation"},
             {"options": ["c", "d"], "correct_answer": 0},
         ]
     })
-    awarded = []
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
-    def award(uid, source, source_id, amount, **kwargs):
-        awarded.append((uid, source, source_id, amount))
-        return {"awardedXp": amount, "totalXp": 10, "leveledUp": False}
-    monkeypatch.setattr(gamification, "award_verified_event", award)
+    install_fake_transactions(monkeypatch, client)
     monkeypatch.setattr(gamification, "check_and_unlock_badges", lambda uid: [])
     monkeypatch.setattr(gamification, "record_activity", lambda uid: {})
 
@@ -154,8 +149,14 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
     assert result["score"] == 100
     assert result["correct_answers"] == 2
     assert repeated["score"] == 100
-    assert len(awarded) == 1
-    assert awarded[0] == ("alice", "quiz_completion", "quiz-1", gamification.QUIZ_XP_MAX)
+    assert result["already_completed"] is False
+    assert result["question_results"][0]["explanation"] == "Synthetic explanation"
+    assert repeated["already_completed"] is True
+    event = client.collection("users").document("alice").collection("xpHistory").document(
+        gamification.event_document_id("quiz_completion", "quiz-1"),
+    ).get().to_dict()
+    assert event["awardedXp"] == gamification.QUIZ_XP_MAX
+    assert client.collection("users").document("alice").get().to_dict()["perfectQuizCount"] == 1
 
 
 def test_quiz_rejects_out_of_range_answers(monkeypatch):
@@ -163,9 +164,25 @@ def test_quiz_rejects_out_of_range_answers(monkeypatch):
     client.collection("quizzes").document("quiz-1").set({
         "questions": [{"options": ["a"], "correct_answer": 0}]
     })
-    monkeypatch.setattr(gamification, "get_firestore_client", lambda: client)
+    install_fake_transactions(monkeypatch, client)
     with pytest.raises(ValueError):
         gamification.complete_verified_quiz("alice", "quiz-1", [999])
+
+
+
+def test_account_deletion_pending_blocks_new_progression(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    client.collection("accountDeletionLocks").document("alice").set({"status": "pending"})
+    for operation in (
+        lambda: gamification.award_verified_event("alice", "verified", "late", 10),
+        lambda: gamification.record_activity("alice"),
+        lambda: gamification.check_and_unlock_badges("alice"),
+    ):
+        with pytest.raises(HTTPException) as error:
+            operation()
+        assert error.value.status_code == 409
+    assert not client.collection("users").document("alice").get().exists
 
 
 class FakeQuery:
@@ -199,8 +216,13 @@ class FakeDeleteDb:
         self.deleted = []
         self.queries = []
         self.fail = fail
+        self.locks = {}
     def collection(self, name):
+        if name == "accountDeletionLocks":
+            return RootCollection(name, self.locks)
         return FakeDeleteCollection(name, [])
+    def transaction(self):
+        return Transaction()
     def recursive_delete(self, ref):
         self.deleted.append(ref.path)
         if self.fail and ref.path == "users/alice":
@@ -210,6 +232,8 @@ class FakeDeleteDb:
 @pytest.mark.asyncio
 async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
     db = FakeDeleteDb()
     auth_deleted = []
     monkeypatch.setattr(users, "get_firestore_client", lambda: db)
@@ -227,11 +251,14 @@ async def test_delete_account_cascades_owned_data_before_auth(monkeypatch):
     assert "collections/owned-by-alice" in db.deleted
     assert "viewingHistory/owned-by-alice" in db.deleted
     assert auth_deleted == ["alice"]
+    assert db.locks["alice"].data["status"] == "completed"
 
 
 @pytest.mark.asyncio
 async def test_delete_account_does_not_delete_auth_if_firestore_cleanup_fails(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
     db = FakeDeleteDb(fail=True)
     auth_deleted = []
     monkeypatch.setattr(users, "get_firestore_client", lambda: db)
@@ -244,6 +271,7 @@ async def test_delete_account_does_not_delete_auth_if_firestore_cleanup_fails(mo
         })
     assert exc.value.status_code == 503
     assert auth_deleted == []
+    assert db.locks["alice"].data["status"] == "pending"
 
 
 @pytest.mark.asyncio
@@ -259,6 +287,16 @@ async def test_delete_account_requires_recent_firebase_authentication(monkeypatc
         })
     assert exc.value.status_code == 401
     assert exc.value.detail == "requires-recent-login"
+
+
+def test_delete_account_rejects_future_or_non_finite_auth_time(monkeypatch):
+    from app.api.v1.endpoints import users
+    monkeypatch.setattr(users, "get_firestore_client",
+                        lambda: (_ for _ in ()).throw(AssertionError("Firestore must not be touched")))
+    for value in (datetime.now(timezone.utc).timestamp() + 3600, float("nan"), float("inf"), True):
+        with pytest.raises(HTTPException) as error:
+            users.delete_my_account({"id": "alice", "firebase_user": {"auth_time": value}})
+        assert error.value.status_code == 401
 
 
 def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatch):
@@ -281,6 +319,29 @@ def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatc
     assert user_data["totalXp"] == 3500
     assert user_data["dailyXpAwarded"] == 500
     assert len(client.collection("users").document("alice").children["xpHistory"]) == 7
+
+
+def test_perfect_quiz_badge_uses_ten_perfect_attempts_and_cap(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    user = client.collection("users").document("quiz-user")
+    today = datetime.now(timezone.utc).date().isoformat()
+    user.set({"perfectQuizCount": 1, "totalXp": 500, "dailyXpAwarded": 500,
+              "dailyXpDate": today, "badges": []})
+    assert gamification.badge_progress(user.data)["quiz_wizard"]["current"] == 1
+    assert gamification.check_and_unlock_badges("quiz-user") == []
+    user.set({"perfectQuizCount": 10}, merge=True)
+    unlocked = gamification.check_and_unlock_badges("quiz-user")
+    assert unlocked[0]["id"] == "quiz_wizard"
+    assert unlocked[0]["xpAwarded"] == 0
+    assert gamification.check_and_unlock_badges("quiz-user") == []
+
+
+def test_malformed_legacy_badge_counters_do_not_qualify():
+    progress = gamification.badge_progress({"totalMovies": "5", "perfectQuizCount": True})
+    assert "cinema_explorer" not in progress
+    assert "first_watch" not in progress
+    assert "quiz_wizard" not in progress
 
 
 def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
@@ -307,6 +368,7 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
     same_local_day = gamification.record_activity("alice")
     assert same_local_day["countedToday"] is True
     assert same_local_day["currentStreak"] == 4
+    assert same_local_day["nextActivityCheckAt"] == "2026-12-12T05:00:00+00:00"
 
     clock["now"] = datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
     monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", clock["now"])
@@ -314,11 +376,14 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
     assert next_local_day["countedToday"] is False
     assert next_local_day["currentStreak"] == 5
     assert next_local_day["longestStreak"] == 6
+    assert next_local_day["nextActivityCheckAt"] == "2026-12-13T05:00:00+00:00"
 
 
 @pytest.mark.asyncio
 async def test_delete_account_is_retryable_when_auth_user_is_already_gone(monkeypatch):
     from app.api.v1.endpoints import users
+    from app.core import account_deletion
+    monkeypatch.setattr(account_deletion.firestore, "transactional", lambda fn: fn)
 
     class AlreadyDeleted(Exception):
         pass
@@ -504,3 +569,51 @@ def test_500_unverified_content_ids_never_create_items_or_rewards(monkeypatch):
 
     assert db.created == 0
     assert awards == []
+
+
+def test_quiz_input_cannot_coerce_boolean_or_string_answers():
+    from pydantic import ValidationError
+    from app.api.v1.endpoints.quiz import QuizSubmission
+
+    for answer in (True, "1", 1.5):
+        with pytest.raises(ValidationError):
+            QuizSubmission(answers=[answer])
+    assert QuizSubmission(answers=[0, 1]).answers == [0, 1]
+
+
+def test_quiz_rejects_malformed_answer_key_and_unscored_reward(monkeypatch):
+    client = FakeClient()
+    client.collection("quizzes").document("malformed").set({
+        "questions": [{"options": ["a", "b"], "correct_answer": 5}],
+    })
+    install_fake_transactions(monkeypatch, client)
+    with pytest.raises(ValueError):
+        gamification.complete_verified_quiz("alice", "malformed", [0])
+    with pytest.raises(ValueError):
+        gamification.award_verified_event("alice", "quiz_completion", "malformed", 50)
+    assert not client.collection("userQuizResults").document("alice").collection("results").document("malformed").get().exists
+
+
+def test_quiz_badge_retry_is_explicit_but_deletion_error_is_not_hidden(monkeypatch):
+    client = FakeClient()
+    client.collection("quizzes").document("quiz-pending").set({
+        "questions": [{"options": ["a", "b"], "correct_answer": 0}],
+    })
+    install_fake_transactions(monkeypatch, client)
+
+    def contention(uid):
+        raise HTTPException(status_code=503, detail="Concurrent operation temporarily unavailable")
+
+    monkeypatch.setattr(gamification, "check_and_unlock_badges", contention)
+    first = gamification.complete_verified_quiz("alice", "quiz-pending", [0])
+    assert first["badge_status"] == "retry_pending"
+    assert first["score"] == 100
+
+    def deletion(uid):
+        raise HTTPException(status_code=409, detail="Account deletion in progress")
+
+    monkeypatch.setattr(gamification, "check_and_unlock_badges", deletion)
+    with pytest.raises(HTTPException) as error:
+        gamification.complete_verified_quiz("alice", "quiz-pending", [1])
+    assert error.value.status_code == 409
+    assert error.value.detail == "Account deletion in progress"

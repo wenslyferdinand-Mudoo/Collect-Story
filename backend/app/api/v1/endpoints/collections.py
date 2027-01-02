@@ -5,8 +5,10 @@ User collection management
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
+import logging
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
@@ -14,61 +16,135 @@ from app.api.v1.endpoints.content import tmdb_service, anilist_service
 from app.services.authoritative_gamification import (
     award_verified_event,
     check_and_unlock_badges,
-    MEMORY_TAG_XP,
     record_activity,
-    REVIEW_XP,
+    ProfileReconciliationConflict,
+
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# The live Flutter collection computes metrics from its own confirmed snapshot.
+# This legacy aggregate endpoint must never read an unbounded collection or
+# return the first N items disguised as a total. Large libraries can use the
+# paginated collection endpoint until a dedicated aggregate design is approved.
+COLLECTION_STATS_MAX_ITEMS = 2000
 
 
-def _award_collection_metadata(
-    user_id: str,
-    item_id: str,
-    notes: Optional[str],
-    memory_tags,
-    marker_data: dict,
-    db,
-):
-    """Award one-time metadata bonuses from persisted collection state."""
-    marker_updates = {}
-    if notes and not marker_data.get("reviewXpAwarded", False):
-        award_verified_event(
-            user_id,
-            "collection_review",
-            item_id,
-            REVIEW_XP,
-            increment_field="totalReviews",
-        )
-        marker_updates["reviewXpAwarded"] = True
-    has_memory_tag = bool(memory_tags)
-    if has_memory_tag and not marker_data.get("memoryTagXpAwarded", False):
-        award_verified_event(
-            user_id,
-            "collection_memory_tag",
-            item_id,
-            MEMORY_TAG_XP,
-            increment_field="totalMemoryTags",
-        )
-        marker_updates["memoryTagXpAwarded"] = True
-    if marker_updates:
-        db.update_collection(user_id, item_id, marker_updates)
-    return marker_updates
+def _award_collection_progression(user_id: str, item_id: str, saved: dict) -> dict:
+    """Apply the server contract to persisted watched items only.
+
+    The transaction in award_verified_event re-checks the latest item, identity
+    and metadata, including on retries or a concurrent state change.
+    """
+    if saved.get("watchlist") is not False or saved.get("deleted") is True:
+        return {"gamification": None, "new_badges": []}
+
+    event = award_verified_event(
+        user_id, "collection_item", item_id, 0, require_watched_collection=True,
+    )
+    if event is None:
+        return {"gamification": None, "new_badges": []}
+
+    markers = {}
+    for field, source, marker in (
+        ("review", "collection_review", "reviewXpAwarded"),
+        ("memoryTag", "collection_memory_tag", "memoryTagXpAwarded"),
+    ):
+        if saved.get(field):
+            bonus = award_verified_event(
+                user_id, source, item_id, 0, require_watched_collection=True,
+            )
+            if bonus is not None:
+                markers[marker] = True
+
+    record_activity(user_id)
+    return {
+        **markers,
+        "gamification": event,
+        "new_badges": check_and_unlock_badges(user_id),
+    }
+
+
+def _award_pending_rewatch(user_id: str, item_id: str, saved: dict) -> dict:
+    """Reward only a backend-recorded eligible increment, not a client count."""
+    index = saved.get("rewatchPendingIndex")
+    if type(index) is not int or index < 1 or index > 10000:
+        return {}
+    event = award_verified_event(
+        user_id, "collection_rewatch", f"{item_id}:{index}", 0,
+        require_watched_collection=True, collection_item_id=item_id, rewatch_index=index,
+    )
+    return {f"rewatch{index}XpAwarded": True} if event is not None else {}
+
+
+def _saved_item_progression(user_id: str, item_id: str, saved: dict) -> dict:
+    """A confirmed collection mutation is distinct from its secondary rewards."""
+    markers = {}
+    progression = {"gamification": None, "new_badges": []}
+    progression_status = "confirmed"
+    try:
+        markers = _award_pending_rewatch(user_id, item_id, saved)
+        progression = _award_collection_progression(user_id, item_id, saved)
+    except ProfileReconciliationConflict:
+        progression_status = "reconciliation_required"
+        logger.warning("collection_progression_reconciliation_required")
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        progression_status = "retry_pending"
+        logger.warning("collection_progression_retry_pending")
+
+    result = {**saved, **markers, **progression, "progression_status": progression_status}
+    pending = saved.get("rewatchPendingIndex")
+    if type(pending) is int and markers.get(f"rewatch{pending}XpAwarded") is True:
+        # The reward transaction cleared this marker: do not return a stale
+        # pending index in the mutation response.
+        result.pop("rewatchPendingIndex", None)
+    elif pending is not None and progression_status == "confirmed":
+        # A stale eligibility snapshot is not proof the pending reward finished.
+        result["progression_status"] = "retry_pending"
+    return result
+
+
+def _validate_tags(value):
+    if value is None:
+        return value
+    if len(value) > 20:
+        raise ValueError("at most 20 tags are allowed")
+    if any(not isinstance(tag, str) or not 1 <= len(tag.strip()) <= 40 for tag in value):
+        raise ValueError("each tag must contain 1 to 40 characters")
+    return [tag.strip() for tag in value]
 
 
 class CollectionItemCreate(BaseModel):
-    content_id: str = Field(alias="contentId")
+    content_id: str = Field(alias="contentId", min_length=1, max_length=128)
     content_type: Literal["movie", "tv", "anime", "manga", "comic"] = Field(alias="contentType")
-    title: str
-    poster_url: Optional[str] = Field(default=None, alias="posterPath")
-    rating: Optional[str] = None
-    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag")
-    notes: Optional[str] = Field(default=None, alias="review")
+    title: str = Field(min_length=1, max_length=200)
+    poster_url: Optional[str] = Field(default=None, alias="posterPath", max_length=2048)
+    rating: Optional[str] = Field(default=None, max_length=40)
+    memory_tags: Optional[List[str]] = Field(default=None, alias="memoryTag", max_length=20)
+    notes: Optional[str] = Field(default=None, alias="review", max_length=5000)
     isFavorite: bool = False
     watchlist: bool = False
     isRewatched: bool = False
-    rewatchCount: int = 0
-    watchedDate: Optional[str] = None
+    rewatchCount: int = Field(default=0, ge=0, le=10000)
+    watchedDate: Optional[str] = Field(default=None, max_length=64)
+    recommendations: List[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("memory_tags", "recommendations")
+    @classmethod
+    def validate_tags(cls, value):
+        return _validate_tags(value)
+
+    @field_validator("memory_tags", mode="before")
+    @classmethod
+    def accept_canonical_memory_tag(cls, value):
+        # Flutter serializes memoryTag as a single string. Keep the older
+        # list-shaped input compatible and continue storing one canonical tag.
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return value
 
     class Config:
         allow_population_by_field_name = True
@@ -76,19 +152,25 @@ class CollectionItemCreate(BaseModel):
 
 
 class CollectionItemUpdate(BaseModel):
-    title: Optional[str] = None
-    poster_url: Optional[str] = None
-    posterPath: Optional[str] = None
-    rating: Optional[str] = None
-    memory_tags: Optional[List[str]] = None
-    notes: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    poster_url: Optional[str] = Field(default=None, max_length=2048)
+    posterPath: Optional[str] = Field(default=None, max_length=2048)
+    rating: Optional[str] = Field(default=None, max_length=40)
+    memory_tags: Optional[List[str]] = Field(default=None, max_length=20)
+    notes: Optional[str] = Field(default=None, max_length=5000)
     isFavorite: Optional[bool] = None
     watchlist: Optional[bool] = None
     isRewatched: Optional[bool] = None
-    rewatchCount: Optional[int] = None
-    watchedDate: Optional[str] = None
-    memoryTag: Optional[str] = None
-    review: Optional[str] = None
+    rewatchCount: Optional[int] = Field(default=None, ge=0, le=10000)
+    watchedDate: Optional[str] = Field(default=None, max_length=64)
+    memoryTag: Optional[str] = Field(default=None, max_length=40)
+    review: Optional[str] = Field(default=None, max_length=5000)
+    recommendations: Optional[List[str]] = Field(default=None, max_length=20)
+
+    @field_validator("memory_tags", "recommendations")
+    @classmethod
+    def validate_tags(cls, value):
+        return _validate_tags(value)
 
     class Config:
         allow_population_by_field_name = True
@@ -101,39 +183,56 @@ async def get_my_collections(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get a stable cursor page from the user's canonical collection."""
-    db = get_db_service()
+    db = await run_in_threadpool(get_db_service)
     try:
-        return db.get_user_collections(current_user["id"], limit=limit, start_after=start_after)
+        return await run_in_threadpool(
+            db.get_user_collections, current_user["id"], limit=limit, start_after=start_after,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _verified_catalog_entry(content, content_id: str) -> bool:
+    return (isinstance(content, dict) and str(content.get("id")) == content_id
+            and content.get("isCatalogFallback") is not True
+            and content.get("is_catalog_fallback") is not True)
+
+
 async def _verify_content_exists(content_type: str, content_id: str, db) -> dict:
-    """Verify catalog identity from trusted cache or the provider API."""
-    if not content_id.isdigit() or int(content_id) <= 0:
+    """Verify a canonical catalog ID with a trusted cache or provider."""
+    if (not content_id.isascii() or not content_id.isdecimal()
+            or content_id.startswith("0")):
         raise HTTPException(status_code=422, detail="Invalid contentId")
-    cached = db.get_cached_content(content_id, content_type)
-    if cached:
-        cached_id = cached.get("id")
-        if cached_id is not None and str(cached_id) == content_id:
-            return cached
-        raise HTTPException(status_code=422, detail="Cached catalog identity does not match contentId")
+    try:
+        numeric_id = int(content_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid contentId") from exc
+    if not 1 <= numeric_id <= 2**63 - 1:
+        raise HTTPException(status_code=422, detail="Invalid contentId")
+    try:
+        cached = await run_in_threadpool(db.get_cached_content, content_id, content_type)
+    except Exception as exc:
+        # A storage outage cannot be turned into an external API request
+        # or a collection write. A malformed entry itself is a cache miss.
+        raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
+    if _verified_catalog_entry(cached, content_id):
+        return cached
     try:
         if content_type == "movie":
-            content = await tmdb_service.get_movie_details(int(content_id))
+            content = await tmdb_service.get_movie_details(numeric_id)
         elif content_type == "tv":
-            content = await tmdb_service.get_tv_details(int(content_id))
+            content = await tmdb_service.get_tv_details(numeric_id)
         elif content_type == "anime":
-            content = await anilist_service.get_anime_details(int(content_id))
+            content = await anilist_service.get_anime_details(numeric_id)
         elif content_type == "manga":
-            content = await anilist_service.get_manga_details(int(content_id))
+            content = await anilist_service.get_manga_details(numeric_id)
         else:
             # Comics have no verified external provider integration yet.
             # Only accept an existing trusted catalog cache entry.
             raise HTTPException(status_code=422, detail="Comic is not present in the verified catalog cache")
-        if not content or str(content.get("id")) != content_id:
+        if not _verified_catalog_entry(content, content_id):
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog")
-        db.cache_content(content_id, content_type, content)
+        await run_in_threadpool(db.cache_content, content_id, content_type, content)
         return content
     except HTTPException:
         raise
@@ -144,7 +243,6 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog") from exc
         raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
     except Exception as exc:
-        # Provider outages must not turn an unverified submission into a write.
         raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
 
 
@@ -154,26 +252,17 @@ async def add_to_collection(
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Add an item to user's collection"""
-    db = get_db_service()
+    db = await run_in_threadpool(get_db_service)
     # Reject unknown IDs before any document, XP, counter, streak or badge write.
     await _verify_content_exists(item.content_type, item.content_id, db)
     item_id = f"{item.content_type}_{item.content_id}"
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if existing:
-        # A previous request may have persisted the item but failed before its
-        # gamification transaction. Replaying the stable event key repairs that
-        # partial success without duplicating XP/counters.
-        from app.core.config import settings
-        event = award_verified_event(
-            current_user["id"], "collection_item", item_id,
-            max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
-        )
-        metadata_markers = _award_collection_metadata(
-            current_user["id"], item_id, item.notes, item.memory_tags, existing, db
-        )
-        record_activity(current_user["id"])
-        badges = check_and_unlock_badges(current_user["id"])
-        return {**existing, **metadata_markers, "gamification": event, "new_badges": badges}
+        if existing.get("contentType") != item.content_type or existing.get("contentId") != item.content_id:
+            raise HTTPException(status_code=409, detail="Collection identity conflict")
+        # A retry may repair a missing reward, but never applies metadata or a
+        # requested watch state that was not persisted. Use PUT to change state.
+        return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, existing)
 
     collection_data = {
         "contentId": item.content_id,
@@ -188,34 +277,15 @@ async def add_to_collection(
         "isRewatched": item.isRewatched,
         "rewatchCount": item.rewatchCount,
         "watchedDate": item.watchedDate,
+        "recommendations": item.recommendations,
         "addedAt": "__server_timestamp__"
     }
 
-    result = db.create_collection(current_user["id"], collection_data)
+    result = await run_in_threadpool(db.create_collection, current_user["id"], collection_data)
 
-    # XP and per-type counters are calculated and committed by the trusted
-    # backend transaction. The client never submits an XP amount.
-    from app.core.config import settings
-    event = award_verified_event(
-        current_user["id"], "collection_item", str(result["id"]),
-        max(1, int(settings.XP_BASE_MULTIPLIER)), item.content_type,
-    )
-    metadata_markers = _award_collection_metadata(
-        current_user["id"],
-        str(result["id"]),
-        item.notes,
-        item.memory_tags,
-        result,
-        db,
-    )
-    record_activity(current_user["id"])
-    badges = check_and_unlock_badges(current_user["id"])
-    return {
-        **result,
-        **metadata_markers,
-        "gamification": event,
-        "new_badges": badges,
-    }
+    # The create helper can return a competing request's already-saved item.
+    # Always use its actual state, not the incoming item's requested state.
+    return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, result)
 
 
 @router.get("/items/{item_id}")
@@ -224,8 +294,8 @@ async def get_collection_item(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get a single collection item"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -241,42 +311,45 @@ async def update_collection_item(
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Update an item in the user's collection"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found"
         )
 
-    updates = item.dict(exclude_unset=True)
+    updates = item.model_dump(exclude_unset=True)
+    if "watchlist" in updates and updates["watchlist"] is None:
+        raise HTTPException(status_code=422, detail="watchlist must be a boolean")
+    if "rewatchCount" in updates and updates["rewatchCount"] is None:
+        raise HTTPException(status_code=422, detail="rewatchCount must be an integer")
     if not updates:
         return existing
 
-    # Normalize frontend fields that differ from the stored schema
-    if "memory_tags" in updates and "memoryTag" not in updates:
-        tags = updates.pop("memory_tags") or []
-        updates["memoryTag"] = tags[0] if tags else None
-    if "review" in updates and "notes" in updates:
-        updates.pop("notes")
-    elif "notes" in updates:
-        updates["review"] = updates.pop("notes")
-    if "poster_url" in updates and "posterPath" not in updates:
-        updates["posterPath"] = updates.pop("poster_url")
+    # Normalize the legacy and canonical names exactly once. Ambiguous
+    # requests must not create two fields or silently choose different data.
+    for legacy, canonical in (
+        ("memory_tags", "memoryTag"),
+        ("notes", "review"),
+        ("poster_url", "posterPath"),
+    ):
+        if legacy not in updates:
+            continue
+        legacy_value = updates.pop(legacy)
+        if legacy == "memory_tags":
+            legacy_value = (legacy_value or [None])[0]
+        if canonical in updates and updates[canonical] != legacy_value:
+            raise HTTPException(status_code=422, detail=f"Conflicting {canonical} aliases")
+        updates[canonical] = legacy_value
 
-    result = db.update_collection(current_user["id"], item_id, updates)
-    merged_data = {**existing, **updates}
-    metadata_markers = _award_collection_metadata(
-        current_user["id"],
-        item_id,
-        merged_data.get("review"),
-        merged_data.get("memoryTag"),
-        merged_data,
-        db,
-    )
-    record_activity(current_user["id"])
-    badges = check_and_unlock_badges(current_user["id"])
-    return {**result, **metadata_markers, "new_badges": badges}
+    try:
+        result = await run_in_threadpool(db.update_collection, current_user["id"], item_id, updates)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # The pending marker was written transactionally with the increment. A
+    # retry can resume an interrupted award, but a watchlist never grants XP.
+    return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, result)
 
 
 @router.delete("/items/{item_id}")
@@ -285,44 +358,60 @@ async def remove_from_collection(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Remove item from collection"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found"
         )
-    return db.delete_collection(current_user["id"], item_id)
+    return await run_in_threadpool(db.delete_collection, current_user["id"], item_id)
 
 
 @router.get("/stats")
 async def get_collection_stats(current_user: dict = Depends(get_current_firebase_user)):
     """Get collection statistics"""
-    db = get_db_service()
+    return await run_in_threadpool(_calculate_collection_stats, current_user["id"])
 
-    # Calculate stats
-    collections = db.get_all_user_collections(current_user["id"])
+
+def _calculate_collection_stats(uid: str):
+    db = get_db_service()
+    rows = db.get_collection_stat_rows(uid, limit=COLLECTION_STATS_MAX_ITEMS + 1)
+    if len(rows) > COLLECTION_STATS_MAX_ITEMS:
+        raise HTTPException(
+            status_code=422,
+            detail="Collection too large for complete statistics. Use paginated collection.",
+        )
 
     stats: dict[str, Any] = {
-        "total_items": len(collections),
+        "total_items": len(rows),
         "by_type": {},
-        "average_rating": 0,
-        "favorite_genres": []
+        "average_rating": None,
+        "rating_count": 0,
+        # Keep the legacy key but explicitly state that no genre aggregate
+        # is available; no external catalog or user notes are read here.
+        "favorite_genres": [],
+        "favorite_genres_confirmed": False,
     }
 
     total_rating: float = 0.0
-    rating_count = 0
-
-    for item in collections:
-        content_type = item.get("contentType", "unknown")
+    recognized_types = {"movie", "tv", "anime", "manga", "comic"}
+    for item in rows:
+        content_type = item.get("contentType")
+        if content_type == "series":
+            content_type = "tv"
+        if not isinstance(content_type, str) or content_type not in recognized_types:
+            content_type = "unknown"
         stats["by_type"][content_type] = stats["by_type"].get(content_type, 0) + 1
 
         rating = item.get("rating")
-        if isinstance(rating, (int, float)):
+        # Qualitative ratings and malformed historical values are not
+        # numerical measurements. A bool is not a rating, and NaN/Inf
+        # are excluded by the range check.
+        if type(rating) in (int, float) and 0 <= rating <= 10:
             total_rating += rating
-            rating_count += 1
+            stats["rating_count"] += 1
 
-    if rating_count > 0:
-        stats["average_rating"] = round(total_rating / rating_count, 1)
-
+    if stats["rating_count"]:
+        stats["average_rating"] = round(total_rating / stats["rating_count"], 1)
     return stats

@@ -37,6 +37,7 @@ abstract class AuthRepository {
 
   /// Update user profile
   Future<Either<Failure, UserEntity>> updateProfile({
+    required String expectedUid,
     String? displayName,
     String? photoUrl,
   });

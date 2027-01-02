@@ -4,8 +4,9 @@ Server-side TMDb API integration with caching
 """
 
 import httpx
+import re
+from urllib.parse import parse_qsl
 from typing import Optional, Dict, Any
-
 from app.core.config import settings
 
 
@@ -35,7 +36,14 @@ class TmdbService:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(url, headers=self.headers, params=params)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                raise httpx.HTTPStatusError(
+                    f"TMDb HTTP {response.status_code} for {endpoint}",
+                    request=e.request,
+                    response=e.response,
+                ) from None
             return response.json()
 
     async def get_trending(self, media_type: str = "all", time_window: str = "week", page: int = 1) -> Dict[str, Any]:
@@ -144,24 +152,72 @@ class TmdbService:
         return await self._make_request(f"{media_type}/{media_id}/recommendations", params={"page": page})
 
     async def proxy_request(self, endpoint: str, params: Optional[str] = None) -> Dict[str, Any]:
-        """Proxy a request to TMDb (for internal use only)"""
-        import re
-
-        # Security: Prevent path traversal and SSRF via endpoint parameter
-        clean_endpoint = endpoint.strip().lstrip("/")
-        if not clean_endpoint or ".." in clean_endpoint or "://" in clean_endpoint:
+        """Legacy catalog reads only; never forward caller-supplied credentials."""
+        clean = endpoint.strip().lstrip("/")
+        identifier = r"[1-9][0-9]{0,9}"
+        media_suffix = (
+            r"(?:videos|credits|similar|recommendations|watch/providers|images|"
+            r"external_ids|translations|keywords|release_dates|content_ratings)"
+        )
+        allowed = (
+            r"trending/(?:all|movie|tv|person)/(?:day|week)",
+            r"search/(?:movie|tv|multi|person)",
+            r"discover/(?:movie|tv)",
+            r"genre/(?:movie|tv)/list",
+            r"(?:movie|tv)/(?:popular|top_rated|upcoming|now_playing|airing_today|on_the_air)",
+            rf"(?:movie|tv)/{identifier}(?:/{media_suffix})?",
+            rf"tv/{identifier}/season/[0-9]{{1,4}}(?:/episode/{identifier})?",
+            rf"person/{identifier}(?:/(?:movie_credits|tv_credits|combined_credits|images))?",
+            r"configuration(?:/(?:countries|languages|primary_translations|timezones))?",
+        )
+        if len(clean) > 160 or not any(re.fullmatch(pattern, clean) for pattern in allowed):
             raise ValueError("Invalid TMDb proxy endpoint")
-        if not re.match(r"^[a-zA-Z0-9_\-\/]+$", clean_endpoint):
-            raise ValueError("Invalid TMDb proxy endpoint format")
 
-        parsed_params = {}
+        parsed = {}
         if params:
-            # Parse query string to dict
-            from urllib.parse import parse_qs
-            parsed = parse_qs(params)
-            parsed_params = {k: v[0] for k, v in parsed.items()}
-
-        return await self._make_request(clean_endpoint, parsed_params)
+            if len(params.encode("utf-8")) > 2048:
+                raise ValueError("Invalid TMDb proxy parameters")
+            pairs = parse_qsl(params, max_num_fields=20, strict_parsing=True, keep_blank_values=True)
+            for key, value in pairs:
+                if key in parsed or not value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+                    raise ValueError("Invalid TMDb proxy parameters")
+                if key == "page":
+                    valid = re.fullmatch(r"[0-9]{1,3}", value) and 1 <= int(value) <= 500
+                elif key == "query":
+                    valid = 2 <= len(value.strip()) <= 100
+                elif key == "language":
+                    valid = re.fullmatch(r"[a-z]{2,3}(?:-[A-Z]{2})?", value)
+                elif key in ("region", "watch_region"):
+                    valid = re.fullmatch(r"[A-Z]{2}", value)
+                elif key in ("year", "primary_release_year", "first_air_date_year"):
+                    valid = re.fullmatch(r"[0-9]{4}", value) and 1870 <= int(value) <= 2100
+                elif key in ("with_genres", "without_genres", "with_watch_providers"):
+                    valid = len(value) <= 100 and re.fullmatch(r"[0-9]+(?:[,|][0-9]+)*", value)
+                elif key == "sort_by":
+                    valid = value in {
+                        "popularity.asc", "popularity.desc", "vote_average.asc", "vote_average.desc",
+                        "primary_release_date.asc", "primary_release_date.desc", "first_air_date.asc",
+                        "first_air_date.desc", "vote_count.asc", "vote_count.desc",
+                    }
+                elif key == "include_adult":
+                    valid = value == "false"
+                elif key == "append_to_response":
+                    parts = value.split(",")
+                    valid = len(parts) <= 5 and len(set(parts)) == len(parts) and all(
+                        re.fullmatch(media_suffix, part) for part in parts
+                    )
+                elif key == "with_original_language":
+                    valid = re.fullmatch(r"[a-z]{2,3}", value)
+                elif key == "include_image_language":
+                    valid = len(value) <= 60 and re.fullmatch(r"(?:[a-z]{2,3}|null)(?:,(?:[a-z]{2,3}|null))*", value)
+                else:
+                    valid = False
+                if not valid:
+                    raise ValueError("Invalid TMDb proxy parameters")
+                parsed[key] = value
+        if clean.startswith(("search/", "discover/")):
+            parsed["include_adult"] = "false"
+        return await self._make_request(clean, parsed)
 
     @staticmethod
     def get_image_url(path: Optional[str], size: str = "original") -> Optional[str]:

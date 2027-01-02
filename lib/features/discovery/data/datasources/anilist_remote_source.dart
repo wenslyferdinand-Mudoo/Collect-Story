@@ -43,6 +43,9 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
   String get _baseUrl => EnvConfig.fastApiBaseUrl;
 
   Future<Options> _firebaseOptions() async {
+    if (EnvConfig.backendOrigin == null) {
+      throw const ServerException('Backend origin is not configured.');
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw const AuthenticationException(
@@ -50,13 +53,20 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
       );
     }
     final token = await user.getIdToken();
-    if (token == null || token.isEmpty) {
-      throw const AuthenticationException('Unable to obtain Firebase ID token.');
+    if (token == null ||
+        token.isEmpty ||
+        FirebaseAuth.instance.currentUser?.uid != user.uid) {
+      throw const AuthenticationException(
+          'Unable to obtain Firebase ID token.',);
     }
-    return Options(headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    });
+    return Options(
+      followRedirects: false,
+      maxRedirects: 0,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
   }
 
   @override
@@ -236,7 +246,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
       case 503:
         return const ServerException('AniList service unavailable');
       default:
-        return ServerException('$message: ${e.message}');
+        return ServerException(message);
     }
   }
 }

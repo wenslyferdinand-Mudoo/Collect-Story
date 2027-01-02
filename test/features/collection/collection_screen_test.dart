@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
 import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('CollectionState filters by type and search query', () {
@@ -68,11 +70,11 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
-
   test('CollectionNotifier loads every cursor page beyond 50 items', () async {
     final api = PaginatedFakeBackendApiService();
     final notifier = CollectionNotifier(
       api,
+      ownerId: 'u1',
       gamification: FakeGamificationEngine(),
       cacheEnabled: false,
     );
@@ -86,9 +88,56 @@ void main() {
     expect(notifier.currentState.items.last.id, 'movie_119');
   });
 
-  test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
+  test('Collection progression never accepts malformed or another owner XP',
+      () async {
+    final engine = FakeGamificationEngine();
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
+      ownerId: 'u1',
+      gamification: engine,
+      cacheEnabled: false,
+    );
+    addTearDown(notifier.dispose);
+    await notifier.refreshStats();
+    expect(notifier.currentState.stats['totalXp'], 42);
+    expect(notifier.currentState.hasConfirmedXp, isTrue);
+    engine.response = {'userId': 'u1', 'ok': true};
+    await notifier.refreshStats();
+    expect(notifier.currentState.stats['totalXp'], 42);
+    expect(notifier.currentState.hasConfirmedXp, isFalse);
+    engine.response = {'userId': 'u2', 'total_xp': 900};
+    await notifier.refreshStats();
+    expect(notifier.currentState.stats['totalXp'], 42);
+  });
+
+  test('Collection load and local metrics do not wait on progression network',
+      () async {
+    final engine = FakeGamificationEngine();
+    final pending = Completer<Map<String, dynamic>>();
+    engine.pending = pending;
+    final notifier = CollectionNotifier(PaginatedFakeBackendApiService(),
+        ownerId: 'u1', gamification: engine, cacheEnabled: false,);
+    addTearDown(notifier.dispose);
+    await notifier.loadCollection().timeout(const Duration(seconds: 1));
+    expect(notifier.currentState.items.length, 120);
+    expect(notifier.currentState.stats['total'], 120);
+    expect(notifier.currentState.stats['totalXp'], isNull);
+    expect(notifier.currentState.hasConfirmedXp, isFalse);
+    engine.pending = null;
+    engine.response = {'userId': 'u1', 'total_xp': 88};
+    await notifier.refreshStats();
+    pending.complete({'userId': 'u1', 'total_xp': 10});
+    await Future<void>.delayed(Duration.zero);
+    expect(notifier.currentState.stats['totalXp'], 88);
+    expect(notifier.currentState.hasConfirmedXp, isTrue);
+  });
+
+  test(
+      'CollectionNotifier refreshStats calculates correct metrics for empty and populated items',
+      () async {
+    final notifier = CollectionNotifier(
+      FakeBackendApiService(),
+      ownerId: 'u1',
       gamification: FakeGamificationEngine(),
     );
 
@@ -153,9 +202,13 @@ void main() {
 class FakeBackendApiService extends Fake implements BackendApiService {}
 
 class FakeGamificationEngine extends Fake implements GamificationEngine {
+  Map<String, dynamic> response = {'userId': 'u1', 'total_xp': 42};
+  Completer<Map<String, dynamic>>? pending;
   @override
   Future<Map<String, dynamic>> getAuthoritativeStats() async {
-    return {'total_xp': 42};
+    final request = pending;
+    if (request != null) return request.future;
+    return response;
   }
 }
 
@@ -166,7 +219,6 @@ extension CollectionNotifierTestExt on CollectionNotifier {
   }
 }
 
-
 class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
   int calls = 0;
 
@@ -176,7 +228,9 @@ class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
     String? startAfter,
   }) async {
     calls++;
-    final start = startAfter == null ? 0 : int.parse(startAfter) + 1;
+    final start = startAfter == null
+        ? 0
+        : int.parse(startAfter.substring('movie_'.length)) + 1;
     final end = (start + limit).clamp(0, 120).toInt();
     final items = List.generate(end - start, (offset) {
       final index = start + offset;
@@ -194,10 +248,11 @@ class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
     final hasMore = end < 120;
     return Response<Map<String, dynamic>>(
       requestOptions: RequestOptions(path: '/api/v1/collections/'),
+      statusCode: 200,
       data: {
         'collections': items,
         'has_more': hasMore,
-        'next_cursor': hasMore ? '${end - 1}' : null,
+        'next_cursor': hasMore ? items.last['id'] : null,
       },
     );
   }

@@ -1,10 +1,11 @@
+from typing import Literal
 """
 Collect Story - YouTube Endpoints
 Proxy for YouTube Data API v3.
 API key is kept server-side — never returned to the client.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.core.security import get_current_firebase_user
 from app.services.youtube_service import youtube_service
@@ -15,7 +16,7 @@ router = APIRouter()
 @router.get("/trailer")
 async def get_trailer(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
-    language: str = Query(default="fr", enum=["fr", "en", "ja"], description="Preferred language for results"),
+    language: Literal["fr", "en", "ja"] = Query(default="fr", description="Preferred language for results"),
     max_results: int = Query(default=5, ge=1, le=10),
     current_user: dict = Depends(get_current_firebase_user),
 ):
@@ -38,16 +39,16 @@ async def get_trailer(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
 @router.get("/video/{video_id}")
 async def get_video_details(
-    video_id: str,
+    video_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$"),
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """
@@ -59,27 +60,25 @@ async def get_video_details(
         if not results:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Video {video_id} not found",
+                detail="Video not found",
             )
         return results[0] if results else {}
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
 @router.get("/content")
 async def get_content_videos(
     title: str = Query(..., min_length=2, max_length=200, description="Movie/series/anime title"),
-    category: str = Query(
-        default="trailer",
-        enum=["trailer", "interview", "making-of", "fan"],
-        description="Video category",
+    category: Literal["trailer", "interview", "making-of", "fan"] = Query(
+        default="trailer", description="Video category"
     ),
-    language: str = Query(default="fr", enum=["fr", "en", "ja"]),
+    language: Literal["fr", "en", "ja"] = Query(default="fr"),
     max_results: int = Query(default=5, ge=1, le=10),
     current_user: dict = Depends(get_current_firebase_user),
 ):
@@ -101,10 +100,10 @@ async def get_content_videos(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )
 
 
@@ -129,8 +128,8 @@ async def search_youtube(
             "total": len(results),
             "results": results,
         }
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"YouTube service unavailable: {str(e)}",
+            detail="YouTube service unavailable",
         )

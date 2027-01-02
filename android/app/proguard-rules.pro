@@ -1,0 +1,4 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class io.flutter.embedding.** { *; }
+-keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+-dontwarn com.google.android.play.core.**

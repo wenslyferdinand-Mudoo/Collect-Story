@@ -13,6 +13,8 @@ void main() {
         quizCompleted: true,
         quizScore: 100,
         source: 'client',
+        rewatchCount: 1,
+        rewatchPendingIndex: 1,
       );
 
       final json = item.toJson();
@@ -23,7 +25,10 @@ void main() {
         expect(payload.containsKey('quizCompleted'), isFalse);
         expect(payload.containsKey('quizScore'), isFalse);
         expect(payload.containsKey('source'), isFalse);
+        expect(payload.containsKey('rewatchPendingIndex'), isFalse);
       }
+      expect(item.toCacheJson()['rewatchPendingIndex'], 1);
+      expect(CollectionItemModel.fromJson(item.toCacheJson()).hasPendingRewatch, isTrue);
     });
   });
 }

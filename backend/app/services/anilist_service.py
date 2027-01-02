@@ -9,6 +9,10 @@ from typing import Optional, Dict, Any, List
 from app.core.config import settings
 
 
+class AniListContentNotFound(ValueError):
+    """A structurally valid provider response explicitly contains no media."""
+
+
 class AniListService:
     """AniList GraphQL API service"""
 
@@ -32,7 +36,10 @@ class AniListService:
         async with httpx.AsyncClient() as client:
             response = await client.post(self.url, headers=headers, json=payload)
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            if not isinstance(data, dict) or data.get("errors"):
+                raise RuntimeError("AniList response unavailable")
+            return data
 
     async def search(
         self,
@@ -89,7 +96,7 @@ class AniListService:
         }
 
         result = await self._make_request(graphql_query, variables)
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = self._page_media(result)
 
         # Transform to standard format
         return [self._transform_media(m) for m in media_list]
@@ -162,10 +169,12 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": anime_id})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
 
-        if not media:
-            raise ValueError(f"Anime with ID {anime_id} not found")
+        if media is None and isinstance(result.get("data"), dict) and "Media" in result["data"]:
+            raise AniListContentNotFound("Anime not found")
+        if not isinstance(media, dict) or not media:
+            raise RuntimeError("AniList response unavailable")
 
         return self._transform_media(media)
 
@@ -219,12 +228,23 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": manga_id})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
 
-        if not media:
-            raise ValueError(f"Manga with ID {manga_id} not found")
+        if media is None and isinstance(result.get("data"), dict) and "Media" in result["data"]:
+            raise AniListContentNotFound("Manga not found")
+        if not isinstance(media, dict) or not media:
+            raise RuntimeError("AniList response unavailable")
 
         return self._transform_media(media)
+
+    @staticmethod
+    def _page_media(result: dict) -> list:
+        data = result.get("data") if isinstance(result, dict) else None
+        page = data.get("Page") if isinstance(data, dict) else None
+        media = page.get("media") if isinstance(page, dict) else None
+        if not isinstance(media, list):
+            raise RuntimeError("AniList catalogue page unavailable")
+        return media
 
     async def get_trending_anime(self, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
         """Get trending anime"""
@@ -233,6 +253,7 @@ class AniListService:
             Page(page: $page, perPage: $perPage) {
                 media(type: ANIME, sort: TRENDING_DESC) {
                     id
+                    type
                     title {
                         romaji
                         english
@@ -248,7 +269,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"page": page, "perPage": per_page})
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = self._page_media(result)
         return [self._transform_media(m) for m in media_list]
 
     async def get_popular_anime(self, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
@@ -258,6 +279,7 @@ class AniListService:
             Page(page: $page, perPage: $perPage) {
                 media(type: ANIME, sort: POPULARITY_DESC) {
                     id
+                    type
                     title {
                         romaji
                         english
@@ -273,7 +295,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"page": page, "perPage": per_page})
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = self._page_media(result)
         return [self._transform_media(m) for m in media_list]
 
     async def get_recommendations(self, media_id: int, media_type: str = "anime") -> List[Dict[str, Any]]:
@@ -307,7 +329,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"id": media_id, "type": type_filter})
-        media = result.get("data", {}).get("Media")
+        media = result["data"].get("Media") if isinstance(result.get("data"), dict) else None
         if not media:
             return []
 

@@ -27,14 +27,23 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _scheduleLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant DetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.contentId != widget.contentId || oldWidget.contentType != widget.contentType) {
+      _scheduleLoad();
+    }
+  }
+
+  void _scheduleLoad() {
+    final id = widget.contentId;
+    final type = widget.contentType;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref
-          .read(
-            contentDetailsProvider(
-              '${widget.contentId}:${widget.contentType}',
-            ).notifier,
-          )
-          .loadDetails(widget.contentId, widget.contentType);
+      if (!mounted || widget.contentId != id || widget.contentType != type) return;
+      ref.read(contentDetailsProvider('$id:$type').notifier).loadDetails(id, type);
     });
   }
 
@@ -45,34 +54,34 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     );
 
     if (state.isLoading) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
+      return Scaffold(
+        backgroundColor: context.palette.background,
         body:
-            Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            Center(child: CircularProgressIndicator(color: context.palette.primary)),
       );
     }
 
     if (state.error != null && state.details == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(backgroundColor: AppColors.background),
+        backgroundColor: context.palette.background,
+        appBar: AppBar(backgroundColor: context.palette.background),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline,
-                  color: AppColors.error,
+                  color: context.palette.error,
                   size: 64,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   state.error!,
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.bodyMedium
-                      .copyWith(color: AppColors.textSecondary),
+                  style: context.textStyle(AppTextStyles.bodyMedium
+                      .copyWith(color: context.palette.textSecondary)),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
@@ -93,10 +102,10 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     }
 
     if (state.details == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
+      return Scaffold(
+        backgroundColor: context.palette.background,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: context.palette.primary),
         ),
       );
     }
@@ -104,7 +113,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     final d = state.details!;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: CustomScrollView(
         slivers: [
           _BackdropAppBar(details: d),
@@ -121,9 +130,15 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                     const SizedBox(height: 20),
                     _OverviewSection(overview: d.overview!),
                   ],
-                  if (d.hasVideos) ...[
+                  if ({'movie', 'tv', 'anime'}.contains(d.type)) ...[
                     const SizedBox(height: 24),
-                    _VideoSection(videosByCategory: d.videosByCategory),
+                    _VideoSection(
+                      key: ValueKey('${d.type}:${d.id}'),
+                      categories: state.videoCategories,
+                      onLoad: (category) => ref.read(
+                        contentDetailsProvider('${widget.contentId}:${widget.contentType}').notifier,
+                      ).loadVideoCategory(category),
+                    ),
                   ],
                   if (d.cast.isNotEmpty) ...[
                     const SizedBox(height: 24),
@@ -148,7 +163,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
           AppConstants.routeAddToCollection,
           extra: {'content': d.toContentEntity()},
         ),
-        backgroundColor: AppColors.primary,
+        backgroundColor: context.palette.primary,
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text(
           'Ma Collection',
@@ -168,7 +183,7 @@ class _BackdropAppBar extends StatelessWidget {
     return SliverAppBar(
       expandedHeight: 280,
       pinned: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       leading: IconButton(
         onPressed: () => context.pop(),
         icon: Container(
@@ -189,35 +204,35 @@ class _BackdropAppBar extends StatelessWidget {
                 imageUrl: details.backdropUrl,
                 fit: BoxFit.cover,
                 placeholder: (context, url) =>
-                    const ColoredBox(color: AppColors.surface),
-                errorWidget: (context, url, error) => const ColoredBox(
-                  color: AppColors.surface,
+                    ColoredBox(color: context.palette.surface),
+                errorWidget: (context, url, error) => ColoredBox(
+                  color: context.palette.surface,
                   child: Center(
                     child: Icon(
                       Icons.movie,
                       size: 60,
-                      color: AppColors.textTertiary,
+                      color: context.palette.textTertiary,
                     ),
                   ),
                 ),
               )
             else
-              const ColoredBox(
-                color: AppColors.surface,
+              ColoredBox(
+                color: context.palette.surface,
                 child: Center(
                   child: Icon(
                     Icons.movie,
                     size: 60,
-                    color: AppColors.textTertiary,
+                    color: context.palette.textTertiary,
                   ),
                 ),
               ),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, AppColors.background],
+                  colors: [Colors.transparent, context.palette.background],
                   stops: [0.5, 1.0],
                 ),
               ),
@@ -249,13 +264,13 @@ class _HeaderSection extends StatelessWidget {
               placeholder: (_, __) => Container(
                 width: 100,
                 height: 150,
-                color: AppColors.surface,
+                color: context.palette.surface,
               ),
               errorWidget: (_, __, ___) => Container(
                 width: 100,
                 height: 150,
-                color: AppColors.surface,
-                child: const Icon(Icons.movie, color: AppColors.textTertiary),
+                color: context.palette.surface,
+                child: Icon(Icons.movie, color: context.palette.textTertiary),
               ),
             ),
           ),
@@ -264,47 +279,48 @@ class _HeaderSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(details.title, style: AppTextStyles.headlineMedium),
+              Text(details.title,
+                  style: context.textStyle(AppTextStyles.headlineMedium)),
               if (details.originalTitle != null &&
                   details.originalTitle != details.title) ...[
                 const SizedBox(height: 4),
                 Text(
                   details.originalTitle!,
-                  style: AppTextStyles.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: context.textStyle(AppTextStyles.bodySmall
+                      .copyWith(color: context.palette.textSecondary)),
                 ),
               ],
               const SizedBox(height: 8),
               Row(
                 children: [
                   if (details.rating != null) ...[
-                    const Icon(
+                    Icon(
                       Icons.star_rounded,
-                      color: Color(0xFFFFC107),
+                      color: context.palette.accentGold,
                       size: 18,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       details.rating!.toStringAsFixed(1),
-                      style: AppTextStyles.bodyMedium.copyWith(
+                      style: context.textStyle(AppTextStyles.bodyMedium.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
+                        color: context.palette.textPrimary,
+                      )),
                     ),
                     const SizedBox(width: 12),
                   ],
                   if (details.releaseYear != null)
                     Text(
                       '${details.releaseYear}',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(color: AppColors.textSecondary),
+                      style: context.textStyle(AppTextStyles.bodySmall
+                          .copyWith(color: context.palette.textSecondary)),
                     ),
                   if (details.runtime != null) ...[
                     const SizedBox(width: 8),
                     Text(
                       '• ${details.runtime}min',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(color: AppColors.textSecondary),
+                      style: context.textStyle(AppTextStyles.bodySmall
+                          .copyWith(color: context.palette.textSecondary)),
                     ),
                   ],
                 ],
@@ -313,10 +329,10 @@ class _HeaderSection extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   '"${details.tagline}"',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.primary,
+                  style: context.textStyle(AppTextStyles.bodySmall.copyWith(
+                    color: context.palette.primary,
                     fontStyle: FontStyle.italic,
-                  ),
+                  )),
                 ),
               ],
               if (details.status != null) ...[
@@ -347,7 +363,7 @@ class _AddButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.primary,
+          color: context.palette.primary,
           borderRadius: BorderRadius.circular(20),
         ),
         child: const Row(
@@ -377,8 +393,8 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = status == 'Released' || status == 'Ended'
-        ? AppColors.textSecondary
-        : AppColors.primary;
+        ? context.palette.textSecondary
+        : context.palette.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -413,14 +429,14 @@ class _GenreChips extends StatelessWidget {
             (g) => Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.palette.border),
               ),
               child: Text(
                 g,
-                style: AppTextStyles.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
+                style: context.textStyle(AppTextStyles.bodySmall
+                    .copyWith(color: context.palette.textSecondary)),
               ),
             ),
           )
@@ -445,20 +461,21 @@ class _OverviewSectionState extends State<_OverviewSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Synopsis', style: AppTextStyles.titleMedium),
+        Text('Synopsis',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 8),
         AnimatedCrossFade(
           firstChild: Text(
             widget.overview,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           secondChild: Text(
             widget.overview,
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary, height: 1.5),
+            style: context.textStyle(AppTextStyles.bodyMedium
+                .copyWith(color: context.palette.textSecondary, height: 1.5)),
           ),
           crossFadeState:
               _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
@@ -469,8 +486,8 @@ class _OverviewSectionState extends State<_OverviewSection> {
           onTap: () => setState(() => _expanded = !_expanded),
           child: Text(
             _expanded ? 'Voir moins' : 'Voir plus',
-            style: const TextStyle(
-              color: AppColors.primary,
+            style: TextStyle(
+              color: context.palette.primary,
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
@@ -482,8 +499,9 @@ class _OverviewSectionState extends State<_OverviewSection> {
 }
 
 class _VideoSection extends StatefulWidget {
-  const _VideoSection({required this.videosByCategory});
-  final Map<String, List<VideoItem>> videosByCategory;
+  const _VideoSection({super.key, required this.categories, required this.onLoad});
+  final Map<String, AsyncValue<List<VideoItem>>> categories;
+  final Future<void> Function(String) onLoad;
 
   @override
   State<_VideoSection> createState() => _VideoSectionState();
@@ -497,42 +515,31 @@ class _VideoSectionState extends State<_VideoSection> {
     ('fan', 'Fan content', Icons.favorite_border),
   ];
 
-  late String _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = _tabs
-        .firstWhere(
-          (t) => (widget.videosByCategory[t.$1] ?? []).isNotEmpty,
-          orElse: () => _tabs.first,
-        )
-        .$1;
-  }
+  String _selected = 'trailer';
 
   @override
   Widget build(BuildContext context) {
-    final visibleTabs = _tabs
-        .where((t) => (widget.videosByCategory[t.$1] ?? []).isNotEmpty)
-        .toList();
-    if (visibleTabs.isEmpty) return const SizedBox.shrink();
-
-    final videos = widget.videosByCategory[_selected] ?? [];
+    final state = widget.categories[_selected];
+    final videos = state?.valueOrNull ?? const <VideoItem>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Vidéos', style: AppTextStyles.titleMedium),
+        Text('Vidéos',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: visibleTabs.map((t) {
+            children: _tabs.map((t) {
               final isSelected = _selected == t.$1;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: GestureDetector(
-                  onTap: () => setState(() => _selected = t.$1),
+                  onTap: () {
+                    setState(() => _selected = t.$1);
+                    widget.onLoad(t.$1);
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(
@@ -540,7 +547,7 @@ class _VideoSectionState extends State<_VideoSection> {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : AppColors.surface,
+                      color: isSelected ? context.palette.primary : context.palette.surface,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -551,7 +558,7 @@ class _VideoSectionState extends State<_VideoSection> {
                           size: 14,
                           color: isSelected
                               ? Colors.white
-                              : AppColors.textSecondary,
+                              : context.palette.textSecondary,
                         ),
                         const SizedBox(width: 5),
                         Text(
@@ -559,7 +566,7 @@ class _VideoSectionState extends State<_VideoSection> {
                           style: TextStyle(
                             color: isSelected
                                 ? Colors.white
-                                : AppColors.textSecondary,
+                                : context.palette.textSecondary,
                             fontSize: 12,
                             fontWeight:
                                 isSelected ? FontWeight.w600 : FontWeight.w500,
@@ -574,13 +581,42 @@ class _VideoSectionState extends State<_VideoSection> {
           ),
         ),
         const SizedBox(height: 12),
-        if (videos.isEmpty)
-          const SizedBox(
+        if (state == null || state.hasError)
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: context.palette.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: context.palette.border),
+            ),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              children: [
+                Icon(Icons.play_circle_outline, size: 28, color: context.palette.textSecondary),
+                const SizedBox(height: 8),
+                Text(state?.hasError == true
+                    ? 'Vidéos temporairement indisponibles.'
+                    : 'Explorez les vidéos associées à ce titre.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.palette.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => widget.onLoad(_selected),
+                  child: Text(state?.hasError == true ? 'Réessayer' : 'Charger les vidéos'),
+                ),
+              ],
+            ),
+          )
+        else if (state.isLoading)
+          const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+        else if (videos.isEmpty)
+          SizedBox(
             height: 120,
             child: Center(
               child: Text(
                 'Aucune vidéo disponible',
-                style: TextStyle(color: AppColors.textTertiary),
+                style: TextStyle(color: context.palette.textTertiary),
               ),
             ),
           )
@@ -633,9 +669,9 @@ class _VideoCard extends StatelessWidget {
                 imageUrl: video.thumbnailUrl,
                 fit: BoxFit.cover,
                 placeholder: (_, __) =>
-                    const ColoredBox(color: AppColors.surface),
+                    ColoredBox(color: context.palette.surface),
                 errorWidget: (_, __, ___) =>
-                    const ColoredBox(color: AppColors.surface),
+                    ColoredBox(color: context.palette.surface),
               ),
               Container(
                 decoration: const BoxDecoration(
@@ -750,7 +786,8 @@ class _CastSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Casting', style: AppTextStyles.titleMedium),
+        Text('Casting',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 120,
@@ -766,15 +803,15 @@ class _CastSection extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 34,
-                      backgroundColor: AppColors.surface,
+                      backgroundColor: context.palette.surface,
                       backgroundImage: member.profileUrl.isNotEmpty
                           ? CachedNetworkImageProvider(member.profileUrl)
                           : null,
                       child: member.profileUrl.isEmpty
                           ? Text(
                               member.name.isNotEmpty ? member.name[0] : '?',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: context.palette.textSecondary,
                                 fontSize: 20,
                               ),
                             )
@@ -786,8 +823,8 @@ class _CastSection extends StatelessWidget {
                       maxLines: 2,
                       textAlign: TextAlign.center,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
@@ -798,8 +835,8 @@ class _CastSection extends StatelessWidget {
                         maxLines: 1,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 10,
                         ),
                       ),
@@ -824,7 +861,8 @@ class _SimilarSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Dans le même style', style: AppTextStyles.titleMedium),
+        Text('Dans le même style',
+            style: context.textStyle(AppTextStyles.titleMedium)),
         const SizedBox(height: 12),
         SizedBox(
           height: 200,
@@ -840,9 +878,7 @@ class _SimilarSection extends StatelessWidget {
                 ),
                 child: PosterCard(
                   title: item.title,
-                  posterUrl: item.posterPath != null
-                      ? 'https://image.tmdb.org/t/p/w342${item.posterPath}'
-                      : null,
+                  posterUrl: item.posterPath,
                   rating: item.rating ?? 0.0,
                 ),
               );

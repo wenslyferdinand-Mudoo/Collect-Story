@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/collect_story_brand_mark.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -42,41 +43,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     await ref.read(authProvider.notifier).signInWithGoogle();
   }
 
-  void _loginWithApple() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Apple Sign In coming soon')),
-    );
-  }
-
   /// Opens a dialog asking for the user's email and triggers a Firebase
   /// password-reset email through [AuthNotifier.resetPassword].
   Future<void> _forgotPassword() async {
-    final controller = TextEditingController(
-      text: _emailController.text.trim(),
-    );
+    var enteredEmail = _emailController.text.trim();
     final email = await showDialog<String>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: const Text(
+          scrollable: true,
+          backgroundColor: context.palette.surface,
+          title: Text(
             'Mot de passe oublié ?',
-            style: TextStyle(color: AppColors.textPrimary),
+            style: TextStyle(color: context.palette.textPrimary),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Saisissez votre email. Nous vous enverrons un lien '
                 'de réinitialisation.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: controller,
+              TextFormField(
+                initialValue: enteredEmail,
+                onChanged: (value) => enteredEmail = value,
                 autofocus: true,
+                autofillHints: const [AutofillHints.email],
                 keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: context.palette.textPrimary),
                 decoration: const InputDecoration(
                   labelText: 'Email',
                   prefixIcon: Icon(Icons.email_outlined),
@@ -90,7 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: const Text('Annuler'),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              onPressed: () => Navigator.of(ctx).pop(enteredEmail.trim()),
               child: const Text('Envoyer'),
             ),
           ],
@@ -105,14 +101,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
       return;
     }
-    await ref.read(authProvider.notifier).resetPassword(email);
+    final notifier = ref.read(authProvider.notifier)..clearError();
+    final accepted = await notifier.resetPassword(email);
     if (!mounted) return;
-    final st = ref.read(authProvider);
-    if (!st.hasError) {
+    if (accepted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Email de réinitialisation envoyé à $email'),
-          backgroundColor: AppColors.primary,
+          content: const Text('Si un compte correspond à cette adresse, un lien de réinitialisation sera envoyé.'),
+          backgroundColor: context.palette.primary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -129,7 +125,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ..showSnackBar(
             SnackBar(
               content: Text(next.error!),
-              backgroundColor: AppColors.error,
+              backgroundColor: context.palette.error,
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 6),
             ),
@@ -141,7 +137,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isLoading = authState.isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
@@ -151,38 +147,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 40),
-                Center(
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primary, AppColors.primaryDark],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.4),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.movie_creation,
-                      size: 40,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+                const Center(child: CollectStoryBrandMark(size: 88)),
                 const SizedBox(height: 32),
-                const Center(
+                Center(
                   child: Text(
                     'Connexion',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                      color: context.palette.textPrimary,
                     ),
                   ),
                 ),
@@ -192,7 +165,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     'Content de te revoir !',
                     style: TextStyle(
                       fontSize: 16,
-                      color: AppColors.textSecondary.withValues(alpha: 0.8),
+                      color: context.palette.textSecondary.withValues(alpha: 0.8),
                     ),
                   ),
                 ),
@@ -200,7 +173,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.next,
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: const InputDecoration(
                     labelText: 'Email',
                     prefixIcon: Icon(Icons.email_outlined),
@@ -215,16 +190,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  autofillHints: const [AutofillHints.password],
+                  textInputAction: TextInputAction.done,
+                  style: TextStyle(color: context.palette.textPrimary),
                   decoration: InputDecoration(
                     labelText: 'Mot de passe',
                     prefixIcon: const Icon(Icons.lock_outlined),
                     suffixIcon: IconButton(
+                      tooltip: _obscurePassword ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility_outlined
                             : Icons.visibility_off_outlined,
-                        color: AppColors.textTertiary,
+                        color: context.palette.textTertiary,
                       ),
                       onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
@@ -250,7 +228,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: ElevatedButton(
                     onPressed: isLoading ? null : _login,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: context.palette.primary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -275,47 +253,68 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const Row(
+                Row(
                   children: [
-                    Expanded(child: Divider(color: AppColors.surfaceVariant)),
+                    Expanded(child: Divider(color: context.palette.surfaceVariant)),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
                         'OU',
-                        style: TextStyle(color: AppColors.textTertiary),
+                        style: TextStyle(color: context.palette.textTertiary),
                       ),
                     ),
-                    Expanded(child: Divider(color: AppColors.surfaceVariant)),
+                    Expanded(child: Divider(color: context.palette.surfaceVariant)),
                   ],
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildSocialButton(
-                      icon: Icons.g_mobiledata,
-                      onTap: _loginWithGoogle,
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: isLoading ? null : _loginWithGoogle,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 56),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      foregroundColor: context.palette.textPrimary,
+                      side: BorderSide(color: context.palette.surfaceVariant),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    const SizedBox(width: 16),
-                    _buildSocialButton(
-                      icon: Icons.apple,
-                      onTap: _loginWithApple,
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.g_mobiledata, size: 28),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text('Continuer avec Google', textAlign: TextAlign.center),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Center(
+                  child: Text(
+                    'Connexion Apple bientôt disponible',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
+                  ),
                 ),
                 const SizedBox(height: 32),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      'Pas encore de compte ?',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                    TextButton(
-                      onPressed: () => context.go(AppConstants.routeRegister),
-                      child: const Text('S\'inscrire'),
-                    ),
-                  ],
+                Center(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Pas encore de compte ?',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: context.palette.textSecondary),
+                      ),
+                      TextButton(
+                        onPressed: isLoading ? null : () => context.go(AppConstants.routeRegister),
+                        child: const Text('S\'inscrire'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -325,26 +324,4 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Widget _buildSocialButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surfaceVariant),
-        ),
-        child: Icon(
-          icon,
-          size: 28,
-          color: AppColors.textPrimary,
-        ),
-      ),
-    );
-  }
 }

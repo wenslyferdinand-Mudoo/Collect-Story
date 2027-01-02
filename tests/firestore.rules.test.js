@@ -88,11 +88,31 @@ test('default database accepts a compliant profile write', async () => {
   await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc()));
 });
 
+async function seedProfile() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc());
+  });
+}
+
 test('unauthenticated users cannot read or write user data', async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(db, 'users/alice')));
   await assertFails(setDoc(doc(db, 'users/alice'), userDoc()));
   await assertFails(getDocs(collection(db, 'users/alice/collection')));
+});
+
+test('Flutter bootstrap profile payload is accepted exactly, including nullable displayName and timezone map', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  // Mirrors FirestoreUserService.ensureUserDoc: Firebase values or empty/null
+  // fallbacks, server timestamps, safe authority defaults, empty genres and UTC.
+  const flutterPayload = userDoc('alice', {
+    email: '',
+    displayName: null,
+    photoUrl: null,
+    favoriteGenres: [],
+    preferences: { timezone: 'UTC' },
+  });
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), flutterPayload));
 });
 
 test('owners can bootstrap and read their own profile; other users cannot read it', async () => {
@@ -112,16 +132,160 @@ test('profile bootstrap rejects mismatched identity and unsafe initial privilege
   await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice', { role: 'admin' })));
 });
 
-test('profile updates are limited to safe profile fields and auth email', async () => {
-  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+test('displayName accepts null and bounded strings, rejects wrong types and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { displayName: null }));
+  await assertSucceeds(updateDoc(ref, { displayName: 'A' }));
+  await assertFails(updateDoc(ref, { displayName: 42 }));
+  await assertFails(updateDoc(ref, { displayName: 'x'.repeat(257) }));
+});
+
+test('email accepts empty and bounded strings, rejects wrong types and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { email: '' }));
+  await assertSucceeds(updateDoc(ref, { email: 'a'.repeat(320) }));
+  await assertFails(updateDoc(ref, { email: 42 }));
+  await assertFails(updateDoc(ref, { email: 'a'.repeat(321) }));
+});
+
+test('photoUrl accepts null and HTTPS, rejects wrong types, HTTP, javascript and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { photoUrl: null }));
+  await assertSucceeds(updateDoc(ref, { photoUrl: 'https://example.test/avatar.png' }));
+  await assertFails(updateDoc(ref, { photoUrl: 42 }));
+  await assertFails(updateDoc(ref, { photoUrl: `https://${'a'.repeat(2042)}` }));
+  await assertFails(updateDoc(ref, { photoUrl: 'http://example.test/avatar.png' }));
+  await assertFails(updateDoc(ref, { photoUrl: 'javascript:alert(1)' }));
+});
+
+test('legacy HTTP photoUrl does not block an unrelated profile-field update', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc());
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc('alice', {
+      photoUrl: 'http://legacy.example.test/avatar.png',
+    }));
   });
-  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), {
-    displayName: 'New name', photoUrl: 'https://example.test/avatar.png',
-    lastLoginAt: serverTimestamp(), favoriteGenres: ['drama'], preferences: { theme: 'dark' },
+  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { displayName: 'Updated' }));
+});
+
+test('favoriteGenres allows only an empty list on client create and update', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'users/alice'), userDoc('alice', {
+    favoriteGenres: [],
+  })));
+
+  await assertFails(setDoc(doc(alice, 'users/bob'), userDoc('bob', {
+    favoriteGenres: ['drama'],
+  })));
+  await assertFails(setDoc(doc(alice, 'users/charlie'), userDoc('charlie', {
+    favoriteGenres: 'drama',
+  })));
+
+  const ref = doc(alice, 'users/alice');
+  await assertFails(updateDoc(ref, { favoriteGenres: ['drama'] }));
+  await assertFails(updateDoc(ref, { favoriteGenres: 'drama' }));
+});
+
+test('legacy favoriteGenres does not block unrelated owner updates; other UIDs remain isolated', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  const legacy = env.authenticatedContext('legacy').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertFails(updateDoc(doc(alice, 'users/legacy'), {
+    displayName: 'Unauthorized update',
   }));
-  await assertFails(updateDoc(doc(alice, 'users/alice'), { email: 'attacker@example.test' }));
+  await assertSucceeds(updateDoc(doc(legacy, 'users/legacy'), {
+    displayName: 'Legacy profile updated',
+  }));
+});
+
+test('legacy profile owner can purge favoriteGenres to an empty list', async () => {
+  const legacy = env.authenticatedContext('legacy').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertSucceeds(updateDoc(doc(legacy, 'users/legacy'), {
+    favoriteGenres: [],
+  }));
+});
+
+test('legacy profile owner cannot replace favoriteGenres with a non-empty list', async () => {
+  const legacy = env.authenticatedContext('legacy').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy'), userDoc('legacy', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertFails(updateDoc(doc(legacy, 'users/legacy'), {
+    favoriteGenres: ['Action', 'Drame'],
+  }));
+});
+
+test('legacy favoriteGenres can transition to empty in a multi-field owner update', async () => {
+  const owner = env.authenticatedContext('legacy-transition').firestore();
+
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/legacy-transition'), userDoc('legacy-transition', {
+      favoriteGenres: ['Action'],
+    }));
+  });
+
+  await assertSucceeds(updateDoc(doc(owner, 'users/legacy-transition'), {
+    favoriteGenres: [],
+    displayName: 'Legacy genres purged',
+  }));
+});
+
+test('preferences accepts empty map or timezone only and rejects wrong types, extra keys and overlength', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { preferences: {} }));
+  await assertSucceeds(updateDoc(ref, { preferences: { timezone: 'UTC' } }));
+  await assertFails(updateDoc(ref, { preferences: [] }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 42 } }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 'x'.repeat(65) } }));
+  await assertFails(updateDoc(ref, { preferences: { timezone: 'UTC', theme: 'dark' } }));
+});
+
+test('lastLoginAt accepts timestamps and rejects non-timestamp values', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, { lastLoginAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { lastLoginAt: '2026-12-15T00:00:00Z' }));
+});
+
+test('profile updates validate only affected fields and preserve allowlist and authoritative fields', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  await seedProfile();
+  const ref = doc(alice, 'users/alice');
+  await assertSucceeds(updateDoc(ref, {
+    displayName: 'New name',
+    photoUrl: 'https://example.test/avatar.png',
+    lastLoginAt: serverTimestamp(),
+    favoriteGenres: [],
+    preferences: { timezone: 'America/Port-au-Prince' },
+  }));
+  await assertFails(updateDoc(ref, { email: 'attacker@example.test' }));
   for (const [field, value] of Object.entries({
     totalXp: 999999, xp: 999999, level: 99, currentLevel: 99,
     levelTitle: 'Admin', currentStreak: 999, streak: 999,
@@ -132,9 +296,9 @@ test('profile updates are limited to safe profile fields and auth email', async 
     perfectQuizCount: 100, totalReviews: 100, totalMemoryTags: 100,
     role: 'admin',
   })) {
-    await assertFails(updateDoc(doc(alice, 'users/alice'), { [field]: value }), `field ${field}`);
+    await assertFails(updateDoc(ref, { [field]: value }), `field ${field}`);
   }
-  await assertFails(deleteDoc(doc(alice, 'users/alice')));
+  await assertFails(deleteDoc(ref));
 });
 
 test('collection items are readable by owner but all client mutations are denied', async () => {
@@ -163,7 +327,6 @@ test('server-managed collections reject all client writes', async () => {
   }
 });
 
-
 test('XP history is readable only by its owner and cannot be client-written', async () => {
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
@@ -180,4 +343,65 @@ test('XP history is readable only by its owner and cannot be client-written', as
   await assertFails(updateDoc(doc(alice, 'users/alice/xpHistory/server-event'), {
     awardedXp: 100000,
   }));
+});
+
+test('server session records cannot be read or mutated by any client', async () => {
+  const path = 'users/alice/authSessions/synthetic-session';
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), path), { refresh_hash: 'synthetic', revoked: false });
+  });
+  for (const db of [
+    env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore(),
+    env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore(),
+    env.unauthenticatedContext().firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(getDocs(collection(db, 'users/alice/authSessions')));
+    await assertFails(setDoc(doc(db, 'users/alice/authSessions/new'), { revoked: false }));
+    await assertFails(updateDoc(doc(db, path), { revoked: false }));
+    await assertFails(deleteDoc(doc(db, path)));
+  }
+});
+
+test('viewing history request markers are server-only, even after deletion', async () => {
+  const path = 'users/alice/viewingHistoryRequests/synthetic-request';
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), { entryId: 'opaque-synthetic' });
+  });
+  for (const db of [
+    env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore(),
+    env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore(),
+    env.unauthenticatedContext().firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(getDocs(collection(db, 'users/alice/viewingHistoryRequests')));
+    await assertFails(setDoc(doc(db, 'users/alice/viewingHistoryRequests/new'), { entryId: 'fake' }));
+    await assertFails(updateDoc(doc(db, path), { entryId: 'fake' }));
+    await assertFails(deleteDoc(doc(db, path)));
+  }
+});
+
+test('account deletion lock denies stale profile writes, including re-bootstrap', async () => {
+  const alice = env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore();
+  const bob = env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'accountDeletionLocks/alice'), { status: 'pending' });
+  });
+  await assertFails(setDoc(doc(alice, 'users/alice'), userDoc('alice')));
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'users/alice'), userDoc('alice'));
+  });
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { displayName: 'Late write' }));
+  await assertSucceeds(setDoc(doc(bob, 'users/bob'), userDoc('bob')));
+});
+
+test('deletion lock is invisible and immutable to direct clients', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'accountDeletionLocks/alice'), { status: 'completed' });
+  });
+  for (const db of [env.authenticatedContext('alice').firestore(), env.authenticatedContext('bob').firestore(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(doc(db, 'accountDeletionLocks/alice')));
+    await assertFails(setDoc(doc(db, 'accountDeletionLocks/alice'), {status: 'fake'}));
+    await assertFails(deleteDoc(doc(db, 'accountDeletionLocks/alice')));
+  }
 });

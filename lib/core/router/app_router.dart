@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
 
+import '../../domain/entities/collection_item_entity.dart';
 import '../../domain/entities/content_entity.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -17,6 +18,7 @@ import '../../features/discovery/presentation/screens/search_screen.dart';
 import '../../features/media/presentation/screens/media_details_screen.dart';
 import '../../features/gamification/presentation/screens/badges_screen.dart';
 import '../../features/gamification/presentation/screens/gamification_screen.dart';
+import '../../features/gamification/presentation/screens/quiz_hub_screen.dart';
 import '../../features/gamification/presentation/screens/quiz_screen.dart';
 import '../../features/profile/presentation/screens/dashboard_screen.dart';
 import '../../features/profile/presentation/screens/edit_profile_screen.dart';
@@ -66,7 +68,7 @@ class _RouterNotifier extends ChangeNotifier {
     final isRegister = path == AppConstants.routeRegister;
     final isAuthRoute = isLogin || isRegister;
 
-    _logger.d('[Router] redirect path=$path '
+    _logger.d('[Router] redirect evaluated '
         'auth=${auth.status} splash=$splashCompleted onboarded=$hasSeenOnboarding');
 
     // ── Phase 1: Wait for Firebase first event AND splash animation ─────────
@@ -147,7 +149,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppConstants.routeSearch,
             name: 'search',
-            builder: (context, state) => const SearchScreen(),
+            builder: (context, state) {
+              final type = state.uri.queryParameters['type'];
+              return SearchScreen(
+                key: ValueKey(type ?? 'movie'),
+                initialType: type,
+              );
+            },
           ),
           GoRoute(
             path: AppConstants.routeCollection,
@@ -197,17 +205,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra as Map<String, dynamic>?;
           final content = extra?['content'] as ContentEntity?;
           if (content == null) {
-            return const Scaffold(
-              backgroundColor: AppColors.background,
+            return Scaffold(
+              backgroundColor: context.palette.background,
               body: Center(
                 child: Text(
                   'Contenu introuvable',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(color: context.palette.textPrimary),
                 ),
               ),
             );
           }
-          return AddToCollectionScreen(content: content);
+          return AddToCollectionScreen(
+            content: content,
+            existingItem: extra?['existingItem'] as CollectionItemEntity?,
+          );
         },
       ),
 
@@ -218,13 +229,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BadgesScreen(),
       ),
 
-      // Quiz
+      // Quiz Studio (hub) + Quiz
+      GoRoute(
+        path: AppConstants.routeQuiz,
+        name: 'quiz-hub',
+        builder: (context, state) => const QuizHubScreen(),
+      ),
       GoRoute(
         path: '${AppConstants.routeQuiz}/:contentId',
         name: 'quiz',
         builder: (context, state) {
           final contentId = state.pathParameters['contentId']!;
-          return QuizScreen(contentId: contentId);
+          final quiz = state.extra is Map<String, dynamic>
+              ? state.extra as Map<String, dynamic>
+              : null;
+          return QuizScreen(contentId: contentId, quiz: quiz, contentType: state.uri.queryParameters['type']);
         },
       ),
 
@@ -268,11 +287,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
     // Error page
     errorBuilder: (context, state) => Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: Center(
         child: Text(
           'Page introuvable: ${state.uri.path}',
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: context.palette.textPrimary),
         ),
       ),
     ),
@@ -292,8 +311,10 @@ extension GoRouterExtension on BuildContext {
   void goToAddToCollection({Map<String, dynamic>? extra}) =>
       GoRouter.of(this).push(AppConstants.routeAddToCollection, extra: extra);
   void goToBadges() => GoRouter.of(this).push(AppConstants.routeBadges);
-  void goToQuiz(String contentId) =>
-      GoRouter.of(this).push('${AppConstants.routeQuiz}/$contentId');
+  void goToQuizHub() => GoRouter.of(this).push(AppConstants.routeQuiz);
+  void goToQuiz(String contentId, {Map<String, dynamic>? quiz}) =>
+      GoRouter.of(this).push('${AppConstants.routeQuiz}/$contentId',
+          extra: quiz);
   void goToDashboard() => GoRouter.of(this).push(AppConstants.routeDashboard);
   void goToSettings() => GoRouter.of(this).push(AppConstants.routeSettings);
   void goToPremium() => GoRouter.of(this).push(AppConstants.routePremium);
