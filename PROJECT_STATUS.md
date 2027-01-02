@@ -950,3 +950,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 267/267 ; ciblé final 3/3, analyse CI0, 201 infos |
 | Backend/règles | 311/311 et 25/25 précédents |
 | Appareil, démarrage physique et CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CG : accueil utilisateur accessible
+| Contrôle | Statut |
+|---|---|
+| Onboarding compact débordant et état de session obsolète | Défauts reproduits/corrigés |
+| Trois étapes 320dp/2x, préférence et navigation | VALIDÉ widgets |
+| Flutter | 269/269 ; ciblé final 4/4, analyse CI0, 202 infos |
+| Backend/règles | 311/311 et 25/25 précédents |
+| Persistance sur OS réel, lecteur écran, CI/production | NON VÉRIFIÉ |

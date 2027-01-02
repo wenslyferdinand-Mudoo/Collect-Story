@@ -97,7 +97,7 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
-        hasSeenOnboardingProvider.overrideWithValue(hasSeenOnboarding),
+        hasSeenOnboardingProvider.overrideWith((_) => hasSeenOnboarding),
       ],
       child: const CollectStoryApp(),
     ),
