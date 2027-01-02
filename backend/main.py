@@ -159,6 +159,7 @@ async def http_exception_handler(request, exc):
     """Custom HTTP exception handler"""
     return JSONResponse(
         status_code=exc.status_code,
+        headers=exc.headers,
         content={
             "error": exc.detail,
             "status_code": exc.status_code,

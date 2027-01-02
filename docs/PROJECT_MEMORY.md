@@ -497,3 +497,67 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 - **CORRECTIF VALIDÉ EN SIMULATION** : décision dans le shell parent, échec si preuve logcat/effacement manquante, vérification indépendante des huit résultats API/variante, cible ADB explicitement épinglée à un émulateur. Aucun lancement sur téléphone physique. Les diagnostics demeurent accessibles.
 - Tests Bash : 10/10 scénarios (succès, crash, processus absent, installation, APK absent, collecte de logs en erreur/vide, nettoyage de logs en erreur, effacement en erreur, refus d'un appareil physique). Contrôles indépendants : fichiers manquants, doublons et absence d'une API refusés ; huit preuves valides acceptées. YAML analysé. Aucun APK réel ni nouvelle CI exécutés dans ce lot.
 - **NON VÉRIFIÉ** : cause racine des crashs R8 et API34, nouveau run CI, recette Galaxy S9+. Aucun changement de code applicatif ou Firebase, aucune fusion ni déploiement. Ne pas considérer #34 comme prête pour publication.
+
+### 2027-01-01 — Lot A : contrat XP serveur (candidat en branche)
+
+- Autorisation du propriétaire à 21 h 31 (Haïti) après audit en lecture seule.
+- Base vérifiée : `360fe0b491bc1aa0c1c1b791d2190c67fff67cd7` ; #34 conservée séparément.
+- Référence : [contrat serveur de collection v1](COLLECTION_CONTRACT_V1.md).
+- Le barème 0/10/12 est appliqué à l'état persisté. Les clés historiques
+  d'événements restent stables ; les récompenses existantes ne sont pas
+  recalculées et les bonus de métadonnées sont protégés par transaction.
+- La wishlist ne déclenche pas la progression via les routes collection.
+  Compatibilité du champ memoryTag canonique (chaîne) et historique (liste).
+- Validation locale : 14 contrôles HTTP de contrat et deux tests de
+  transactions réelles sur émulateur isolé (demo, boucle locale, pas de
+  Firebase réel) ont réussi. Le test initial a reproduit six échecs de
+  conformité sur neuf cas. L'ancienne CI smoke #34 est un faux vert connu ;
+  ni le lot A ni la CI historique ne valide une release.
+- Aucune fusion, règle Firebase publiée, migration, utilisation de données
+  réelles, modification Android Native ou dépense. #14 demeure ouverte.
+
+Validation consolidée du lot A : 52 tests pytest réussis avec 5 ignorés
+(3 Auth/Firestore Emulator historiques et 2 tests opt-in du lot A). Les
+2 tests opt-in ont été exécutés séparément avec succès sur Firestore Emulator
+1.19.8, projet demo et base nommée `default`. Quatre contrôles HTTP locaux
+historiques également reproduits avec vérification explicite de leurs retours.
+Flake8 complet app/main : succès. Mypy historique : 62 erreurs sur la base,
+62 sur le candidat, comparaison normalisée : aucune nouvelle erreur.
+Aucune activation de workflow ni recette sur appareil revendiquée.
+
+### 2027-01-01 — Lot C : sécurité des limites de requêtes
+- Parent : lot A `d0919c1308c72e3e93f90370649b3e9328b4a419`. Le middleware ancien lisait directement X-Forwarded-For, permettant de changer de compartiment de quota ; une exception HTTP levée dans un middleware externe produisait 500 au lieu de 429. Deux défauts reproduits en ASGI local.
+- Correctif : identité réseau issue de l'ASGI ; réponse 429 JSON avec Retry-After, headers de sécurité, CORS et identifiant de requête ; fenêtre glissante monotone, expiration des compartiments, maximum 4096 clients par processus et refus des nouveaux compartiments lorsqu'ils sont tous actifs. Les vérifications de santé restent disponibles. Les préflights CORS autorisés ne déclenchent pas la vérification Firebase.
+- Validation : 6/6 tests ciblés ASGI, suite backend 62 réussis/5 tests optionnels sautés, lint flake8 réussi. Mypy historique reste non vert (63 diagnostics en 6 fichiers, aucun dans middleware.py). Aucun réseau tiers ou données réelles.
+- Limites : protection par processus uniquement ; quota distribué, configuration de confiance du proxy ASGI/serveur et réelle charge multi-instance à tester avant production. Ne jamais faire confiance à tous les proxies (`*`). Si aucun proxy n'est reconnu, limiter selon l'adresse du proxy au lieu de permettre un contournement. Aucun déploiement ou changement Firebase.
+
+### 2027-01-01 — Lot D1 : identité Firebase et sécurité des jetons
+- Parent : lot C `d5e6f0410fb32fdab7c0b0d61d4a20183bd29bce`. Reproductions : SDK invalid token renvoyait une erreur interne (mauvaises classes d'exceptions), vérification de révocation non demandée, refresh signé sans JTI admis, échange après disparition du compte, JWT d'accès valable après révocation Firebase. Cinq tests rouges devenus verts.
+- Correction : classes réelles Firebase Admin 6.2.0, `check_revoked=True`, validation compte actif et ancrage à l'heure d'émission du token Firebase sur l'échange/access/refresh, JTI et claims obligatoires, propagation de l'ancrage lors de la rotation, rejet du refresh d'un autre compte lors du logout. Les anciens JWT sans ancrage doivent être renouvelés par un nouvel échange Firebase (compatibilité Flutter à recetter).
+- Garde admin : seul le claim booléen signé top-level d'un token Firebase permet ce privilège. Les accès JWT backend restent refusés sur les routes exclusivement Firebase.
+- Tests : 10 contrôles auth ciblés + quatre anciens contrôles HTTP convertis de retours booléens silencieux en assertions ASGI ; suite backend 72 réussis, 5 tests optionnels sautés ; flake8 réussi. Les mocks Firebase sont synthétiques, aucun compte réel ni réseau tiers.
+- Limites : la révocation/rotation JTI est encore en mémoire dans ce lot, à remplacer par un registre transactionnel persistant. Recette Firebase Auth Emulator/Flutter et validation de production non effectuées. Aucun déploiement, changement Firestore réel, fusion ou dépense.
+
+### 2027-01-01 — Lot D2 : rotation persistante et révocation des sessions
+- Parent : D1 `e47549129900acf5712877e3d66e02320c345f6a`. Le registre JTI en RAM ne survivait ni aux redémarrages ni aux différents workers. Remplacé par une session Firestore par connexion, sous `users/{uid}/authSessions/{sid}` avec SID aléatoire et empreinte SHA-256 du JTI courant ; aucun JWT brut stocké.
+- Rotation compare-and-set transactionnelle : vérifie l'état non révoqué, l'ancrage Firebase et l'expiration avant de remplacer l'empreinte. Les JWT d'accès vérifient aussi la session persistée, le logout la révoque, le live account Firebase reste exigé. Indisponibilité du stockage : 503 sans nouvelle session émise. Le cascade delete récursif existant couvre les sessions. Règles candidates explicitement interdites aux clients, propriétaire compris.
+- **VALIDÉ en émulateur Firestore local** : 4 refresh concurrents, 1 succès/3 refus ; rejet du replay dans une nouvelle application ASGI ; accès valide avant logout, refus après ; opération récursive de suppression sur données synthétiques ; indisponibilité stockage refusée 503. Suite backend avec deux suites Firestore optionnelles activées : 76 réussis / 3 tests Auth+Firestore sautés. Lint réussi.
+- **VALIDÉ règles isolées** : 10/10 Node (Firebase 11.10.0, rules-unit-testing 4.0.1). Propriétaire, tiers et anonyme ne peuvent ni lire/lister ni créer/modifier/supprimer les enregistrements de session. Ces tests portent sur la base d'émulateur sélectionnée par rules-unit-testing ; backend transactionnel testé sur base nommée `default`. Aucun service réel ni donnée réelle touchés.
+- Limites : pas de recette Firebase Auth Emulator réelle, pas de validation Flutter de l'échange et reprise, ni quota de lecture hébergé. Anciens JWT dépourvus de SID/ancrage nécessitent une réauthentification. Politique de purge des sessions expirées/révoquées à concevoir sans TTL payant ; pas de stockage créé en production.
+- CI candidate : réutilisation du job émulateurs existant pour déclencher les tests transactionnels collections/sessions avec leurs flags. YAML analysé, aucun run distant lancé ; intégration complète sous GitHub Actions non vérifiée.
+
+### 2027-01-01 — Lot E : stabilisation Flutter, sessions et toolchain
+- Parent : D2 `2890197729c6c7b61dda335f9a238f617c85e919`. Le test reproduit trois rotations concurrentes pour trois retours 401. Le backend D2 impose désormais un refresh à usage unique : sans correction client, ces courses invalident des sessions.
+- Correction ciblée : un Dio partagé pour les services backend, une rotation single-flight par jeton d'accès rejeté, un seul rejeu, exclusion des routes d'échange/refresh et des routes Firebase-only, validation stricte de la réponse, protection d'origine et conservation des jetons sur indisponibilité temporaire. Le stockage est sérialisé entre instances ; compare-and-set empêche une réponse tardive d'annuler un logout ou de remplacer une autre connexion. La suppression de compte comprend les réponses API `error` et `detail`.
+- **VALIDÉ Flutter réel local** : 12 nouveaux contrôles (concurrence, 401, panne, réponse invalide, logout/changement de compte, protection d'origine, Firebase-only, migration et CAS), suite 22/22 réussie, analyse 0 erreur/0 avertissement et 131 informations. Aucun compte, serveur, appareil ou API tiers réel utilisé.
+- Toolchain Flutter 3.50.3 / Dart 3.14.3 comme PR #34 (archive officielle SHA-256 `2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce`). Les 287 archives des locks SDK/main/#34 ont été vérifiées par SHA-256. Ancien lock incompatible avec flutter_test/vector_math ; résolu hors ligne conservant les dépendances directes de pubspec, 8 changements de graphe (six versions SDK compatibles, listen ajouté transitivement, entrée flutter_dotenv obsolète retirée ; aucune importation). Verrou reproduit en mode `--enforce-lockfile`, workflow candidat épinglé à 3.50.3.
+- Limites : les anciens tokens sans SID/ancrage nécessitent nouvel échange Firebase (déconnexion/reconnexion selon UX). Stockage sérialisé au niveau processus, crash entre écritures non simulé sur appareil. Pas de build APK ni de recette Android physique. PR #34 distincte : consolidation ciblée encore nécessaire, ne pas fusionner aveuglément.
+- Contre-analyse de main exact (copie, même SDK et lock compatible) : 132 informations, contre 131 candidat ; aucune nouvelle erreur ou avertissement.
+
+### 2027-01-01 — Lot F : candidat de consolidation de PR #34
+- **Base exacte** : PR #34 `3e9c4e14843d0eae9f493107e35517bfba101be3`, puis lot B `29ce8397774bb737bb1830d78604a9f79bde5838`. Port ciblé de la chaîne A–E culminant à `0bddae947058ff316e426124870f0c0f2899b2b0`. Les 26 chemins modifiés sur ce lot ont été comparés à main et à la base #34 ; chaque fichier source a été vérifié par SHA Git. 13 recouvrements explicitement réconciliés. Pas de fusion des PR, pas de changement de branche principale.
+- Préservés : écrans Home/thème et fonctions #34, validation de champs, historique des quiz et rewatch, limites Redis/token bucket, configuration Firebase et règles plus strictes, reprise Firebase ID token (un essai et même UID). Portés : accès et refresh persistants D1/D2, stabilité Flutter E, règles sessions, barème 0/10/12 et protections A, vérification CI B. Mémoire ancienne conservée.
+- Rewatch : conservation du bonus existant +5 de #34 ; seulement incrément +1 d'un élément déjà regardé, jamais À voir ni saut arbitraire de compteur. Marqueur pending fixé transactionnellement avec le compteur, récupération après interruption, un seul événement par index et suppression du marqueur dans la transaction de récompense. Un échec réel de verrou de lecture Firestore sous contention a été reproduit ; nouvelles tentatives bornées sur ABORTED explicite, nouvelle transaction, 503 réessayable à l'épuisement (pas de rejeu d'erreur métier). Les mises à jour identiques ne réécrivent pas les documents.
+- Reproductibilité : Firebase Admin 7.8.0 et Firestore 2.34.3 déclarés par #34 installés en environnement local isolé. CLI Firebase 13.29.2 ; correction minimale de package-lock (override netmask 2.0.2 déjà déclaré, dépendance de pac-resolver mal placée, firebase-tools exact). npm ci hors ligne réussi. Flutter 3.50.3 lock vérifié hors ligne. CI candidate utilise les projets demo et conditions loopback pour les tests de suppression.
+- **VALIDÉ** : 111 tests backend en exécution complète Auth+Firestore emulators (0 échec/0 sauté, les faux comptes restent locaux) ; 22/22 règles ; Auth réel émulateur : échange, rotation, rejet replay, logout et révocation de Firebase ; suppression cascade / isolation / reprise après échec, y compris authSessions. Règles de session inaccessibles aux clients. Code de sortie CLI 0 et fermeture des émulateurs. Flutter 28/28, analyse 0 erreur/0 avertissement, 230 informations (même nombre que #34+B de référence). Bash smoke 10/10, flake8 et YAML réussis. Aucune donnée utilisateur réelle.
+- **NON VÉRIFIÉ** : Redis réel, déploiements et quota fournisseur, rules effectivement publiées, runs GitHub CI du nouveau candidat, APK signé et stabilité réelle Android/API29/API34/S9+, intégration Kotlin native (AI Studio), compatibilité physique des sessions et UX. Aucun déploiement, fusion ni dépense.

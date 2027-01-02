@@ -7,7 +7,10 @@ import '../../../core/network/dio_client.dart';
 /// query parameters are kept in sync with the backend routers so the Flutter
 /// client never has to guess the contract.
 class BackendApiService {
-  BackendApiService({Dio? dio}) : _dio = dio ?? DioClient().dio;
+  BackendApiService({Dio? dio}) : _dio = dio ?? _sharedDio;
+
+  // One interceptor/refresh coordinator for all default backend repositories.
+  static final Dio _sharedDio = DioClient().dio;
   final Dio _dio;
 
   // ====================

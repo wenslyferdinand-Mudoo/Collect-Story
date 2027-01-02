@@ -4,6 +4,7 @@ Handles Firebase token verification and custom JWT generation
 """
 
 from typing import Optional
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer
@@ -12,10 +13,13 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     get_current_user,
-    is_refresh_jti_revoked,
-    revoke_refresh_jti,
+    decode_token,
+    verify_token_type,
+    validate_firebase_session,
 )
 from app.core.firebase import verify_firebase_token, get_user_by_uid
+from app.core.config import settings
+from app.services.auth_sessions import create_session, rotate_session, revoke_session
 from app.schemas.auth import TokenResponse, FirebaseAuthRequest, RefreshTokenRequest
 
 router = APIRouter()
@@ -43,23 +47,36 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
     email = firebase_user.get("email")
 
     # Get additional user info from Firebase
-    await get_user_by_uid(uid)
+    try:
+        account = await get_user_by_uid(uid)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from exc
+    firebase_iat = firebase_user.get("iat")
+    if (not account or account.get("disabled") is not False
+            or type(firebase_iat) is not int or type(account.get("tokens_valid_after_timestamp")) is not int
+            or firebase_iat * 1000 < account["tokens_valid_after_timestamp"]):
+        raise HTTPException(status_code=401, detail="Invalid Firebase session")
 
     # Create custom JWT tokens
     token_data = {
         "sub": uid,
         "email": email,
-        "firebase_claims": firebase_user.get("custom_claims", {})
+        "firebase_iat": firebase_iat,
+        "sid": uuid4().hex
     }
 
     access_token = create_access_token(token_data)
     refresh_token = create_refresh_token(token_data)
+    refresh_payload = decode_token(refresh_token)
+    if refresh_payload is None:
+        raise HTTPException(status_code=503, detail="Authentication token issuance failed")
+    await create_session(refresh_payload)
 
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
         token_type="bearer",
-        expires_in=1800,  # 30 minutes
+        expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user_id=uid,
         email=email,
     )
@@ -67,52 +84,31 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_access_token(refresh_request: RefreshTokenRequest):
-    """
-    Rotate refresh + access tokens.
-
-    Security model:
-    - The refresh token must validate cryptographically and be of type
-      ``refresh``.
-    - Its ``jti`` must NOT be in the revocation list. We immediately revoke
-      the presented JTI ("rotation") so an attacker who steals an *old*
-      refresh token cannot reuse it after a legitimate refresh.
-    - Issuance of a fresh refresh token gives the client a brand new ``jti``.
-    """
-    from app.core.security import decode_token, verify_token_type
-
+    """Rotate refresh and access tokens using a persistent atomic compare-and-set."""
     payload = decode_token(refresh_request.refresh_token)
-
-    if not payload or not verify_token_type(payload, "refresh"):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token",
-        )
-
-    presented_jti = payload.get("jti")
-    if presented_jti and is_refresh_jti_revoked(presented_jti):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token has been revoked",
-        )
-
-    # Rotate: invalidate the old refresh token before minting new ones.
-    if presented_jti:
-        revoke_refresh_jti(presented_jti)
+    if not payload or not verify_token_type(payload, "refresh") or not await validate_firebase_session(payload):
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
     token_data = {
         "sub": payload["sub"],
         "email": payload.get("email"),
-        "firebase_claims": payload.get("firebase_claims", {}),
+        "firebase_iat": payload["firebase_iat"],
+        "sid": payload["sid"],
     }
 
     access_token = create_access_token(token_data)
     refresh_token = create_refresh_token(token_data)
+    replacement = decode_token(refresh_token)
+    if replacement is None:
+        raise HTTPException(status_code=503, detail="Authentication token issuance failed")
+    if not await rotate_session(payload, replacement):
+        raise HTTPException(status_code=401, detail="Refresh token has been revoked or already used")
 
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
         token_type="bearer",
-        expires_in=1800,
+        expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user_id=payload["sub"],
         email=payload.get("email"),
     )
@@ -123,22 +119,20 @@ async def logout(
     current_user: dict = Depends(get_current_user),
     refresh_request: Optional[RefreshTokenRequest] = None,
 ):
-    """Logout user — revokes Firebase tokens AND the presented refresh JTI.
-
-    The Flutter client should pass its current refresh token in the body so
-    we can blacklist it. If omitted (older clients), Firebase revocation
-    still kicks in as a best-effort.
-    """
+    """Revoke the authenticated session and Firebase refresh tokens."""
     from app.core.firebase import revoke_refresh_tokens
-    from app.core.security import decode_token, verify_token_type
 
-    # Best-effort: revoke the presented refresh JTI.
+    sessions = set()
+    if current_user.get("session_id"):
+        sessions.add(current_user["session_id"])
     if refresh_request and refresh_request.refresh_token:
         payload = decode_token(refresh_request.refresh_token)
         if payload and verify_token_type(payload, "refresh"):
-            jti = payload.get("jti")
-            if jti:
-                revoke_refresh_jti(jti)
+            if payload["sub"] != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Refresh token belongs to another account")
+            sessions.add(payload["sid"])
+    for sid in sessions:
+        await revoke_session(current_user["id"], sid)
 
     await revoke_refresh_tokens(current_user["id"])
 

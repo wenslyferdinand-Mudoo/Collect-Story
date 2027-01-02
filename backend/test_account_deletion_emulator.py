@@ -18,6 +18,16 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True)
+def require_demo_loopback():
+    # Never exercise destructive account tests against a real project or host.
+    from app.core.config import settings
+    assert settings.FIREBASE_PROJECT_ID.startswith("demo-")
+    for name in ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST"):
+        host = os.environ.get(name, "")
+        assert host.startswith("127.0.0.1:") and host.rsplit(":", 1)[1].isdigit()
+
+
 class FailOnceFirestore:
     def __init__(self, client):
         self._client = client
@@ -38,6 +48,7 @@ def _seed(client, uid):
     user = client.collection("users").document(uid)
     user.collection("collection").document("movie_1").set({"userId": uid})
     user.collection("xpHistory").document("event_1").set({"awardedXp": 10})
+    user.collection("authSessions").document("synthetic-session").set({"revoked": False})
     user.collection("integrations").document("anilist").collection("tokens").document("primary").set({"token": "test"})
     client.collection("userStats").document(uid).set({"totalXp": 42})
     client.collection("streaks").document(uid).set({"currentStreak": 3})
@@ -90,6 +101,7 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
         f"users/{uid}",
         f"users/{uid}/collection/movie_1",
         f"users/{uid}/xpHistory/event_1",
+        f"users/{uid}/authSessions/synthetic-session",
         f"users/{uid}/integrations/anilist/tokens/primary",
         f"userStats/{uid}",
         f"streaks/{uid}",
@@ -208,3 +220,54 @@ def test_collection_cursor_pagination_returns_all_120_items(monkeypatch):
     assert collected[0]["id"] == "movie_000"
     assert collected[-1]["id"] == "movie_119"
     client.recursive_delete(client.collection("users").document(uid))
+
+
+def test_real_demo_auth_exchange_rotation_and_logout():
+    """Auth emulator + named Firestore; never a production credential or account."""
+    import time
+    from uuid import uuid4
+    import httpx
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.v1.endpoints import auth as auth_endpoints
+    from app.core.firebase import initialize_firebase, get_firestore_client
+
+    initialize_firebase()
+    host = os.environ["FIREBASE_AUTH_EMULATOR_HOST"]
+    email = f"synthetic-{uuid4().hex}@example.test"
+    # Ephemeral emulator-only credential, never emitted to output.
+    auth_url = f"http://{host}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo"
+    response = httpx.post(auth_url, json={
+        "email": email, "password": "Synthetic-Password-Only-For-Emulator!", "returnSecureToken": True,
+    }, timeout=10, trust_env=False)
+    assert response.status_code == 200
+    body = response.json()
+    uid, firebase_token = body["localId"], body["idToken"]
+    db = get_firestore_client()
+    app = FastAPI()
+    app.include_router(auth_endpoints.router)
+    try:
+        with TestClient(app) as client:
+            issued = client.post("/firebase", json={"firebase_token": firebase_token})
+            assert issued.status_code == 200, issued.status_code
+            tokens = issued.json()
+            auth_header = {"Authorization": f"Bearer {tokens['access_token']}"}
+            assert client.get("/me", headers=auth_header).status_code == 200
+            refreshed = client.post("/refresh", json={"refresh_token": tokens["refresh_token"]})
+            assert refreshed.status_code == 200
+            assert client.post("/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
+            newer = refreshed.json()
+            # Firebase's token revocation time has second precision.
+            time.sleep(1.1)
+            assert client.post("/logout", json={"refresh_token": newer["refresh_token"]},
+                               headers={"Authorization": f"Bearer {newer['access_token']}"}).status_code == 200
+            assert client.get("/me", headers={"Authorization": f"Bearer {newer['access_token']}"}).status_code == 401
+            assert client.get("/me", headers={"Authorization": f"Bearer {firebase_token}"}).status_code == 401
+    finally:
+        db.recursive_delete(db.collection("users").document(uid))
+        try:
+            firebase_auth.delete_user(uid)
+        except firebase_auth.UserNotFoundError:
+            pass
+        db.close()

@@ -3,6 +3,8 @@ import ipaddress
 import logging
 import time
 import uuid
+from collections import OrderedDict
+from math import ceil
 from typing import Callable, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
@@ -99,9 +101,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, requests_per_minute: int = 100, burst_size: int = 20,
                  storage_backend: str = "redis", redis_url: Optional[str] = None,
                  redis_fallback: bool = True, trust_proxy_headers: bool = False,
-                 trusted_proxy_ips: Optional[List[str]] = None):
+                 trusted_proxy_ips: Optional[List[str]] = None, max_clients: int = 4096):
         super().__init__(app)
-        if requests_per_minute < 1 or burst_size < 1:
+        if requests_per_minute < 1 or burst_size < 1 or max_clients < 1:
             raise ValueError("Rate limit and burst size must be positive")
         if storage_backend not in {"redis", "memory"}:
             raise ValueError("storage_backend must be 'redis' or 'memory'")
@@ -112,7 +114,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.redis_fallback = redis_fallback
         self.trust_proxy_headers = trust_proxy_headers
         self.trusted_proxy_ips = trusted_proxy_ips or []
-        self._buckets: Dict[str, Tuple[float, float]] = {}
+        self.max_clients = max_clients
+        self._buckets: Dict[str, Tuple[float, float]] = OrderedDict()
         self._redis = None
         self._redis_failed = False
         if storage_backend == "redis":
@@ -128,19 +131,30 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     def _consume_memory(self, key: str, now: Optional[float] = None) -> Tuple[bool, int, int]:
         current = now if now is not None else time.monotonic()
+        expiry = self.burst_size / self.refill_rate
+        while self._buckets:
+            oldest_key, (_, oldest_seen) = next(iter(self._buckets.items()))
+            if current - oldest_seen < expiry:
+                break
+            del self._buckets[oldest_key]
+        if key not in self._buckets and len(self._buckets) >= self.max_clients:
+            # Never evict a live quota bucket to make room for a new identity.
+            oldest_seen = next(iter(self._buckets.values()))[1]
+            return False, 0, max(1, ceil(expiry - (current - oldest_seen)))
         tokens, updated = self._buckets.get(key, (float(self.burst_size), current))
         tokens = min(float(self.burst_size), tokens + max(0.0, current - updated) * self.refill_rate)
-        allowed = tokens >= 1.0
+        allowed = tokens >= 1.0 - 1e-9
         if allowed:
-            tokens -= 1.0
+            tokens = max(0.0, tokens - 1.0)
         self._buckets[key] = (tokens, current)
-        if len(self._buckets) > 10000:
-            expiry = self.burst_size / self.refill_rate
-            self._buckets = {k: v for k, v in self._buckets.items() if current - v[1] < expiry}
-        retry = 0 if allowed else max(1, int((1.0 - tokens) / self.refill_rate + 0.999))
+        # Reinsert to preserve insertion order without depending on a Dict-only type.
+        self._buckets[key] = self._buckets.pop(key)
+        retry = 0 if allowed else max(1, ceil(round((1.0 - tokens) / self.refill_rate, 9)))
         return allowed, int(tokens), retry
 
     async def _consume(self, key: str) -> Tuple[bool, int, int]:
+        if self.storage_backend == "redis" and not self.redis_fallback and (self._redis_failed or self._redis is None):
+            raise HTTPException(status_code=503, detail="Rate limiting service unavailable")
         if self.storage_backend == "redis" and not self._redis_failed and self._redis is not None:
             try:
                 ttl_ms = max(60000, int(self.burst_size / self.refill_rate * 2000))
@@ -170,14 +184,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         except HTTPException as exc:
             return JSONResponse(
                 status_code=exc.status_code,
-                content={"detail": exc.detail},
+                content={"detail": exc.detail, "error": exc.detail, "status_code": exc.status_code},
                 headers=exc.headers,
             )
         if not allowed:
             return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={"detail": "Rate limit exceeded. Please try again later."},
-                headers={"Retry-After": str(retry_after)},
+                content={
+                    "detail": "Rate limit exceeded. Please try again later.",
+                    "error": "Rate limit exceeded. Please try again later.", "status_code": 429,
+                },
+                headers={
+                    "Retry-After": str(retry_after), "X-RateLimit-Limit": str(self.requests_per_minute),
+                    "X-RateLimit-Burst": str(self.burst_size), "X-RateLimit-Remaining": str(remaining),
+                },
             )
         response = await call_next(request)
         response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
@@ -228,7 +248,7 @@ class UserContextMiddleware(BaseHTTPMiddleware):
             else:
                 from app.core.security import decode_token
                 payload = decode_token(token)
-                if payload:
+                if payload and payload.get("type") == "access":
                     request.state.user_id = payload.get("sub")
                     request.state.user_email = payload.get("email")
                     request.state.auth_provider = "jwt"
@@ -237,19 +257,6 @@ class UserContextMiddleware(BaseHTTPMiddleware):
 
 def setup_middleware(app: FastAPI):
     """Register middleware in reverse execution order (Starlette semantics)."""
-    app.add_middleware(
-        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-        allow_headers=["*"],
-        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Burst", "X-RateLimit-Remaining",
-                        "X-Process-Time", "X-Request-Id"],
-    )
-    if settings.is_production:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["collectstory.app", "*.collectstory.app"])
-    else:
-        app.add_middleware(TrustedHostMiddleware,
-                           allowed_hosts=["localhost", "127.0.0.1", "10.0.2.2", "*.collectstory.app", "*"])
-
     # Last registered executes first. UserContext must wrap RateLimit.
     app.add_middleware(
         RateLimitMiddleware,
@@ -263,5 +270,19 @@ def setup_middleware(app: FastAPI):
     )
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(UserContextMiddleware)
+    # CORS must wrap quota failures; host validation remains outside CORS.
+    app.add_middleware(
+        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Burst", "X-RateLimit-Remaining",
+                        "X-Process-Time", "X-Request-Id"],
+    )
+    if settings.is_production:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["collectstory.app", "*.collectstory.app"])
+    else:
+        app.add_middleware(TrustedHostMiddleware,
+                           allowed_hosts=["localhost", "127.0.0.1", "10.0.2.2", "*.collectstory.app", "*"])
+
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)

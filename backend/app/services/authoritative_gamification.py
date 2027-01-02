@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.cloud import firestore
 from app.core.firebase import get_firestore_client
+from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
 
 LEVEL_TITLES = (
@@ -26,6 +27,8 @@ DAILY_COLLECTION_ITEM_CAP = 20
 REVIEW_XP = 8
 MEMORY_TAG_XP = 7
 REWATCH_XP = 5
+# Approved first-watch base rewards; badge and metadata bonuses remain separate.
+COLLECTION_WATCH_XP = {"movie": 10, "tv": 10, "comic": 10, "anime": 12, "manga": 12}
 QUIZ_XP_MAX = max(1, int(settings.XP_QUIZ_CORRECT_BONUS))
 
 
@@ -60,8 +63,16 @@ def award_verified_event(
     amount: int,
     content_type: str | None = None,
     increment_field: str | None = None,
+    *,
+    require_watched_collection: bool = False,
+    collection_item_id: str | None = None,
+    rewatch_index: int | None = None,
 ):
-    """Award a server-calculated event once, applying a per-user daily cap."""
+    """Award an idempotent server event, optionally gated by its persisted collection item.
+
+    The collection guard reads eligibility in the same transaction as the XP
+    history and profile; a stale HTTP payload cannot grant rewards.
+    """
     if not source or not source_id or amount < 0:
         raise ValueError("Invalid verified event")
     client = get_firestore_client()
@@ -72,9 +83,74 @@ def award_verified_event(
 
     @firestore.transactional
     def apply(transaction):
+        resolved_amount = amount
+        resolved_type = content_type
+        resolved_increment = increment_field
+        item_ref = None
+        marker = None
+        collection_data = {}
+        if require_watched_collection:
+            item_key = collection_item_id or source_id
+            item_ref = user_ref.collection("collection").document(item_key)
+            item = item_ref.get(transaction=transaction)
+            collection_data = (item.to_dict() or {}) if item.exists else {}
+            # Explicit False is required: absent/malformed legacy state is not
+            # silently considered watched, and an item in the trash is ineligible.
+            if (
+                collection_data.get("userId") != uid
+                or collection_data.get("watchlist") is not False
+                or collection_data.get("deleted") is True
+            ):
+                return None
+            resolved_type = collection_data.get("contentType")
+            if (
+                not isinstance(resolved_type, str)
+                or resolved_type not in COLLECTION_WATCH_XP
+                or f"{resolved_type}_{collection_data.get('contentId')}" != item_key
+            ):
+                return None
+            if source == "collection_item":
+                resolved_amount = COLLECTION_WATCH_XP[resolved_type]
+                resolved_increment = None
+            elif source == "collection_review":
+                review = collection_data.get("review")
+                if not isinstance(review, str) or not review.strip():
+                    return None
+                resolved_amount, resolved_increment = REVIEW_XP, "totalReviews"
+                marker = "reviewXpAwarded"
+            elif source == "collection_memory_tag":
+                tag = collection_data.get("memoryTag")
+                if not isinstance(tag, str) or not tag.strip():
+                    return None
+                resolved_amount, resolved_increment = MEMORY_TAG_XP, "totalMemoryTags"
+                marker = "memoryTagXpAwarded"
+            elif source == "collection_rewatch":
+                if (type(rewatch_index) is not int or rewatch_index < 1 or rewatch_index > 10000
+                        or source_id != f"{item_key}:{rewatch_index}"
+                        or collection_data.get("rewatchPendingIndex") != rewatch_index
+                        or collection_data.get("rewatchCount") != rewatch_index):
+                    return None
+                resolved_amount, resolved_increment = REWATCH_XP, None
+                marker = f"rewatch{rewatch_index}XpAwarded"
+            else:
+                raise ValueError("Invalid watched collection event")
+
         event = event_ref.get(transaction=transaction)
         if event.exists:
+            # Preserve the historical event/amount. Recover a missing marker
+            # without issuing another award (e.g. interrupted old write).
+            if marker and (collection_data.get(marker) is not True or source == "collection_rewatch"):
+                recovery = {marker: True}
+                if source == "collection_rewatch":
+                    recovery["rewatchPendingIndex"] = firestore.DELETE_FIELD
+                transaction.set(item_ref, recovery, merge=True)
             return event.to_dict()
+        # Historical marker with absent ledger: do not grant an ambiguous bonus
+        # automatically. A separate, explicitly approved reconciliation owns it.
+        if marker and collection_data.get(marker) is True:
+            if source == "collection_rewatch":
+                transaction.set(item_ref, {"rewatchPendingIndex": firestore.DELETE_FIELD}, merge=True)
+            return None
         user_snapshot = user_ref.get(transaction=transaction)
         user_data = user_snapshot.to_dict() or {}
         already_awarded = (
@@ -82,7 +158,7 @@ def award_verified_event(
             if user_data.get("dailyXpDate") == today
             else 0
         )
-        awarded = min(amount, max(0, DAILY_XP_CAP - already_awarded))
+        awarded = min(resolved_amount, max(0, DAILY_XP_CAP - already_awarded))
         previous_xp = int(user_data.get("totalXp", 0))
         new_xp = previous_xp + awarded
         new_level = level_for_xp(new_xp)
@@ -120,15 +196,20 @@ def award_verified_event(
             "movie": "totalMovies", "tv": "totalSeries", "series": "totalSeries",
             "anime": "totalAnime", "manga": "totalManga", "comic": "totalComics",
             "comics": "totalComics",
-        }.get(content_type) if source == "collection_item" else None
+        }.get(resolved_type) if source == "collection_item" else None
         if source == "collection_item":
             profile_update["dailyCollectionItemDate"] = today
             profile_update["dailyCollectionItemCount"] = collection_count
         if counter_field and counted_for_collection:
             profile_update[counter_field] = int(user_data.get(counter_field, 0)) + 1
-        if increment_field:
-            profile_update[increment_field] = int(user_data.get(increment_field, 0)) + 1
+        if resolved_increment:
+            profile_update[resolved_increment] = int(user_data.get(resolved_increment, 0)) + 1
         transaction.set(user_ref, profile_update, merge=True)
+        if marker:
+            marker_update = {marker: True}
+            if source == "collection_rewatch":
+                marker_update["rewatchPendingIndex"] = firestore.DELETE_FIELD
+            transaction.set(item_ref, marker_update, merge=True)
         return {
             **event_result,
             "previousXp": previous_xp,
@@ -137,7 +218,7 @@ def award_verified_event(
             "leveledUp": new_level > int(user_data.get("currentLevel", 1)),
         }
 
-    return apply(client.transaction())
+    return run_transaction(client, apply)
 
 
 def record_activity(uid: str):
@@ -203,7 +284,7 @@ def record_activity(uid: str):
             "countedToday": False,
         }
 
-    return apply(client.transaction())
+    return run_transaction(client, apply)
 
 
 def check_and_unlock_badges(uid: str):
@@ -310,7 +391,7 @@ def check_and_unlock_badges(uid: str):
         transaction.set(user_ref, update, merge=True)
         return unlocked
 
-    return apply(client.transaction())
+    return run_transaction(client, apply)
 
 
 def get_xp_history(uid: str, limit: int = 50):

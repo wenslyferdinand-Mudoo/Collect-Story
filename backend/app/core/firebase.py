@@ -7,9 +7,11 @@ import os
 from typing import Optional, Dict, Any
 
 import firebase_admin
-from firebase_admin import credentials, auth, firestore, exceptions as firebase_exceptions
+from firebase_admin import credentials, auth, firestore
+from starlette.concurrency import run_in_threadpool
 from fastapi import HTTPException, status
 
+from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
 
 
@@ -62,11 +64,9 @@ def get_firestore_client():
     """Get Firestore client bound to the configured database.
 
     The production database is the named Enterprise database `default`;
-    `(default)` does not exist in this project. firebase-admin 6.2.0 does
-    not accept a `database` argument on `firestore.client()` (added as
-    `database_id` in 6.6.0), so the client is built directly on the
-    already-installed google-cloud-firestore library with the app's
-    service-account credentials.
+    `(default)` does not exist in this project. Preserve explicit project
+    and database binding with the google-cloud-firestore client and the
+    Firebase app's service-account credentials.
     """
     initialize_firebase()
     from google.cloud import firestore as google_firestore
@@ -87,11 +87,10 @@ async def verify_firebase_token(token: str) -> Optional[Dict[str, Any]]:
     """Verify Firebase ID token"""
     try:
         initialize_firebase()
-        decoded_token = auth.verify_id_token(token)
+        decoded_token = await run_in_threadpool(auth.verify_id_token, token, check_revoked=True)
         return decoded_token
-    except firebase_exceptions.InvalidIdTokenError:
-        return None
-    except firebase_exceptions.ExpiredIdTokenError:
+    except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
+            auth.UserDisabledError, auth.UserNotFoundError, ValueError):
         return None
     except Exception:
         return None
@@ -101,7 +100,7 @@ async def get_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
     """Get user by Firebase UID"""
     try:
         initialize_firebase()
-        user = auth.get_user(uid)
+        user = await run_in_threadpool(auth.get_user, uid)
         return {
             "uid": user.uid,
             "email": user.email,
@@ -109,9 +108,10 @@ async def get_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
             "photo_url": user.photo_url,
             "email_verified": user.email_verified,
             "disabled": user.disabled,
+            "tokens_valid_after_timestamp": user.tokens_valid_after_timestamp,
             "custom_claims": user.custom_claims,
         }
-    except firebase_exceptions.UserNotFoundError:
+    except auth.UserNotFoundError:
         return None
 
 
@@ -132,13 +132,13 @@ async def revoke_refresh_tokens(uid: str):
     """Revoke all refresh tokens for user"""
     try:
         initialize_firebase()
-        auth.revoke_refresh_tokens(uid)
+        await run_in_threadpool(auth.revoke_refresh_tokens, uid)
         return True
-    except Exception as e:
+    except Exception as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to revoke tokens: {str(e)}"
-        )
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to revoke tokens; retry the request."
+        ) from exc
 
 
 # ====================
@@ -248,7 +248,47 @@ class FirestoreService:
         data = dict(collection_data)
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self._user_collection(user_id).document(item_id)
-        doc_ref.update(data)
+
+        @firestore.transactional
+        def apply(transaction):
+            snapshot = doc_ref.get(transaction=transaction)
+            current = snapshot.to_dict() or {}
+            if not snapshot.exists or current.get("userId") != user_id:
+                raise ValueError("Collection item not found")
+            patch = dict(data)
+            old_count = current.get("rewatchCount")
+            if old_count is None:
+                old_count = 0
+            next_count = patch.get("rewatchCount", old_count)
+            next_watchlist = patch.get("watchlist", current.get("watchlist"))
+            pending = current.get("rewatchPendingIndex")
+            if "rewatchCount" in patch:
+                if (type(old_count) is not int or type(next_count) is not int
+                        or old_count < 0 or not 0 <= next_count <= 10000):
+                    raise ValueError("Invalid rewatch count")
+                if next_count > old_count + 1:
+                    raise ValueError("A rewatch must be recorded one at a time")
+                if next_count > old_count and pending is not None:
+                    raise ValueError("Previous rewatch reward must finish; retry previous request")
+                if (next_count == old_count + 1 and current.get("watchlist") is False
+                        and next_watchlist is False and current.get("deleted") is not True):
+                    patch["rewatchPendingIndex"] = next_count
+            if (next_watchlist is not False or current.get("deleted") is True
+                    or (pending is not None and (type(pending) is not int
+                        or type(next_count) is not int or next_count < pending))):
+                if pending is not None:
+                    patch["rewatchPendingIndex"] = firestore.DELETE_FIELD
+            # Retried identical updates do not generate another write or
+            # updatedAt timestamp, reducing contention with the XP transaction.
+            patch = {
+                key: value for key, value in patch.items()
+                if key != "updatedAt" and (value is firestore.DELETE_FIELD or current.get(key) != value)
+            }
+            if patch:
+                patch["updatedAt"] = firestore.SERVER_TIMESTAMP
+                transaction.update(doc_ref, patch)
+
+        run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}
         return {"id": item_id, **saved}
 

@@ -157,3 +157,70 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 | Nouvelle exécution CI Android / résolution des crashs | NON VÉRIFIÉ |
 | Recette physique / diffusion | BLOQUÉ |
 Candidat isolé, PR #34 originale et main préservées.
+
+## 2027-01-01 — Lot A en branche (candidat, pas de production)
+
+- [x] Contrat XP 0 / 10 / 12 documenté et testé sur état persisté.
+- [x] Retry, transition wishlist/Vu, idempotence des récompenses, concurrence
+  et marqueurs historiques vérifiés localement avec données fictives.
+- [x] Compatibilité du format memoryTag Flutter.
+- [ ] Intégrer en sécurité le candidat #34 et recetter le gate Android
+  (faux positif de sortie 0 malgré échecs dans les logs smoke).
+- [ ] Contrat multi-appareils et Android Native via AI Studio.
+- [ ] Aligner les règles réellement déployées (ancienne version du 08/07/2026
+  observée, issue #14), après conservation des données et accord distinct.
+- [ ] Fusion, production, release physique et vérification des droits réels.
+
+**Statut global : NO-GO production.** Les preuves portent sur une copie isolée,
+pas sur une modification du projet Firebase ou des données existantes.
+
+### 2027-01-01 — Lot C : protection API contre les abus
+| Contrôle | Statut |
+|---|---|
+| Limite dépassée : 500 et contournement X-Forwarded-For | Reproduits puis corrigés |
+| 429, Retry-After, CORS, expiration, capacité bornée | VALIDÉ en ASGI isolé (6/6) |
+| Suite backend avec variables fictives | VALIDÉ localement (62 réussis, 5 sautés) |
+| Quota distribué, proxy de confiance et charge hébergée | NON VÉRIFIÉ |
+Aucune modification de données réelles ni déploiement.
+
+### 2027-01-01 — Lot D1 : identité et révocation Firebase
+| Contrôle | Statut |
+|---|---|
+| SDK Firebase invalid/revoked/disabled et JWT incomplet | VALIDÉ en tests isolés |
+| JWT backend ancré au compte Firebase actif | VALIDÉ en tests isolés |
+| Logout : refresh d'un autre compte refusé | VALIDÉ en tests isolés |
+| Autorité admin par claim Firebase signé | VALIDÉ en tests isolés |
+| Contrôles HTTP réels dans ASGI, suite backend | 72 réussis, 5 sautés |
+| Persistance inter-processus des rotations, recette Flutter/Firebase Auth | NON VÉRIFIÉ / restant |
+Aucune donnée réelle modifiée. Les anciens jetons non ancrés requièrent un nouvel échange Firebase.
+
+### 2027-01-01 — Lot D2 : sessions persistantes
+| Contrôle | Statut |
+|---|---|
+| Rotation Firestore atomique, replay et logout | VALIDÉ en émulateur local |
+| Propriétaire/tiers/anonyme : session inaccessible | VALIDÉ : 10 tests de règles |
+| Suppression récursive de la session et refus en cas de panne | VALIDÉ sur données synthétiques |
+| Suite backend, tests Firestore opt-in | 76 réussis, 3 sautés |
+| Recette intégrée Flutter / Firebase Auth réel, purge et quotas | NON VÉRIFIÉ |
+Aucune règle déployée ni utilisation de Firebase réel.
+
+### 2027-01-01 — Lot E : Flutter et rotation sûre
+| Contrôle | Statut |
+|---|---|
+| Reproduction du défaut de refresh parallèle | Trois rotations au lieu d'une, corrigé |
+| Contrôles session Flutter (adaptateur HTTP et stockage mockés) | 12/12 VALIDÉS |
+| Suite Flutter avec Flutter 3.50.3/Dart 3.14.3 | 22/22 VALIDÉS, 0 erreur/avertissement analyse |
+| Verrou SDK et dépendances reproduits | VALIDÉ hors ligne, workflow distant non exécuté |
+| APK, Google/Firebase Auth, Galaxy S9+ | NON VÉRIFIÉ |
+Aucune production modifiée.
+
+### 2027-01-01 — Lot F : consolidation contrôlée de #34
+| Contrôle | Statut |
+|---|---|
+| Réconciliation fonctionnelle A–E / #34 plus B | VALIDÉ sur candidat isolé, pas de fusion PR |
+| Backend + Auth/Firestore demo + règles | 111/111 backend ; 22/22 règles VALIDÉS |
+| Rewatch 0 XP sur À voir, +5 sur incrément éligible, replay / contention | VALIDÉ en tests transactionnels |
+| Flutter 3.50.3 | 28/28 VALIDÉS ; 0 erreur, 0 avertissement analyse, infos 230 |
+| Verrou npm/Flutter, Bash CI, flake8 | VALIDÉ localement |
+| Redis réel, CI distante, APK signé, recette physique, règles déployées | NON VÉRIFIÉ |
+Les preuves de cette branche ne valent pas preuve de production. Code natif AI Studio non modifié.

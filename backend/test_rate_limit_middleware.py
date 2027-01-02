@@ -105,3 +105,91 @@ def test_invalid_rate_limit_values_are_rejected():
         RateLimitMiddleware(lambda scope, receive, send: None, **limiter_args)
     with pytest.raises(ValueError):
         RateLimitMiddleware(lambda scope, receive, send: None, burst_size=0)
+
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from app.core.config import settings
+
+def create_client(monkeypatch):
+    monkeypatch.setattr(settings, "RATE_LIMIT_REQUESTS_PER_MINUTE", 2)
+    monkeypatch.setattr(settings, "RATE_LIMIT_BURST_SIZE", 2)
+    monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "https://example.invalid")
+    app = FastAPI()
+    setup_middleware(app)
+
+    @app.get("/probe")
+    async def probe():
+        return {"ok": True}
+
+    @app.get("/health")
+    async def health():
+        return {"ok": True}
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_exhaustion_returns_429_with_headers(monkeypatch):
+    with create_client(monkeypatch) as client:
+        assert client.get("/probe").status_code == 200
+        assert client.get("/probe").status_code == 200
+        response = client.get("/probe", headers={"Origin": "https://example.invalid"})
+        assert response.status_code == 429
+        assert response.json()["status_code"] == 429
+        assert 1 <= int(response.headers["Retry-After"]) <= 60
+        assert response.headers["X-RateLimit-Remaining"] == "0"
+        assert response.headers["Cache-Control"] == "no-store, max-age=0"
+        assert response.headers["Access-Control-Allow-Origin"] == "https://example.invalid"
+
+
+def test_untrusted_forwarded_for_cannot_bypass_limit(monkeypatch):
+    with create_client(monkeypatch) as client:
+        assert client.get("/probe", headers={"X-Forwarded-For": "192.0.2.1"}).status_code == 200
+        assert client.get("/probe", headers={"X-Forwarded-For": "192.0.2.2"}).status_code == 200
+        assert client.get("/probe", headers={"X-Forwarded-For": "192.0.2.3"}).status_code == 429
+
+
+def test_health_stays_available(monkeypatch):
+    with create_client(monkeypatch) as client:
+        for _ in range(4):
+            assert client.get("/health").status_code == 200
+        assert client.get("/probe").status_code == 200
+
+
+def test_window_expiry_and_retry_after():
+    limiter = RateLimitMiddleware(lambda scope, receive, send: None,
+                                  requests_per_minute=2, burst_size=2, storage_backend="memory")
+    assert limiter._consume_memory("a", now=100)[0]
+    assert limiter._consume_memory("a", now=100)[0]
+    assert limiter._consume_memory("a", now=120) == (False, 0, 10)
+    assert limiter._consume_memory("a", now=130)[0]
+    assert not limiter._consume_memory("a", now=130)[0]
+
+
+def test_capacity_expiry_and_existing_clients():
+    limiter = RateLimitMiddleware(lambda scope, receive, send: None,
+                                  requests_per_minute=2, burst_size=2,
+                                  storage_backend="memory", max_clients=2)
+    assert limiter._consume_memory("a", now=100)[0]
+    assert limiter._consume_memory("b", now=100)[0]
+    assert not limiter._consume_memory("c", now=100)[0]
+    assert len(limiter._buckets) == 2
+    assert limiter._consume_memory("a", now=100)[0]
+    assert not limiter._consume_memory("a", now=100)[0]
+    assert limiter._consume_memory("c", now=161)[0]
+    assert len(limiter._buckets) == 1
+
+
+def test_preflight_and_denied_origin(monkeypatch):
+    with create_client(monkeypatch) as client:
+        response = client.options("/probe", headers={
+            "Origin": "https://example.invalid", "Access-Control-Request-Method": "GET",
+        })
+        assert response.status_code == 200
+        assert client.get("/probe").status_code == 200
+        assert client.get("/probe").status_code == 200
+        response = client.get("/probe", headers={"Origin": "https://untrusted.invalid"})
+        assert response.status_code == 429
+        assert "Access-Control-Allow-Origin" not in response.headers
+        assert response.headers["X-Request-Id"]
