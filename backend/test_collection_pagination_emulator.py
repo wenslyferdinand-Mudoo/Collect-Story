@@ -119,3 +119,63 @@ def test_create_retry_with_conflicting_owner_neither_returns_nor_overwrites_row(
         service.create_collection(UID, payload(5))
     assert exc.value.status_code == 409
     assert doc.get().to_dict()["userId"] == OTHER
+
+
+def test_storage_update_rejects_server_owned_fields_before_writing(qa):
+    service, own, _, _ = qa
+    doc = own.document("movie_6")
+    doc.set(payload(6))
+    before = doc.get().to_dict()
+    with pytest.raises(ValueError):
+        service.update_collection(UID, "movie_6", {"userId": OTHER, "xpEarned": 999})
+    assert doc.get().to_dict() == before
+
+
+def test_creation_rejects_progression_fields_before_writing(qa):
+    service, own, _, _ = qa
+    with pytest.raises(ValueError):
+        service.create_collection(UID, {**payload(7), "xpEarned": 999, "quizCompleted": True})
+    assert not own.document("movie_7").get().exists
+
+
+def test_update_aliases_conflict_without_duplicate_fields(qa):
+    _, own, _, http = qa
+    doc = own.document("movie_8")
+    doc.set(payload(8))
+    before = doc.get().to_dict()
+    for patch in (
+        {"memory_tags": ["legacy"], "memoryTag": "canonical"},
+        {"notes": "legacy", "review": "canonical"},
+        {"poster_url": "/legacy.png", "posterPath": "/canonical.png"},
+    ):
+        response = http.put("/items/movie_8", json=patch)
+        assert response.status_code == 422
+        assert doc.get().to_dict() == before
+    response = http.put("/items/movie_8", json={
+        "memory_tags": ["same"], "memoryTag": "same",
+        "notes": "same review", "review": "same review",
+        "poster_url": "/same.png", "posterPath": "/same.png",
+    })
+    assert response.status_code == 200
+    saved = doc.get().to_dict()
+    assert saved["memoryTag"] == "same" and saved["review"] == "same review"
+    assert saved["posterPath"] == "/same.png"
+    assert not {"memory_tags", "notes", "poster_url"}.intersection(saved)
+
+
+def test_conflicting_catalog_identity_cannot_participate_in_create_retry(qa, monkeypatch):
+    _, own, _, http = qa
+    doc = own.document("movie_42")
+    doc.set(payload(41))
+    before = doc.get().to_dict()
+
+    async def verified(kind, cid, db):
+        return {"id": cid}
+
+    monkeypatch.setattr(collections, "_verify_content_exists", verified)
+    response = http.post("/items", json={
+        "contentId": "42", "contentType": "movie",
+        "title": "Synthetic title", "watchlist": True,
+    })
+    assert response.status_code == 409
+    assert doc.get().to_dict() == before

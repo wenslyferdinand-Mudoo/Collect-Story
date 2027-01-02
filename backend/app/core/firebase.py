@@ -19,6 +19,18 @@ from app.core.account_deletion import require_account_writable
 from app.core.config import settings
 
 
+# Only user-editable collection metadata is accepted by the storage service.
+# Reward flags, canonical identity and timestamps are server-owned even when
+# a future internal caller bypasses the HTTP request model.
+_COLLECTION_EDITABLE_FIELDS = frozenset({
+    "title", "posterPath", "rating", "memoryTag", "review", "recommendations",
+    "isFavorite", "watchlist", "isRewatched", "rewatchCount", "watchedDate",
+})
+_COLLECTION_CREATE_FIELDS = _COLLECTION_EDITABLE_FIELDS | {
+    "contentId", "contentType", "id", "userId", "addedAt",
+}
+
+
 # ====================
 # Firebase Initialization
 # ====================
@@ -274,6 +286,10 @@ class FirestoreService:
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
         """Create a canonical collection item with a stable idempotency key."""
         data = dict(collection_data)
+        if set(data) - _COLLECTION_CREATE_FIELDS:
+            raise ValueError("Collection creation contains server-owned or unsupported fields")
+        if "userId" in data and data["userId"] != user_id:
+            raise ValueError("Collection identity conflict")
         content_type = str(data.get("contentType", "")).strip()
         content_id = str(data.get("contentId", "")).strip()
         if not content_type or not content_id:
@@ -281,6 +297,8 @@ class FirestoreService:
         item_id = f"{content_type}_{content_id}"
         if not self._valid_collection_id(item_id):
             raise ValueError("Invalid collection identity")
+        if "id" in data and data["id"] != item_id:
+            raise ValueError("Collection identity conflict")
         doc_ref = self._user_collection(user_id).document(item_id)
         data.update({"id": item_id, "userId": user_id, "addedAt": firestore.SERVER_TIMESTAMP})
 
@@ -291,10 +309,15 @@ class FirestoreService:
             if not current.exists:
                 transaction.set(doc_ref, data)
             else:
-                self._collection_payload(current, user_id)
+                verified = self._collection_payload(current, user_id)
+                if verified.get("contentType") != content_type or verified.get("contentId") != content_id:
+                    raise HTTPException(status_code=409, detail="Collection identity conflict")
 
         run_transaction(self.db, apply)
-        return self._collection_payload(doc_ref.get(), user_id)
+        verified = self._collection_payload(doc_ref.get(), user_id)
+        if verified.get("contentType") != content_type or verified.get("contentId") != content_id:
+            raise HTTPException(status_code=409, detail="Collection identity conflict")
+        return verified
 
     def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
         """Read only an item beneath the authenticated user's collection."""
@@ -310,6 +333,8 @@ class FirestoreService:
         if not self._valid_collection_id(item_id):
             raise ValueError("Collection item not found")
         data = dict(collection_data)
+        if set(data) - (_COLLECTION_EDITABLE_FIELDS | {"updatedAt"}):
+            raise ValueError("Collection update contains server-owned or unsupported fields")
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self._user_collection(user_id).document(item_id)
 

@@ -210,6 +210,8 @@ async def add_to_collection(
     item_id = f"{item.content_type}_{item.content_id}"
     existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if existing:
+        if existing.get("contentType") != item.content_type or existing.get("contentId") != item.content_id:
+            raise HTTPException(status_code=409, detail="Collection identity conflict")
         # A retry may repair a missing reward, but never applies metadata or a
         # requested watch state that was not persisted. Use PUT to change state.
         return {**existing, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, existing))}
@@ -277,16 +279,21 @@ async def update_collection_item(
     if not updates:
         return existing
 
-    # Normalize frontend fields that differ from the stored schema
-    if "memory_tags" in updates and "memoryTag" not in updates:
-        tags = updates.pop("memory_tags") or []
-        updates["memoryTag"] = tags[0] if tags else None
-    if "review" in updates and "notes" in updates:
-        updates.pop("notes")
-    elif "notes" in updates:
-        updates["review"] = updates.pop("notes")
-    if "poster_url" in updates and "posterPath" not in updates:
-        updates["posterPath"] = updates.pop("poster_url")
+    # Normalize the legacy and canonical names exactly once. Ambiguous
+    # requests must not create two fields or silently choose different data.
+    for legacy, canonical in (
+        ("memory_tags", "memoryTag"),
+        ("notes", "review"),
+        ("poster_url", "posterPath"),
+    ):
+        if legacy not in updates:
+            continue
+        legacy_value = updates.pop(legacy)
+        if legacy == "memory_tags":
+            legacy_value = (legacy_value or [None])[0]
+        if canonical in updates and updates[canonical] != legacy_value:
+            raise HTTPException(status_code=422, detail=f"Conflicting {canonical} aliases")
+        updates[canonical] = legacy_value
 
     try:
         result = await run_in_threadpool(db.update_collection, current_user["id"], item_id, updates)

@@ -644,3 +644,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 203/203 ; CLI0 et lint fatal0 |
 | Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
 | Synchronisation multi-appareils réelle et réconciliation des documents historiques | NON VÉRIFIÉ / approbation si besoin |
+
+### 2027-01-02 — Lot BA : champs et alias
+| Contrôle | Statut |
+|---|---|
+| Marqueurs progression injectables par appel interne, alias divergents, identité retry | Défauts reproduits/corrigés réel Firestore démo |
+| Liste blanche stockage, identité, normalisation et refus avant écriture | VALIDÉ tests |
+| Backend | 207/207 ; CLI0 et lint fatal0 |
+| Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
+| Appareil, CI, données historiques/production | NON VÉRIFIÉ |
