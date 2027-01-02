@@ -894,3 +894,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 304/304 ; CLI0, lint0 |
 | Flutter/règles | 251/251 et 25/25 précédents |
 | Projet/base canonique propriétaire, règles réelles, appareil/CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CA : création canonique du profil
+| Contrôle | Statut |
+|---|---|
+| Profil squelette et champs privilégiés à la création | Défauts reproduits/corrigés |
+| Profil neuf / première activité / première récompense / concurrence | VALIDÉ Firestore démo |
+| Profil existant et verrou suppression conservés | VALIDÉ |
+| Backend | 310/310 ; CLI0, lint0 |
+| Flutter/règles | 251/251 et 25/25 précédentes |
+| Concurrence bootstrap SDK Flutter, CI/APK/production | NON VÉRIFIÉ |

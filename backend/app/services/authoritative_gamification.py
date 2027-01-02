@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.cloud import firestore
 from fastapi import HTTPException
-from app.core.firebase import get_firestore_client
+from app.core.firebase import get_firestore_client, new_profile_payload
 from app.core.firestore_transactions import run_transaction
 from app.core.config import settings
 from app.core.account_deletion import require_account_writable
@@ -316,6 +316,8 @@ def award_verified_event(
             # Quiz completion, XP ledger and first activity share one transaction.
             activity_update, _ = _activity_updates(user_data, event_time)
             profile_update.update(activity_update)
+        if not user_snapshot.exists:
+            profile_update = {**new_profile_payload(uid), **profile_update}
         transaction.set(event_ref, event_data)
         transaction.set(user_ref, profile_update, merge=True)
         if marker:
@@ -414,6 +416,8 @@ def record_activity(uid: str):
         require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
         update, result = _activity_updates(snapshot.to_dict() or {}, datetime.now(timezone.utc))
+        if not snapshot.exists:
+            update = {**new_profile_payload(uid), **update}
         if update:
             transaction.set(user_ref, update, merge=True)
         return result

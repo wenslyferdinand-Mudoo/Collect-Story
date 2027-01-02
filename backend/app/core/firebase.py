@@ -193,6 +193,34 @@ async def revoke_refresh_tokens(uid: str):
 # Firestore Operations
 # ====================
 
+def new_profile_payload(user_id: str, email=None) -> dict:
+    """Canonical initial profile for an absent document; never a migration."""
+    # The same canonical safe defaults as the client bootstrap rules.
+    # Never spread arbitrary data into a new privileged profile.
+    return {
+        "id": user_id,
+        "email": email if isinstance(email, str) else "",
+        "displayName": None,
+        "photoUrl": None,
+        "createdAt": firestore.SERVER_TIMESTAMP,
+        "lastLoginAt": firestore.SERVER_TIMESTAMP,
+        "totalXp": 0,
+        "currentLevel": 1,
+        "levelTitle": "Beginner Watcher",
+        "currentStreak": 0,
+        "longestStreak": 0,
+        "totalMovies": 0,
+        "totalSeries": 0,
+        "totalAnime": 0,
+        "totalManga": 0,
+        "totalComics": 0,
+        "totalWatchTimeMinutes": 0,
+        "favoriteGenres": [],
+        "isPremium": False,
+        "preferences": {"timezone": "UTC"},
+    }
+
+
 class FirestoreService:
     """Firestore database service"""
 
@@ -208,7 +236,7 @@ class FirestoreService:
     def create_user_doc(self, user_id: str, data: Dict[str, Any]):
         """Bootstrap once, without replacing a concurrently initialized profile."""
         doc_ref = self.db.collection("users").document(user_id)
-        payload = {**data, "createdAt": firestore.SERVER_TIMESTAMP}
+        payload = new_profile_payload(user_id, data.get("email"))
 
         @firestore.transactional
         def apply(transaction):
