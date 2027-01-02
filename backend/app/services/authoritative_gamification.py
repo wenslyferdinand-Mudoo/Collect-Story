@@ -350,39 +350,41 @@ def record_activity(uid: str):
     return run_transaction(client, apply)
 
 
+# The same qualification counters drive unlocks and client-visible progress.
+# Missing canonical counters start at zero; malformed legacy values are unknown.
+_BADGE_ITEM_FIELDS = ("totalMovies", "totalSeries", "totalAnime", "totalManga", "totalComics")
+BADGE_RULES = (
+    ("first_watch", _BADGE_ITEM_FIELDS, 1, 10),
+    ("cinema_explorer", ("totalMovies",), 5, 25),
+    ("anime_starter", ("totalAnime",), 1, 15),
+    ("critic", ("totalReviews",), 10, 50),
+    ("memory_builder", ("totalMemoryTags",), 10, 50),
+    ("100_collection_club", _BADGE_ITEM_FIELDS, 100, 150),
+    ("500_collection_club", _BADGE_ITEM_FIELDS, 500, 400),
+    ("legendary_collector", _BADGE_ITEM_FIELDS, 1000, 1000),
+    ("streak_7", ("currentStreak",), 7, 75),
+    ("consistency_master", ("currentStreak",), 30, 200),
+    ("streak_365", ("currentStreak",), 365, 5000),
+    ("level_20", ("currentLevel",), 20, 300),
+    ("level_50", ("currentLevel",), 50, 2000),
+    ("quiz_wizard", ("perfectQuizCount",), 10, 100),
+)
+
+
+def badge_progress(data: dict) -> dict:
+    progress = {}
+    for badge_id, fields, target, bonus in BADGE_RULES:
+        values = [data.get(field, 1 if field == "currentLevel" else 0) for field in fields]
+        if any(type(value) is not int or value < 0 for value in values):
+            continue
+        progress[badge_id] = {"current": sum(values), "target": target, "max_bonus": bonus}
+    return progress
+
+
 def check_and_unlock_badges(uid: str):
     """Unlock server-qualified badges and award their XP bonus exactly once."""
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
-
-    def total_items(data: dict) -> int:
-        return sum(
-            int(data.get(key, 0))
-            for key in (
-                "totalMovies",
-                "totalSeries",
-                "totalAnime",
-                "totalManga",
-                "totalComics",
-            )
-        )
-
-    badge_rules = (
-        ("first_watch", lambda data: total_items(data) >= 1, 10),
-        ("cinema_explorer", lambda data: int(data.get("totalMovies", 0)) >= 5, 25),
-        ("anime_starter", lambda data: int(data.get("totalAnime", 0)) >= 1, 15),
-        ("critic", lambda data: int(data.get("totalReviews", 0)) >= 10, 50),
-        ("memory_builder", lambda data: int(data.get("totalMemoryTags", 0)) >= 10, 50),
-        ("100_collection_club", lambda data: total_items(data) >= 100, 150),
-        ("500_collection_club", lambda data: total_items(data) >= 500, 400),
-        ("legendary_collector", lambda data: total_items(data) >= 1000, 1000),
-        ("streak_7", lambda data: int(data.get("currentStreak", 0)) >= 7, 75),
-        ("consistency_master", lambda data: int(data.get("currentStreak", 0)) >= 30, 200),
-        ("streak_365", lambda data: int(data.get("currentStreak", 0)) >= 365, 5000),
-        ("level_20", lambda data: int(data.get("currentLevel", 1)) >= 20, 300),
-        ("level_50", lambda data: int(data.get("currentLevel", 1)) >= 50, 2000),
-        ("quiz_wizard", lambda data: int(data.get("perfectQuizCount", 0)) >= 10, 100),
-    )
 
     @firestore.transactional
     def apply(transaction):
@@ -393,9 +395,9 @@ def check_and_unlock_badges(uid: str):
             item.get("id") for item in existing if isinstance(item, dict)
         }
         eligible = [
-            (badge_id, bonus)
-            for badge_id, qualifies, bonus in badge_rules
-            if badge_id not in existing_ids and qualifies(data)
+            (badge_id, progress["max_bonus"])
+            for badge_id, progress in badge_progress(data).items()
+            if badge_id not in existing_ids and progress["current"] >= progress["target"]
         ]
         if not eligible:
             return []

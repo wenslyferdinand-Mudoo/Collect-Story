@@ -26,9 +26,8 @@ class BadgesScreen extends ConsumerWidget {
     final state = ref.watch(gamificationProvider);
     final unlockedIds = state.unlockedBadges.map((b) => b.id).toSet();
     final badges = state.allBadges
-        .map((b) => unlockedIds.contains(b.id)
-            ? b.copyWith(isUnlocked: true)
-            : b)
+        .map((b) =>
+            unlockedIds.contains(b.id) ? b.copyWith(isUnlocked: true) : b,)
         .toList();
     final unlockedCount = unlockedIds.length;
 
@@ -47,9 +46,10 @@ class BadgesScreen extends ConsumerWidget {
           childAspectRatio: 0.78,
         ),
         itemCount: badges.length,
-        itemBuilder: (context, index) =>
-            _BadgeCard(
+        itemBuilder: (context, index) => _BadgeCard(
           badge: badges[index],
+          qualification: state.badgeProgress[badges[index].id],
+          awardedXp: state.badgeXpAwarded[badges[index].id],
           rarityColor: (rarity) => _rarityColor(context, rarity),
         ),
       ),
@@ -58,9 +58,15 @@ class BadgesScreen extends ConsumerWidget {
 }
 
 class _BadgeCard extends StatelessWidget {
-  const _BadgeCard({required this.badge, required this.rarityColor});
+  const _BadgeCard(
+      {required this.badge,
+      required this.rarityColor,
+      this.qualification,
+      this.awardedXp,});
 
   final BadgeEntity badge;
+  final BadgeQualification? qualification;
+  final int? awardedXp;
   final Color Function(BadgeRarity) rarityColor;
 
   @override
@@ -128,8 +134,10 @@ class _BadgeCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             badge.isUnlocked
-                ? 'Débloqué • +${badge.xpBonus ?? 0} XP'
-                : '+${badge.xpBonus ?? 0} XP',
+                ? (awardedXp == null ? 'Débloqué' : 'Débloqué • $awardedXp XP')
+                : qualification == null
+                    ? 'Non confirmé'
+                    : 'Jusqu’à ${qualification!.maxBonus} XP',
             style: TextStyle(
               color: badge.isUnlocked
                   ? context.palette.accentGold

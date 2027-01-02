@@ -284,6 +284,29 @@ def test_badges_are_evaluated_from_server_counters_and_are_idempotent(monkeypatc
     assert len(client.collection("users").document("alice").children["xpHistory"]) == 7
 
 
+def test_perfect_quiz_badge_uses_ten_perfect_attempts_and_cap(monkeypatch):
+    client = FakeClient()
+    install_fake_transactions(monkeypatch, client)
+    user = client.collection("users").document("quiz-user")
+    today = datetime.now(timezone.utc).date().isoformat()
+    user.set({"perfectQuizCount": 1, "totalXp": 500, "dailyXpAwarded": 500,
+              "dailyXpDate": today, "badges": []})
+    assert gamification.badge_progress(user.data)["quiz_wizard"]["current"] == 1
+    assert gamification.check_and_unlock_badges("quiz-user") == []
+    user.set({"perfectQuizCount": 10}, merge=True)
+    unlocked = gamification.check_and_unlock_badges("quiz-user")
+    assert unlocked[0]["id"] == "quiz_wizard"
+    assert unlocked[0]["xpAwarded"] == 0
+    assert gamification.check_and_unlock_badges("quiz-user") == []
+
+
+def test_malformed_legacy_badge_counters_do_not_qualify():
+    progress = gamification.badge_progress({"totalMovies": "5", "perfectQuizCount": True})
+    assert "cinema_explorer" not in progress
+    assert "first_watch" not in progress
+    assert "quiz_wizard" not in progress
+
+
 def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
     client = FakeClient()
     install_fake_transactions(monkeypatch, client)

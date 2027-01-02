@@ -520,3 +520,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Dates, métadonnées, genres et boutique conceptuelle | VALIDÉ tests locaux |
 | Suite Flutter | 150/150 après lint ; analyse 0 erreur/avertissement |
 | Mesure de lecture, badge serveur, appareil et CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AN2 : fiabilité des succès
+| Contrôle | Statut |
+|---|---|
+| Règles serveur communes et pourcentages fictifs | Défauts reproduits/corrigés |
+| 10 quiz parfaits, plafond XP, preuve manquante | VALIDÉ tests locaux |
+| Suite backend / Flutter | 180/180 démo ; 152/152 Flutter ; analyse 0 erreur/avertissement |
+| CI, appareil, production | NON VÉRIFIÉ |

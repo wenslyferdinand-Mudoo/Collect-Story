@@ -170,8 +170,10 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 10),
       _OverviewStatsGrid(insights: i),
       const SizedBox(height: 16),
-      _SectionTitle('Évolution annuelle',
-          actionLabel: 'Année ${DateTime.now().year}',),
+      _SectionTitle(
+        'Évolution annuelle',
+        actionLabel: 'Année ${DateTime.now().year}',
+      ),
       _LineCard(values: i.monthlyCounts),
       const SizedBox(height: 16),
       const _SectionTitle('Objectifs du mois', actionLabel: 'Voir tout'),
@@ -338,7 +340,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       final unlocked = unlockedIds.contains(badge.id);
       return switch (_badgeFilter) {
         'Débloqués' => unlocked,
-        'En cours' => !unlocked && i.progressForBadge(badge) > 0,
+        'En cours' => !unlocked && (i.progressForBadge(badge) ?? 0) > 0,
         'Rares+' => badge.rarity == BadgeRarity.rare ||
             badge.rarity == BadgeRarity.epic ||
             badge.rarity == BadgeRarity.legendary,
@@ -1550,7 +1552,9 @@ class _GoalCard extends StatelessWidget {
                 Text(
                   'Récompense',
                   style: TextStyle(
-                      color: context.palette.textTertiary, fontSize: 11,),
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1594,7 +1598,8 @@ class _GoalDoneCard extends StatelessWidget {
           Text(
             'Terminé',
             style: TextStyle(
-                color: context.palette.accentGreen.withValues(alpha: 0.9),),
+              color: context.palette.accentGreen.withValues(alpha: 0.9),
+            ),
           ),
         ],
       ),
@@ -1794,7 +1799,7 @@ class _BadgeProgressCard extends StatelessWidget {
   });
 
   final BadgeEntity badge;
-  final double progress;
+  final double? progress;
   final bool unlocked;
 
   @override
@@ -1829,25 +1834,26 @@ class _BadgeProgressCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
-                    value: progress,
-                    backgroundColor: context.palette.surfaceVariant,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      unlocked
-                          ? context.palette.accentGreen
-                          : context.palette.primary,
+                if (progress != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 6,
+                      value: progress,
+                      backgroundColor: context.palette.surfaceVariant,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        unlocked
+                            ? context.palette.accentGreen
+                            : context.palette.primary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Text(
-            '${(progress * 100).round()}%',
+            progress == null ? 'Non confirmé' : '${(progress! * 100).round()}%',
             style: TextStyle(color: context.palette.textTertiary),
           ),
         ],
@@ -2143,8 +2149,11 @@ class _QuizStudioCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.quiz_outlined,
-                  color: context.palette.accentPurple, size: 20,),
+              Icon(
+                Icons.quiz_outlined,
+                color: context.palette.accentPurple,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2167,7 +2176,9 @@ class _QuizStudioCard extends StatelessWidget {
                           : '${i.quizAttemptsCount} terminés • Précision ${i.quizAverageScore}%',
                   textAlign: TextAlign.end,
                   style: TextStyle(
-                      color: context.palette.textTertiary, fontSize: 11,),
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                  ),
                 ),
               ),
             ],
@@ -2177,10 +2188,10 @@ class _QuizStudioCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _QuizMetric(
-                    label: 'Joués',
-                    value: i.quizHistoryConfirmed
-                        ? '${i.quizAttemptsCount}'
-                        : '—',),
+                  label: 'Joués',
+                  value:
+                      i.quizHistoryConfirmed ? '${i.quizAttemptsCount}' : '—',
+                ),
               ),
               Expanded(
                 child: _QuizMetric(
@@ -2200,9 +2211,9 @@ class _QuizStudioCard extends StatelessWidget {
               ),
               Expanded(
                 child: _QuizMetric(
-                    label: 'Solides',
-                    value:
-                        i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—',),
+                  label: 'Solides',
+                  value: i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—',
+                ),
               ),
             ],
           ),
@@ -2215,7 +2226,8 @@ class _QuizStudioCard extends StatelessWidget {
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),),
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () => context.push('/quiz'),
               icon: const Icon(Icons.play_arrow_rounded, size: 18),

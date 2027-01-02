@@ -7,6 +7,18 @@ import '../../domain/entities/badge_entity.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 
+class BadgeQualification {
+  const BadgeQualification({
+    required this.current,
+    required this.target,
+    required this.maxBonus,
+  });
+  final int current;
+  final int target;
+  final int maxBonus;
+  double get ratio => (current / target).clamp(0.0, 1.0);
+}
+
 class GamificationState {
   const GamificationState({
     this.user,
@@ -17,6 +29,8 @@ class GamificationState {
     this.xpToNextLevel = 300,
     this.allBadges = const [],
     this.unlockedBadges = const [],
+    this.badgeProgress = const {},
+    this.badgeXpAwarded = const {},
     this.currentStreak = 0,
     this.longestStreak = 0,
     this.isLoading = false,
@@ -35,6 +49,8 @@ class GamificationState {
   final int xpToNextLevel;
   final List<BadgeEntity> allBadges;
   final List<BadgeEntity> unlockedBadges;
+  final Map<String, BadgeQualification> badgeProgress;
+  final Map<String, int> badgeXpAwarded;
   final int currentStreak;
   final int longestStreak;
   final bool isLoading;
@@ -53,6 +69,8 @@ class GamificationState {
     int? xpToNextLevel,
     List<BadgeEntity>? allBadges,
     List<BadgeEntity>? unlockedBadges,
+    Map<String, BadgeQualification>? badgeProgress,
+    Map<String, int>? badgeXpAwarded,
     int? currentStreak,
     int? longestStreak,
     bool? isLoading,
@@ -71,6 +89,8 @@ class GamificationState {
       xpToNextLevel: xpToNextLevel ?? this.xpToNextLevel,
       allBadges: allBadges ?? this.allBadges,
       unlockedBadges: unlockedBadges ?? this.unlockedBadges,
+      badgeProgress: badgeProgress ?? this.badgeProgress,
+      badgeXpAwarded: badgeXpAwarded ?? this.badgeXpAwarded,
       currentStreak: currentStreak ?? this.currentStreak,
       longestStreak: longestStreak ?? this.longestStreak,
       isLoading: isLoading ?? this.isLoading,
@@ -163,6 +183,51 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
     return List.unmodifiable(badges.values);
   }
 
+  // Older servers may omit badge qualification. Missing/malformed evidence
+  // remains unknown; no local reconstruction from collection or quiz caches.
+  Map<String, BadgeQualification> _readBadgeProgress(dynamic raw) {
+    if (raw is! Map) return const {};
+    final result = <String, BadgeQualification>{};
+    for (final entry in raw.entries) {
+      final id = entry.key;
+      final row = entry.value;
+      if (id is! String || BadgeEntity.getById(id) == null || row is! Map) {
+        continue;
+      }
+      final current = row['current'];
+      final target = row['target'];
+      final bonus = row['max_bonus'];
+      if (current is! int ||
+          current < 0 ||
+          target is! int ||
+          target <= 0 ||
+          bonus is! int ||
+          bonus < 0) {
+        continue;
+      }
+      result[id] =
+          BadgeQualification(current: current, target: target, maxBonus: bonus);
+    }
+    return Map.unmodifiable(result);
+  }
+
+  Map<String, int> _readBadgeAwards(dynamic raw) {
+    if (raw is! List) return const {};
+    final result = <String, int>{};
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final id = item['id'];
+      final xp = item['xpAwarded'];
+      if (id is String &&
+          BadgeEntity.getById(id) != null &&
+          xp is int &&
+          xp >= 0) {
+        result[id] = xp;
+      }
+    }
+    return Map.unmodifiable(result);
+  }
+
   Future<void> loadUserData() async {
     if (!_active) return;
     final epoch = ++_epoch;
@@ -196,12 +261,15 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
       final history = rawEvents
           .whereType<Map<String, dynamic>>()
           .where(
-              (event) => event['awardedXp'] is num && event['source'] is String,)
-          .map((event) => <String, dynamic>{
-                'amount': event['awardedXp'],
-                'source': event['source'],
-                'timestamp': event['createdAt'],
-              },)
+            (event) => event['awardedXp'] is num && event['source'] is String,
+          )
+          .map(
+            (event) => <String, dynamic>{
+              'amount': event['awardedXp'],
+              'source': event['source'],
+              'timestamp': event['createdAt'],
+            },
+          )
           .take(10)
           .toList(growable: false);
 
@@ -216,12 +284,16 @@ class GamificationNotifier extends StateNotifier<GamificationState> {
         currentStreak: currentStreak,
         longestStreak: longestStreak,
         unlockedBadges: unlocked,
+        badgeProgress: _readBadgeProgress(stats['badge_progress']),
+        badgeXpAwarded: _readBadgeAwards(stats['badges']),
         recentXpGains: history,
       );
     } catch (_) {
       if (_current(epoch)) {
         state = state.copyWith(
-            isLoading: false, error: 'Progression non actualisée. Réessayez.',);
+          isLoading: false,
+          error: 'Progression non actualisée. Réessayez.',
+        );
       }
     }
   }
@@ -296,13 +368,15 @@ final gamificationProvider =
   if (owner != null) {
     unawaited(notifier.loadUserData());
     ref.listen(
-        authProvider.select((auth) => (
-              auth.user?.totalXp,
-              auth.user?.currentLevel,
-              auth.user?.currentStreak,
-              auth.user?.longestStreak,
-              auth.user?.badges.length,
-            ),), (_, __) {
+        authProvider.select(
+          (auth) => (
+            auth.user?.totalXp,
+            auth.user?.currentLevel,
+            auth.user?.currentStreak,
+            auth.user?.longestStreak,
+            auth.user?.badges.length,
+          ),
+        ), (_, __) {
       if (ref.read(authProvider).user?.id == owner) {
         unawaited(notifier.loadUserData());
       }

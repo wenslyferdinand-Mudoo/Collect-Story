@@ -7,6 +7,7 @@ from app.core.security import get_current_firebase_user
 from app.core.firebase import get_firestore_client
 from app.services.gamification_service import GamificationService
 from app.services.authoritative_gamification import (
+    badge_progress,
     check_and_unlock_badges,
     complete_verified_quiz,
     get_xp_history,
@@ -43,6 +44,7 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_fir
             min(1.0, (total_xp - current_level_xp) / max(1, next_level_xp - current_level_xp)),
         ),
         "badges": (stats or {}).get("badges", []),
+        "badge_progress": badge_progress(stats or {}),
         "current_streak": int((stats or {}).get("currentStreak", 0)),
         "longest_streak": int((stats or {}).get("longestStreak", 0)),
     }

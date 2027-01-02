@@ -38,11 +38,13 @@ class _Auth extends AuthNotifier {
     select('a');
   }
   void select(String uid) {
-    state = AuthState.authenticated(UserEntity(
-      id: uid,
-      email: 'synthetic@example.invalid',
-      createdAt: DateTime.utc(2027),
-    ),);
+    state = AuthState.authenticated(
+      UserEntity(
+        id: uid,
+        email: 'synthetic@example.invalid',
+        createdAt: DateTime.utc(2027),
+      ),
+    );
   }
 }
 
@@ -69,26 +71,34 @@ void main() {
   test('profile-scoped gamification requests carry the expected UID', () async {
     final dio = Dio();
     final requests = <RequestOptions>[];
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      requests.add(options);
-      handler.resolve(_response({}));
-    },),);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(_response({}));
+        },
+      ),
+    );
     final api = BackendApiService(dio: dio, expectedFirebaseUid: 'a');
     await api.getGamificationStats();
     await api.getXpHistory();
     await api.getUserBadges();
     await api.getStreakInfo();
     await api.completeQuiz(quizId: 'quiz', answers: [0]);
-    expect(requests.map((r) => r.extra[DioClient.expectedFirebaseUidKey]),
-        everyElement('a'),);
+    expect(
+      requests.map((r) => r.extra[DioClient.expectedFirebaseUidKey]),
+      everyElement('a'),
+    );
   });
   test('delayed gamification refresh does not replace more recent progression',
       () async {
     final api = _Api();
-    final container = ProviderContainer(overrides: [
-      gamificationProvider
-          .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
-    ],);
+    final container = ProviderContainer(
+      overrides: [
+        gamificationProvider
+            .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
+      ],
+    );
     addTearDown(container.dispose);
     final n = container.read(gamificationProvider.notifier);
     final old = n.loadUserData();
@@ -102,10 +112,12 @@ void main() {
   test('malformed response cannot zero previously verified progression',
       () async {
     final api = _Api();
-    final container = ProviderContainer(overrides: [
-      gamificationProvider
-          .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
-    ],);
+    final container = ProviderContainer(
+      overrides: [
+        gamificationProvider
+            .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
+      ],
+    );
     addTearDown(container.dispose);
     final n = container.read(gamificationProvider.notifier);
     final first = n.loadUserData();
@@ -124,11 +136,13 @@ void main() {
     final a = _Api();
     final b = _Api(uid: 'b');
     final auth = _Auth();
-    final container = ProviderContainer(overrides: [
-      authProvider.overrideWith((ref) => auth),
-      gamificationApiProvider('a').overrideWith((ref) => a),
-      gamificationApiProvider('b').overrideWith((ref) => b),
-    ],);
+    final container = ProviderContainer(
+      overrides: [
+        authProvider.overrideWith((ref) => auth),
+        gamificationApiProvider('a').overrideWith((ref) => a),
+        gamificationApiProvider('b').overrideWith((ref) => b),
+      ],
+    );
     addTearDown(container.dispose);
     final initial = container.read(gamificationProvider.notifier);
     a.pending[0].complete(_response(_stats(100)));
@@ -144,12 +158,46 @@ void main() {
     expect(container.read(gamificationProvider).totalXp, 20);
   });
 
-  test('wrong owner stats are not displayed', () async {
+  test('badge evidence is validated and actual award may be zero', () async {
     final api = _Api();
     final container = ProviderContainer(overrides: [
       gamificationProvider
           .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
     ],);
+    addTearDown(container.dispose);
+    final notifier = container.read(gamificationProvider.notifier);
+    final pending = notifier.loadUserData();
+    api.pending[0].complete(_response({
+      ..._stats(100),
+      'badge_progress': {
+        'quiz_wizard': {'current': 1, 'target': 10, 'max_bonus': 100},
+        'streak_7': {'current': 3, 'target': 0, 'max_bonus': 75},
+        'genre_diversifier': {'current': '15', 'target': 15, 'max_bonus': 250},
+      },
+      'badges': [
+        {'id': 'first_watch', 'xpAwarded': 0},
+      ],
+    }),);
+    await pending;
+    final state = container.read(gamificationProvider);
+    expect(state.badgeProgress.keys, ['quiz_wizard']);
+    expect(state.badgeProgress['quiz_wizard']!.ratio, .1);
+    expect(state.badgeXpAwarded['first_watch'], 0);
+    final legacy = notifier.refresh();
+    api.pending[1].complete(_response(_stats(100)));
+    await legacy;
+    expect(container.read(gamificationProvider).badgeProgress, isEmpty);
+    expect(container.read(gamificationProvider).badgeXpAwarded, isEmpty);
+  });
+
+  test('wrong owner stats are not displayed', () async {
+    final api = _Api();
+    final container = ProviderContainer(
+      overrides: [
+        gamificationProvider
+            .overrideWith((ref) => GamificationNotifier(api, ownerId: 'a')),
+      ],
+    );
     addTearDown(container.dispose);
     final n = container.read(gamificationProvider.notifier);
     final pending = n.loadUserData();

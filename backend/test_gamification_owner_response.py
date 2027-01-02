@@ -40,3 +40,22 @@ def test_private_progression_response_has_current_authenticated_owner(monkeypatc
         assert http.get("/stats").json()["total_xp"] == 20
         assert http.get("/xp-history").json()["events"] == [{"source": "synthetic-b"}]
         assert http.get("/badges/my").json()["badges"] == []
+
+
+def test_badge_progress_uses_authoritative_qualification_counters(monkeypatch):
+    db = FakeClient()
+    db.collection("users").document("synthetic-a").set({
+        "totalMovies": 2, "totalAnime": 1, "perfectQuizCount": 1,
+        "totalReviews": 5, "currentStreak": 3, "currentLevel": 2,
+    })
+    monkeypatch.setattr(gamification, "get_firestore_client", lambda: db)
+    app = FastAPI()
+    app.include_router(gamification.router)
+    app.dependency_overrides[gamification.get_current_firebase_user] = lambda: {"id": "synthetic-a"}
+    with TestClient(app) as http:
+        progress = http.get("/stats").json()["badge_progress"]
+        assert progress["first_watch"]["current"] == 3
+        assert progress["cinema_explorer"] == {"current": 2, "target": 5, "max_bonus": 25}
+        assert progress["quiz_wizard"] == {"current": 1, "target": 10, "max_bonus": 100}
+        assert progress["streak_7"]["current"] == 3
+        assert "genre_diversifier" not in progress

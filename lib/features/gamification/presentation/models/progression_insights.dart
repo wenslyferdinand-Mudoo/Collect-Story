@@ -143,6 +143,7 @@ class ProgressionInsights {
     required this.badges,
     required this.unlockedBadges,
     required this.inProgressBadges,
+    required this.badgeProgress,
     required this.quizHistoryConfirmed,
     required this.availableQuizCount,
     required this.quizAttemptsCount,
@@ -208,6 +209,7 @@ class ProgressionInsights {
   final List<BadgeEntity> badges;
   final List<BadgeEntity> unlockedBadges;
   final List<BadgeEntity> inProgressBadges;
+  final Map<String, BadgeQualification> badgeProgress;
 
   final bool quizHistoryConfirmed;
   final int? availableQuizCount;
@@ -261,43 +263,9 @@ class ProgressionInsights {
   int get legendaryCount =>
       unlockedBadges.where((b) => b.rarity == BadgeRarity.legendary).length;
 
-  double progressForBadge(BadgeEntity badge) {
+  double? progressForBadge(BadgeEntity badge) {
     if (unlockedBadges.any((b) => b.id == badge.id)) return 1;
-
-    switch (badge.id) {
-      case 'first_watch':
-        return (totalItems / 1).clamp(0.0, 1.0);
-      case 'cinema_explorer':
-        return (movies / 5).clamp(0.0, 1.0);
-      case 'anime_starter':
-        return (anime / 1).clamp(0.0, 1.0);
-      case 'memory_builder':
-        return (memoryTaggedCount / 10).clamp(0.0, 1.0);
-      case 'critic':
-        return (reviewedCount / 10).clamp(0.0, 1.0);
-      case 'streak_7':
-        return (currentStreak / 7).clamp(0.0, 1.0);
-      case 'quiz_wizard':
-        return (quizBestScore / 100).clamp(0.0, 1.0);
-      case '100_collection_club':
-        return (totalItems / 100).clamp(0.0, 1.0);
-      case 'consistency_master':
-        return (currentStreak / 30).clamp(0.0, 1.0);
-      case 'level_20':
-        return (currentLevel / 20).clamp(0.0, 1.0);
-      case '500_collection_club':
-        return (totalItems / 500).clamp(0.0, 1.0);
-      case 'genre_diversifier':
-        return (topGenres.length / 15).clamp(0.0, 1.0);
-      case 'legendary_collector':
-        return (totalItems / 1000).clamp(0.0, 1.0);
-      case 'level_50':
-        return (currentLevel / 50).clamp(0.0, 1.0);
-      case 'streak_365':
-        return (currentStreak / 365).clamp(0.0, 1.0);
-      default:
-        return (collectionScore / 100).clamp(0.0, 1.0);
-    }
+    return badgeProgress[badge.id]?.ratio;
   }
 
   static ProgressionInsights from({
@@ -713,8 +681,11 @@ class ProgressionInsights {
       aiRecommendations: aiRecommendations,
       badges: allBadges,
       unlockedBadges: unlockedBadges,
+      badgeProgress: gamificationState.badgeProgress,
       inProgressBadges: allBadges
-          .where((b) => !unlockedBadges.any((u) => u.id == b.id))
+          .where((b) =>
+              !unlockedBadges.any((u) => u.id == b.id) &&
+              (gamificationState.badgeProgress[b.id]?.current ?? 0) > 0,)
           .toList(growable: false),
       quizHistoryConfirmed: quizHistoryConfirmed,
       availableQuizCount: availableQuizCount,
@@ -965,14 +936,16 @@ class ProgressionInsights {
               : item.watchlist
                   ? 'Ajouté à voir'
                   : 'Ajout à la collection';
-      events.add(ActivityEvent(
-        title: item.title.isNotEmpty
-            ? item.title
-            : item.content?.title ?? 'Contenu #${item.contentId}',
-        subtitle: subtitle,
-        date: date,
-        icon: '🎬',
-      ),);
+      events.add(
+        ActivityEvent(
+          title: item.title.isNotEmpty
+              ? item.title
+              : item.content?.title ?? 'Contenu #${item.contentId}',
+          subtitle: subtitle,
+          date: date,
+          icon: '🎬',
+        ),
+      );
     }
     events.sort((a, b) => b.date.compareTo(a.date));
     return events.take(8).toList(growable: false);

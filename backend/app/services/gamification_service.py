@@ -6,15 +6,15 @@ class GamificationService:
     BADGES: List[Dict[str, Any]] = [
         {
             "id": "first_watch", "name": "Premier Pas",
-            "description": "Ajoute ton premier contenu", "icon": "🏁", "rarity": "common",
+            "description": "Enregistre ton premier contenu vu", "icon": "🏁", "rarity": "common",
         },
         {
             "id": "cinema_explorer", "name": "Explorateur",
-            "description": "Ajoute 5 films", "icon": "🎬", "rarity": "common",
+            "description": "Enregistre 5 films vus", "icon": "🎬", "rarity": "common",
         },
         {
             "id": "anime_starter", "name": "Otaku Débutant",
-            "description": "Ajoute ton premier anime", "icon": "🍜", "rarity": "common",
+            "description": "Enregistre ton premier anime vu", "icon": "🍜", "rarity": "common",
         },
         {
             "id": "memory_builder", "name": "Architecte de Mémoires",
@@ -26,15 +26,15 @@ class GamificationService:
         },
         {
             "id": "100_collection_club", "name": "Club des 100",
-            "description": "Atteins 100 contenus", "icon": "📚", "rarity": "rare",
+            "description": "Enregistre 100 contenus vus", "icon": "📚", "rarity": "rare",
         },
         {
             "id": "500_collection_club", "name": "Club des 500",
-            "description": "Atteins 500 contenus", "icon": "🏅", "rarity": "epic",
+            "description": "Enregistre 500 contenus vus", "icon": "🏅", "rarity": "epic",
         },
         {
             "id": "legendary_collector", "name": "Collectionneur Légendaire",
-            "description": "Atteins 1000 contenus", "icon": "🏆", "rarity": "legendary",
+            "description": "Enregistre 1000 contenus vus", "icon": "🏆", "rarity": "legendary",
         },
         {
             "id": "streak_7", "name": "Semaine Parfaite",
