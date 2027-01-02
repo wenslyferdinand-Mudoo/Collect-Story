@@ -150,3 +150,42 @@ def test_read_only_firestorm_probe_with_demo_database(monkeypatch):
     client = Client(project="demo-collect-story-readiness", credentials=AnonymousCredentials(), database="default")
     monkeypatch.setattr(firebase, "get_firestore_client", lambda: client)
     main._probe_firestore()
+
+
+def test_production_readiness_must_not_claim_ready_without_approved_http_policy(monkeypatch):
+    store = FakeStore()
+    monkeypatch.setattr(firebase, "is_firebase_initialized", lambda: True)
+    monkeypatch.setattr(firebase, "get_firestore_client", lambda: store)
+    monkeypatch.setattr(main.settings, "ENV", "production")
+    monkeypatch.setattr(main.settings, "TRUSTED_HOSTS", "")
+    monkeypatch.setattr(main.settings, "ALLOWED_ORIGINS", "")
+    monkeypatch.setattr(main.settings, "RATE_LIMIT_STORAGE_BACKEND", "redis")
+    monkeypatch.setattr(main.settings, "RATE_LIMIT_REDIS_FALLBACK", False)
+    class Redis:
+        async def ping(self):
+            return True
+        async def aclose(self):
+            return None
+    monkeypatch.setattr("redis.asyncio.from_url", lambda *args, **kwargs: Redis())
+    result = asyncio.run(main.readiness_check())
+    assert result.status_code == 503
+
+
+def test_production_readiness_with_explicit_policy_and_dependencies(monkeypatch):
+    store = FakeStore()
+    monkeypatch.setattr(firebase, "is_firebase_initialized", lambda: True)
+    monkeypatch.setattr(firebase, "get_firestore_client", lambda: store)
+    monkeypatch.setattr(main.settings, "ENV", "production")
+    monkeypatch.setattr(main.settings, "TRUSTED_HOSTS", "api.synthetic.invalid")
+    monkeypatch.setattr(main.settings, "ALLOWED_ORIGINS", "")
+    monkeypatch.setattr(main.settings, "RATE_LIMIT_STORAGE_BACKEND", "redis")
+    monkeypatch.setattr(main.settings, "RATE_LIMIT_REDIS_FALLBACK", False)
+    class Redis:
+        async def ping(self):
+            return True
+        async def aclose(self):
+            return None
+    monkeypatch.setattr("redis.asyncio.from_url", lambda *args, **kwargs: Redis())
+    result = asyncio.run(main.readiness_check())
+    assert result["status"] == "ready"
+    assert result["services"]["http_policy"] == "configured"

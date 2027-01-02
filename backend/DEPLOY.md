@@ -44,9 +44,12 @@ FIREBASE_CLIENT_EMAIL, TMDB_API_KEY and YOUTUBE_API_KEY. The exact named
 database and provider authorization are separate release decisions. Do not
 provision PostgreSQL or run Alembic from old instructions.
 
-Production must explicitly set ENV=production, DEBUG=false, ALLOWED_ORIGINS,
+Production must explicitly set ENV=production, DEBUG=false, TRUSTED_HOSTS, ALLOWED_ORIGINS,
 REDIS_URL, RATE_LIMIT_STORAGE_BACKEND=redis and
-RATE_LIMIT_REDIS_FALLBACK=false. Trusted proxy headers remain OFF unless the
+RATE_LIMIT_REDIS_FALLBACK=false. TRUSTED_HOSTS requires approved exact hostnames
+(no wildcard or implicit brand domain); ALLOWED_ORIGINS requires approved HTTPS
+origins, or an explicitly empty value for native-only clients. A missing or
+invalid HTTP policy fails closed, and readiness reports 503. Trusted proxy headers remain OFF unless the
 actual ingress topology and authorized proxy addresses are reviewed. Sentry
 and other optional telemetry remain OFF unless explicitly approved. No real
 analytics/billing service is activated by a test or an environment

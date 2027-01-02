@@ -235,6 +235,8 @@ def test_rate_limit_redis_keys_are_stable_pseudonyms():
 
 def test_production_storage_misconfiguration_rejects_non_health_traffic(monkeypatch):
     monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "TRUSTED_HOSTS", "api.synthetic.invalid")
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "")
     monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
     monkeypatch.setattr(settings, "RATE_LIMIT_REDIS_FALLBACK", True)
     app = FastAPI()
@@ -242,7 +244,7 @@ def test_production_storage_misconfiguration_rejects_non_health_traffic(monkeypa
     @app.get("/probe")
     async def probe():
         return {"ok": True}
-    with TestClient(app, base_url="https://collectstory.app") as client:
+    with TestClient(app, base_url="https://api.synthetic.invalid") as client:
         assert client.get("/probe").status_code == 503
 
 
@@ -339,6 +341,8 @@ def test_production_rate_limit_unavailable_rejects_before_token_verification(mon
 
     monkeypatch.setattr(security, "get_request_authentication", fake_auth)
     monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "TRUSTED_HOSTS", "api.synthetic.invalid")
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "")
     monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
     monkeypatch.setattr(settings, "RATE_LIMIT_REDIS_FALLBACK", True)
     app = FastAPI()
@@ -348,7 +352,7 @@ def test_production_rate_limit_unavailable_rejects_before_token_verification(mon
     async def probe():
         return {"ok": True}
 
-    with TestClient(app, base_url="https://collectstory.app") as client:
+    with TestClient(app, base_url="https://api.synthetic.invalid") as client:
         assert client.get("/probe", headers={"Authorization": "Bearer synthetic"}).status_code == 503
         assert calls == []
 

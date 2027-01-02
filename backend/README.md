@@ -38,7 +38,7 @@ still owner-approved release gates. No deployment is implied.
 
 ### 🔐 Security Layers
 
-1. **CORS** - Restricted to known origins
+1. **CORS / Host** - Production requires exact approved TRUSTED_HOSTS and HTTPS origins (or explicit empty for native-only access); no wildcards or assumed brand domain. Production CORS does not enable credentialed browser requests.
 2. **Rate Limiting** - 100 requests/minute per user/IP, plus separate pre-verification bearer admission per trusted client IP (default 600/minute, burst 120; configurable for shared networks; production requires shared fail-closed Redis).
 3. **JWT Authentication** - Firebase tokens + custom JWT
 4. **Firebase ID Token** - Required on TMDb, AniList, YouTube and search proxy routes. Prefer typed catalog endpoints. Legacy TMDb proxy accepts bounded public catalog reads only; legacy AniList GraphQL is closed unless exact query document SHA-256 hashes are explicitly reviewed and configured in ANILIST_PROXY_QUERY_HASHES. Never approve mutations, introspection or unbounded documents.
@@ -167,7 +167,7 @@ owner's explicit approval. See [DEPLOY.md](DEPLOY.md).
 - [ ] `.env` in `.gitignore`
 - [ ] Firebase service account key secure
 - [ ] JWT secret is 32+ random characters
-- [ ] CORS origins restricted in production
+- [ ] Exact trusted hosts and CORS origins approved; no implicit domain, no wildcard
 - [ ] Shared Redis fail-closed, trusted proxy verified, production readiness tested
 - [ ] Canonical Firebase project/database and tested rules approved and deployed
 - [ ] Approved HTTPS backend origin explicitly configured in Flutter release (no guessed host)

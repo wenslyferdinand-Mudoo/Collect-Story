@@ -824,3 +824,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 250/250 ; analyse zéro erreur/avertissement |
 | Backend/règles | 237/237 et 25/25 précédents |
 | Manifest fusionné APK, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BT : frontière HTTP production
+| Contrôle | Statut |
+|---|---|
+| Hôte implicite, CORS wildcard, readiness trompeuse | Défauts reproduits/corrigés |
+| Hôtes DNS et origines HTTPS explicites, échec fermé | VALIDÉ tests synthétiques |
+| Backend | 245/245 sur émulateurs démo, CLI0 ; lint0 |
+| Couverture backend | Instructions 83,47 %, branches 72,28 % |
+| Flutter/règles | 250/250 et 25/25 précédents, inchangés |
+| Hôte officiel, proxy/Redis, Firebase réel, CI/APK/production | NON VÉRIFIÉ |

@@ -274,6 +274,10 @@ async def _probe_readiness():
 
     services = {}
     overall_ok = True
+    if settings.is_production:
+        if settings.production_http_policy is None:
+            return False, {"http_policy": "invalid_configuration"}
+        services["http_policy"] = "configured"
     try:
         initialized = is_firebase_initialized()
     except Exception:

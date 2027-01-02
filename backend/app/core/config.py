@@ -3,7 +3,9 @@ Collect Story - FastAPI Configuration
 Centralized configuration management with Pydantic Settings
 """
 
+import re
 from functools import lru_cache
+from urllib.parse import urlsplit
 from typing import List, Optional
 
 from pydantic_settings import BaseSettings
@@ -18,6 +20,13 @@ class Settings(BaseSettings):
     # ====================
     ENV: str = Field(default="development", env="ENV")
     DEBUG: bool = Field(default=True, env="DEBUG")
+
+    @validator("ENV")
+    def validate_environment(cls, value):
+        normalized = value.strip().lower()
+        if normalized not in {"development", "testing", "test", "staging", "production"}:
+            raise ValueError("ENV must identify a supported environment")
+        return normalized
 
     @property
     def is_production(self) -> bool:
@@ -55,10 +64,50 @@ class Settings(BaseSettings):
     # CORS
     # ====================
     ALLOWED_ORIGINS: str = Field(default="http://localhost:3000", env="ALLOWED_ORIGINS")
+    TRUSTED_HOSTS: str = Field(default="", env="TRUSTED_HOSTS")
 
     @property
     def cors_origins(self) -> List[str]:
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",")]
+
+    @staticmethod
+    def _exact_host(value: str) -> bool:
+        if not value or len(value) > 253:
+            return False
+        return all(
+            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) is not None
+            for part in value.lower().split(".")
+        )
+
+    @property
+    def production_http_policy(self) -> Optional[tuple[list[str], list[str]]]:
+        """Explicit DNS hosts and HTTPS browser origins; no guessed domain."""
+        hosts = list(dict.fromkeys(item.strip().lower() for item in self.TRUSTED_HOSTS.split(",")))
+        if not hosts or not all(self._exact_host(host) for host in hosts):
+            return None
+        origins: list[str] = []
+        configured = self.ALLOWED_ORIGINS.strip()
+        if not configured:
+            return hosts, origins  # Native-only API: no browser origins allowed.
+        for value in configured.split(","):
+            value = value.strip()
+            if not value or any(ch.isspace() for ch in value) or "?" in value or "#" in value:
+                return None
+            try:
+                parsed = urlsplit(value)
+                host = parsed.hostname or ""
+                port = parsed.port
+            except ValueError:
+                return None
+            if (parsed.scheme != "https" or not self._exact_host(host)
+                    or parsed.username is not None or parsed.password is not None
+                    or parsed.path not in ("", "/")
+                    or (port is not None and not 1 <= port <= 65535)):
+                return None
+            origin = f"https://{host}" + (f":{port}" if port not in (None, 443) else "")
+            if origin not in origins:
+                origins.append(origin)
+        return hosts, origins
 
     # ====================
     # Database

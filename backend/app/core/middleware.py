@@ -354,18 +354,18 @@ def setup_middleware(app: FastAPI):
         production_required=settings.is_production,
     )
     # CORS must wrap quota failures; host validation remains outside CORS.
+    # Production is closed until its exact hosts/origins have been configured.
+    hosts, origins = (settings.production_http_policy or ([], [])) if settings.is_production else (
+        ["*"], settings.cors_origins,
+    )
     app.add_middleware(
-        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+        CORSMiddleware, allow_origins=origins, allow_credentials=not settings.is_production,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["X-RateLimit-Limit", "X-RateLimit-Burst", "X-RateLimit-Remaining",
                         "X-Process-Time", "X-Request-Id", "X-History-Has-More", "X-History-Next-Cursor"],
     )
-    if settings.is_production:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["collectstory.app", "*.collectstory.app"])
-    else:
-        app.add_middleware(TrustedHostMiddleware,
-                           allowed_hosts=["localhost", "127.0.0.1", "10.0.2.2", "*.collectstory.app", "*"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)
