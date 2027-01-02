@@ -170,7 +170,7 @@ gcloud run deploy collect-story-api \
 - [ ] Rate limiting enabled
 - [ ] Firestore rules deployed
 - [ ] HTTPS only in production
-- [ ] Sentry DSN configured for error tracking
+- [ ] Optional Sentry error tracking explicitly approved (off by default; set SENTRY_ENABLED=true and SENTRY_DSN only after approval; no automatic traces, breadcrumbs or raw user/request data)
 
 ## 📚 Documentation
 

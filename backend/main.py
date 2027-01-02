@@ -3,6 +3,10 @@ Collect Story - FastAPI Backend
 Main application entry point with security layer
 """
 
+import math
+import re
+from datetime import datetime
+
 import sentry_sdk
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
@@ -23,96 +27,125 @@ configure_logging()
 # Sentry Configuration
 # ====================
 
-_SENTRY_SENSITIVE_FIELDS = {
-    "authorization",
-    "proxy-authorization",
-    "cookie",
-    "set-cookie",
-    "x-api-key",
-    "api-key",
-    "x-auth-token",
-    "x-access-token",
-    "access-token",
-    "x-csrf-token",
-    "x-xsrf-token",
-    "forwarded",
-    "x-forwarded-for",
-    "x-real-ip",
-    "x-client-ip",
-    "cf-connecting-ip",
-    "true-client-ip",
-    "fastly-client-ip",
-    "x-cluster-client-ip",
-    "remote-addr",
-    "client-ip",
-}
-
-
-def _is_sensitive_sentry_field(name):
-    normalized = str(name).strip().lower().replace("_", "-")
-    if normalized.startswith("http-"):
-        normalized = normalized[5:]
-    return (
-        normalized in _SENTRY_SENSITIVE_FIELDS
-        or "token" in normalized
-        or "secret" in normalized
-        or "api-key" in normalized
-        or "authorization" in normalized
-        or "cookie" in normalized
-    )
+def _safe_code_symbol(value, pattern: str):
+    if isinstance(value, str) and len(value) <= 128 and re.fullmatch(pattern, value):
+        return value
+    return None
 
 
 def _sentry_before_send(event, hint):
-    """Remove credentials, request bodies and client IP data before Sentry ingestion."""
-    request = event.get("request")
-    if isinstance(request, dict):
-        for field in ("data", "body", "cookies", "remote_addr", "client_ip", "ip_address"):
-            request.pop(field, None)
+    """Allow only minimal diagnostic data, never raw application/request values."""
+    safe = {"platform": "python", "level": "error"}
+    event_id = _safe_code_symbol(event.get("event_id"), r"[a-f0-9]{32}")
+    if event_id:
+        safe["event_id"] = event_id
+    timestamp = event.get("timestamp")
+    if type(timestamp) in (int, float) and math.isfinite(timestamp):
+        safe["timestamp"] = timestamp
+    elif isinstance(timestamp, str) and len(timestamp) <= 40:
+        try:
+            datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            safe["timestamp"] = timestamp
+        except ValueError:
+            pass
 
-        for field in ("headers", "env"):
-            values = request.get(field)
-            if isinstance(values, dict):
-                request[field] = {
-                    key: value
-                    for key, value in values.items()
-                    if not _is_sensitive_sentry_field(key)
-                }
-            elif isinstance(values, list):
-                request[field] = [
-                    item
-                    for item in values
-                    if not (
-                        isinstance(item, (list, tuple))
-                        and item
-                        and _is_sensitive_sentry_field(item[0])
-                    )
-                ]
+    if settings.ENV in {"development", "test", "staging", "production"}:
+        safe["environment"] = settings.ENV
+    release = _safe_code_symbol(settings.APP_VERSION, r"[0-9]+\.[0-9]+\.[0-9]+")
+    if release:
+        safe["release"] = release
 
-    user = event.get("user")
-    if isinstance(user, dict):
-        user.pop("ip_address", None)
+    exception = event.get("exception")
+    values = exception.get("values") if isinstance(exception, dict) else None
+    sanitized = []
+    if isinstance(values, list):
+        for value in values[-5:]:
+            if not isinstance(value, dict):
+                continue
+            kind = _safe_code_symbol(value.get("type"), r"[A-Za-z_][A-Za-z0-9_]*") or "Error"
+            item = {"type": kind, "value": "Backend exception"}
+            stacktrace = value.get("stacktrace")
+            frames = stacktrace.get("frames") if isinstance(stacktrace, dict) else None
+            clean_frames = []
+            if isinstance(frames, list):
+                for frame in frames[-30:]:
+                    if not isinstance(frame, dict):
+                        continue
+                    # Keep code coordinates from this application, not caller
+                    # values, filesystem paths, source context or frame locals.
+                    module = _safe_code_symbol(frame.get("module"), r"(?:app(?:\.[A-Za-z_][A-Za-z0-9_]*)+|main)")
+                    function = _safe_code_symbol(frame.get("function"), r"[A-Za-z_][A-Za-z0-9_.]*")
+                    line = frame.get("lineno")
+                    if module and function and type(line) is int and 0 < line < 1000000:
+                        clean_frames.append({
+                            "module": module,
+                            "function": function,
+                            "lineno": line,
+                            "filename": module.replace(".", "/") + ".py",
+                            "in_app": True,
+                        })
+            if clean_frames:
+                item["stacktrace"] = {"frames": clean_frames}
+            sanitized.append(item)
+    if sanitized:
+        safe["exception"] = {"values": sanitized}
+    else:
+        safe["message"] = "Backend error"
 
-    event.pop("ip_address", None)
-    contexts = event.get("contexts")
-    if isinstance(contexts, dict):
-        client = contexts.get("client")
-        if isinstance(client, dict):
-            client.pop("ip_address", None)
-
+    # Discard everything not explicitly reconstructed above.
+    event.clear()
+    event.update(safe)
     return event
+
+
+def _drop_telemetry(event, hint):
+    return None
 
 
 SENTRY_OPTIONS = {
     "before_send": _sentry_before_send,
+    "before_breadcrumb": _drop_telemetry,
+    "before_send_log": _drop_telemetry,
+    "before_send_metric": _drop_telemetry,
+    "before_send_check_in": _drop_telemetry,
+    "default_integrations": False,
+    "auto_enabling_integrations": False,
+    "auto_session_tracking": False,
+    "max_breadcrumbs": 0,
+    "traces_sample_rate": None,
+    "trace_propagation_targets": [],
+    "attach_stacktrace": False,
+    "max_request_body_size": "never",
+    "data_collection": {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "off"}},
+        "http_bodies": [],
+        "url_query_params": {"mode": "off"},
+        "stack_frame_variables": False,
+        "frame_context_lines": 0,
+        "database_query_data": False,
+        "queues": False,
+        "graphql": {"document": False, "variables": False},
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+    },
 }
 
-if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.ENV,
-        traces_sample_rate=1.0 if settings.is_development else 0.1,
-        **SENTRY_OPTIONS,
-    )
+
+def _configure_sentry(config) -> bool:
+    """Off by default; a DSN alone is not consent to send diagnostics."""
+    if not config.SENTRY_ENABLED or not config.SENTRY_DSN:
+        return False
+    try:
+        sentry_sdk.init(dsn=config.SENTRY_DSN, **SENTRY_OPTIONS)
+        return True
+    except Exception:
+        # Optional monitoring must never block the core API.
+        return False
+
+
+_SENTRY_ACTIVE = _configure_sentry(settings)
 
 
 # ====================
@@ -173,6 +206,11 @@ async def general_exception_handler(request, exc):
     import structlog
     logger = structlog.get_logger()
     logger.error("Unhandled exception", path=request_log_route(request))
+    if _SENTRY_ACTIVE:
+        try:
+            sentry_sdk.capture_exception(exc)
+        except Exception:
+            pass  # Optional telemetry may never alter the API response.
 
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

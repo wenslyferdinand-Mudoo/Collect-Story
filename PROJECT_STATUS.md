@@ -448,3 +448,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Cache borné, absence de faux zéro, ID et indisponibilité | VALIDÉ tests synthétiques |
 | Suite backend | 151/151 démo ; lint fatal OK |
 | Quota réel, fournisseur, cache distribué, CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AF : télémétrie backend
+| Contrôle | Statut |
+|---|---|
+| Fuite d'URL/extra/variables dans événement | Défaut reproduit/corrigé |
+| Opt-in explicite, filter minimal, options SDK 3.1.0 | VALIDÉ sans transport réel |
+| Suite backend | 154/154 démo ; lint fatal OK |
+| Envoi réellement activé / hébergement / CI | NON VÉRIFIÉ, désactivé par défaut |

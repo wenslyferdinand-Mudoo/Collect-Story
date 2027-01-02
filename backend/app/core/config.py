@@ -147,6 +147,7 @@ class Settings(BaseSettings):
     # ====================
     # Monitoring
     # ====================
+    SENTRY_ENABLED: bool = Field(default=False, env="SENTRY_ENABLED")
     SENTRY_DSN: Optional[str] = Field(default=None, env="SENTRY_DSN")
     LOG_LEVEL: str = Field(default="INFO", env="LOG_LEVEL")
     LOG_FORMAT: str = Field(default="text", env="LOG_FORMAT")
