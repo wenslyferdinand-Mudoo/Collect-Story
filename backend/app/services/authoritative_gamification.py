@@ -3,7 +3,7 @@
 Only backend code calls these functions. Client-supplied XP amounts, scores and
 badge identifiers are deliberately not accepted by the HTTP API.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -50,6 +50,26 @@ def profile_counter(data: dict, field: str, default=None, *, minimum: int = 0) -
     if type(value) is not int or not minimum <= value <= FIRESTORE_INT_MAX:
         raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
     return value
+
+
+def checked_counter_sum(value: int, increment: int) -> int:
+    result = value + increment
+    if not 0 <= result <= FIRESTORE_INT_MAX:
+        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+    return result
+
+
+def daily_counter(data: dict, field: str, date_field: str, today: str) -> int:
+    count = profile_counter(data, field, 0)
+    day = data.get(date_field)
+    if day is None and count == 0:
+        return 0
+    try:
+        if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day or day > today:
+            raise ValueError("invalid day")
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation") from None
+    return count if day == today else 0
 
 
 def profile_badges(data: dict) -> list:
@@ -227,20 +247,17 @@ def award_verified_event(
             return None
         user_snapshot = user_ref.get(transaction=transaction)
         user_data = user_snapshot.to_dict() or {}
-        already_awarded = (
-            int(user_data.get("dailyXpAwarded", 0))
-            if user_data.get("dailyXpDate") == today
-            else 0
-        )
+        already_awarded = daily_counter(user_data, "dailyXpAwarded", "dailyXpDate", today)
         awarded = min(resolved_amount, max(0, DAILY_XP_CAP - already_awarded))
-        previous_xp = int(user_data.get("totalXp", 0))
-        new_xp = previous_xp + awarded
+        previous_xp = profile_counter(user_data, "totalXp", 0)
+        previous_level = profile_counter(user_data, "currentLevel", 1, minimum=1)
+        new_xp = checked_counter_sum(previous_xp, awarded)
         new_level = level_for_xp(new_xp)
         counted_for_collection = True
-        collection_count = int(user_data.get("dailyCollectionItemCount", 0))
         if source == "collection_item":
-            if user_data.get("dailyCollectionItemDate") != today:
-                collection_count = 0
+            collection_count = daily_counter(
+                user_data, "dailyCollectionItemCount", "dailyCollectionItemDate", today,
+            )
             counted_for_collection = collection_count < DAILY_COLLECTION_ITEM_CAP
             if counted_for_collection:
                 collection_count += 1
@@ -252,7 +269,6 @@ def award_verified_event(
             "countedForCollection": counted_for_collection if source == "collection_item" else None,
             "createdAt": firestore.SERVER_TIMESTAMP,
         }
-        transaction.set(event_ref, event_data)
         # The SERVER_TIMESTAMP sentinel is a write-only marker and cannot be
         # JSON-serialized — exclude it from the value returned to the API.
         event_result = {
@@ -275,9 +291,12 @@ def award_verified_event(
             profile_update["dailyCollectionItemDate"] = today
             profile_update["dailyCollectionItemCount"] = collection_count
         if counter_field and counted_for_collection:
-            profile_update[counter_field] = int(user_data.get(counter_field, 0)) + 1
+            profile_update[counter_field] = checked_counter_sum(profile_counter(user_data, counter_field, 0), 1)
         if resolved_increment:
-            profile_update[resolved_increment] = int(user_data.get(resolved_increment, 0)) + 1
+            profile_update[resolved_increment] = checked_counter_sum(
+                profile_counter(user_data, resolved_increment, 0), 1,
+            )
+        transaction.set(event_ref, event_data)
         transaction.set(user_ref, profile_update, merge=True)
         if marker:
             marker_update = {marker: True}
@@ -293,7 +312,7 @@ def award_verified_event(
             "previousXp": previous_xp,
             "totalXp": new_xp,
             "currentLevel": new_level,
-            "leveledUp": new_level > int(user_data.get("currentLevel", 1)),
+            "leveledUp": new_level > previous_level,
         }
 
     return run_transaction(client, apply)
@@ -309,15 +328,14 @@ def record_activity(uid: str):
         require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
-        preferences = data.get("preferences") or {}
+        preferences = data.get("preferences", {})
         if not isinstance(preferences, dict):
-            preferences = {}
+            raise HTTPException(status_code=409, detail="Profile preferences require reconciliation")
         timezone_name = preferences.get("timezone", "UTC")
         try:
             user_tz = ZoneInfo(timezone_name)
-        except (ZoneInfoNotFoundError, TypeError):
-            timezone_name = "UTC"
-            user_tz = ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, TypeError, ValueError):
+            raise HTTPException(status_code=409, detail="Profile preferences require reconciliation") from None
         timezone_changed = preferences.get("timezone") != timezone_name
         if timezone_changed:
             preferences = {**preferences, "timezone": timezone_name}
@@ -326,13 +344,26 @@ def record_activity(uid: str):
         last = data.get("lastActivityDate")
         if hasattr(last, "to_datetime"):
             last = last.to_datetime()
-        previous_streak = int(data.get("currentStreak", 0))
-        longest = int(data.get("longestStreak", 0))
+        previous_streak = profile_counter(data, "currentStreak", 0)
+        longest = profile_counter(data, "longestStreak", 0)
+        if isinstance(last, str):
+            try:
+                last = datetime.fromisoformat(last)
+                if last.tzinfo is None:
+                    raise ValueError("legacy date has no timezone")
+            except ValueError:
+                raise HTTPException(status_code=409, detail="Profile activity requires reconciliation") from None
+        if last is not None and not isinstance(last, datetime):
+            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+        if last is None and previous_streak:
+            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
         if isinstance(last, datetime):
             if last.tzinfo is None:
                 last = last.replace(tzinfo=timezone.utc)
             last_day = last.astimezone(user_tz).date()
             difference = (today - last_day).days
+            if difference < 0:
+                raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
             if difference == 0:
                 if timezone_changed:
                     transaction.set(user_ref, {"preferences": preferences}, merge=True)
@@ -343,7 +374,7 @@ def record_activity(uid: str):
                     "longestStreak": longest,
                     "countedToday": True,
                 }
-            current = previous_streak + 1 if difference == 1 else 1
+            current = checked_counter_sum(previous_streak, 1) if difference == 1 else 1
         else:
             current = 1
         longest = max(longest, current)
@@ -407,7 +438,10 @@ def check_and_unlock_badges(uid: str):
         require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
         data = snapshot.to_dict() or {}
-        existing = data.get("badges") or []
+        existing = profile_badges(data)
+        if any(not isinstance(item, dict) or not isinstance(item.get("id"), str)
+               or not item["id"] for item in existing):
+            raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
         existing_ids = {
             item.get("id") for item in existing if isinstance(item, dict)
         }
@@ -432,12 +466,8 @@ def check_and_unlock_badges(uid: str):
         }
 
         today = datetime.now(timezone.utc).date().isoformat()
-        daily_awarded = (
-            int(data.get("dailyXpAwarded", 0))
-            if data.get("dailyXpDate") == today
-            else 0
-        )
-        total_xp = int(data.get("totalXp", 0))
+        daily_awarded = daily_counter(data, "dailyXpAwarded", "dailyXpDate", today)
+        total_xp = profile_counter(data, "totalXp", 0)
         unlocked = []
         for badge_id, bonus in eligible:
             event_ref = event_refs[badge_id]
@@ -446,7 +476,7 @@ def check_and_unlock_badges(uid: str):
             if not event_snapshot.exists:
                 awarded = min(bonus, max(0, DAILY_XP_CAP - daily_awarded))
                 daily_awarded += awarded
-                total_xp += awarded
+                total_xp = checked_counter_sum(total_xp, awarded)
                 transaction.set(event_ref, {
                     "eventId": event_ref.id,
                     "source": "badge_unlock",

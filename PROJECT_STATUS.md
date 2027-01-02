@@ -843,3 +843,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 262/262 ; CLI0, lint0 |
 | Flutter/règles | 250/250 et 25/25 précédents |
 | Intégrité des écritures historiques, données réelles, CI/APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BV : écritures de progression protégées
+| Contrôle | Statut |
+|---|---|
+| Compteurs/XP, dates de quota, préférences et badges malformés | Défauts reproduits/corrigés |
+| Document et XP ledger inchangés en cas de 409 | VALIDÉ transactions Firestore démo |
+| Anciennes dates ISO valides, calcul borné et idempotence | VALIDÉ tests démo |
+| Backend | 286/286 ; CLI0, lint0 |
+| Flutter/règles | 250/250 et 25/25 précédents |
+| Reprise multi-transactions métier, CI/APK et production | NON VÉRIFIÉ |
