@@ -131,6 +131,13 @@ Les proxys TMDb, AniList, YouTube et recherche exigent `Authorization: Bearer <f
 - [ ] No secrets in error messages — clés TMDb/YouTube masquées (testé) ; il reste des réponses qui renvoient `str(e)` au client, à auditer
 - [x] API keys only used in backend — vérifié le 2026-12-29 : aucune clé fournisseur dans `lib/` (seule la configuration cliente Firebase, publique)
 
+### CI / pipeline (vérifié post-merge main `7394c85`, 2027-01-02)
+
+- [x] GitHub Secret scan clean — job « Secret scan » SUCCESS sur le run post-merge de `main`
+- [x] APK/AAB signés réels jamais produits automatiquement sur PR/push — porte `workflow_dispatch` + `authorize_real_release_artifacts` (lot CN), job vert
+- [x] pip-audit sans vulnérabilité connue — job « Backend dependency security audit » SUCCESS (pile modernisée, ignore justifié `PYSEC-2025-183`)
+- [x] Crashlytics build ID présent en build R8 — smoke test émulateur API 29/34 SUCCESS (lot CO, plugin Gradle 3.0.8, uploads symboles désactivés)
+
 ### For DevOps
 
 - [ ] Production `.env` stored securely (not in repo)
