@@ -147,3 +147,13 @@ Ne jamais remplacer un statut ancien sans garder sa trace chronologique. Ajouter
 - **État PR :** ouverte, non fusionnée, non draft ; GitHub indiquait `mergeable=true` au contrôle initial. Aucune review ni conversation de revue n'était enregistrée au premier contrôle.
 - **CI :** run #168 (ID `48986463165`) déclenché sur la PR, EN COURS au moment du relevé ; résultat final NON VÉRIFIÉ.
 - **Décision :** laisser la PR en attente de revue ; aucune fusion ni aucun déploiement.
+
+### 2027-01-01 — Lot B : rétablir un contrôle Android fiable
+| Contrôle | Statut |
+|---|---|
+| Lecture du job Android #34 sur SHA `3e9c4e1` | VALIDÉ : 5/8 variantes non conformes malgré badge vert |
+| Propagation des échecs et verrou de preuves API29/API34 | VALIDÉ en simulation : 10/10 scénarios |
+| Protection du téléphone contre le diagnostic destructif | VALIDÉ en simulation, aucune connexion appareil réel |
+| Nouvelle exécution CI Android / résolution des crashs | NON VÉRIFIÉ |
+| Recette physique / diffusion | BLOQUÉ |
+Candidat isolé, PR #34 originale et main préservées.

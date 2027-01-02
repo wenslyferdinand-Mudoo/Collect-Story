@@ -812,6 +812,10 @@ jobs:
             echo "Emulator priority: API 29 then API 34 / google_apis / x86_64 / pixel_5"
           } | tee smoke-logs/job-diagnostics.txt
 
+      - name: Test fail-closed smoke diagnostics
+        shell: bash
+        run: bash .github/scripts/test-android-smoke.sh
+
       - name: Enable KVM access
         shell: bash
         run: |
@@ -905,6 +909,7 @@ jobs:
             echo "::error::Android API 34 smoke test failed or could not run."
             status=1
           fi
+          bash .github/scripts/android-smoke-verify.sh smoke-logs || status=1
           exit "$status"
 
       - name: Capture emulator and ADB diagnostics

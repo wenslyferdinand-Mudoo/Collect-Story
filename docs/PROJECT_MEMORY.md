@@ -490,3 +490,10 @@ Liste/édition/suppression de la collection ; accès au Quiz et Quiz Hub ; badge
 - **Fix :** `abiFilters.clear(); abiFilters += abi` (la propriété est un `val`, non réassignable en KTS) — résultat vérifié local : `ANDROID_ABI_FILTERS=[arm64-v8a]` ; sans `-Ptarget-platform`, défaut Flutter inchangé (tous ABIs — builds locaux/release intacts).
 - **Validations VALIDÉES :** reproduction + fix validés localement via `:app:printAndroidDiagnosticConfig` (valeurs `ANDROID_TARGET_PLATFORM` / `ANDROID_ABI_FILTERS` désormais imprimées pour le debug CI).
 - **Actions restantes :** attendre le job Android ; si vert → PR #34 complètement verte → fusion sur autorisation.
+
+### 2027-01-01 — Lot B : verrou de recette Android (CI #34)
+- Base auditée : PR #34, SHA `3e9c4e14843d0eae9f493107e35517bfba101be3`. Preuve CI : [run 52837528740, job 163570137320](https://github.com/wenslyferdinand-Mudoo/Collect-Story/actions/runs/52837528740/job/163570137320).
+- **ÉCHEC RUNTIME PRÉEXISTANT** : API29 R8 instable (2/3, marqueur fatal) ; trois autres variantes passent le contrôle basique. API34 : quatre variantes instables (1/3). Le script affichait malgré tout un code global 0 : l'affectation du statut dans le pipeline `tee` se faisait dans un sous-shell.
+- **CORRECTIF VALIDÉ EN SIMULATION** : décision dans le shell parent, échec si preuve logcat/effacement manquante, vérification indépendante des huit résultats API/variante, cible ADB explicitement épinglée à un émulateur. Aucun lancement sur téléphone physique. Les diagnostics demeurent accessibles.
+- Tests Bash : 10/10 scénarios (succès, crash, processus absent, installation, APK absent, collecte de logs en erreur/vide, nettoyage de logs en erreur, effacement en erreur, refus d'un appareil physique). Contrôles indépendants : fichiers manquants, doublons et absence d'une API refusés ; huit preuves valides acceptées. YAML analysé. Aucun APK réel ni nouvelle CI exécutés dans ce lot.
+- **NON VÉRIFIÉ** : cause racine des crashs R8 et API34, nouveau run CI, recette Galaxy S9+. Aucun changement de code applicatif ou Firebase, aucune fusion ni déploiement. Ne pas considérer #34 comme prête pour publication.
