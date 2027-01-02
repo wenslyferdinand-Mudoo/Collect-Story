@@ -22,15 +22,18 @@ class GamificationEngine {
     try {
       final response = await _api.recordActivity();
       return response.data;
-    } catch (error) {
-      _logger.w('[GamificationEngine] activity request failed: $error');
+    } catch (_) {
+      _logger.w('[GamificationEngine] activity request failed');
       return null;
     }
   }
 
   Future<Map<String, dynamic>> getAuthoritativeStats() async {
     final response = await _api.getGamificationStats();
-    return response.data ?? <String, dynamic>{};
+    if (response.statusCode != 200 || response.data == null) {
+      throw StateError('Progression non confirmée.');
+    }
+    return response.data!;
   }
 
   /// The collection endpoint has already created the verified item and
@@ -44,8 +47,8 @@ class GamificationEngine {
   }) async {
     try {
       return await getAuthoritativeStats();
-    } catch (error) {
-      _logger.w('[GamificationEngine] stats refresh failed: $error');
+    } catch (_) {
+      _logger.w('[GamificationEngine] stats refresh failed');
       return null;
     }
   }
@@ -88,8 +91,8 @@ class GamificationEngine {
         timeTaken: timeTaken,
       );
       return response.data ?? <String, dynamic>{};
-    } catch (error) {
-      _logger.w('[GamificationEngine] quiz submission failed: $error');
+    } catch (_) {
+      _logger.w('[GamificationEngine] quiz submission failed');
       rethrow;
     }
   }

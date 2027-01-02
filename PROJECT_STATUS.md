@@ -408,3 +408,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Liste blanche questions, correction après soumission, rejeu immuable | VALIDÉ tests backend |
 | Suite backend / Flutter | 136/136 backend démo ; 130/130 Flutter ; analyse 0 erreur/avertissement |
 | Seeds historiques, charge, CI, appareil et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AA : réactivité et progression
+| Contrôle | Statut |
+|---|---|
+| XP malformés/autre UID | Reproduit/corrigé, validé |
+| Chargement collection sans attendre progression, réponse tardive | VALIDÉ tests synthétiques |
+| Suite Flutter | 132/132 ; analyse 0 erreur/avertissement |
+| Charge réelle, CI, appareil et production | NON VÉRIFIÉ |

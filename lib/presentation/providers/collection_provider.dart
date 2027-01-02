@@ -22,6 +22,7 @@ class CollectionState {
     this.searchQuery,
     this.totalCount = 0,
     this.stats = const {},
+    this.hasConfirmedXp = false,
   });
   final List<CollectionItemEntity> items;
   final List<CollectionItemEntity> favorites;
@@ -32,6 +33,7 @@ class CollectionState {
   final String? searchQuery;
   final int totalCount;
   final Map<String, dynamic> stats;
+  final bool hasConfirmedXp;
 
   static const Object _unset = Object();
 
@@ -45,6 +47,7 @@ class CollectionState {
     Object? searchQuery = _unset,
     int? totalCount,
     Map<String, dynamic>? stats,
+    bool? hasConfirmedXp,
   }) {
     return CollectionState(
       items: items ?? this.items,
@@ -62,6 +65,7 @@ class CollectionState {
           : searchQuery as String?,
       totalCount: totalCount ?? this.totalCount,
       stats: stats ?? this.stats,
+      hasConfirmedXp: hasConfirmedXp ?? this.hasConfirmedXp,
     );
   }
 
@@ -217,7 +221,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           favorites:
               cached.where((item) => item.isFavorite).toList(growable: false),
         );
-        await refreshStats();
+        unawaited(refreshStats());
       }
     } catch (_) {
       // Keep silent: cache should never block app startup.
@@ -254,7 +258,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       isLoading: false,
     );
     await _persistCache(items, revision);
-    if (_active && revision == _collectionRevision) await refreshStats();
+    if (_active && revision == _collectionRevision) unawaited(refreshStats());
   }
 
   List<Map<String, dynamic>> _extractCollectionList(Map<String, dynamic> data) {
@@ -490,53 +494,31 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     state = state.copyWith(searchQuery: query.isEmpty ? null : query);
   }
 
-  Future<int> _loadAuthoritativeXp() async {
+  Future<int?> _loadAuthoritativeXp() async {
     try {
       final stats = await _gamification.getAuthoritativeStats();
-      final value = stats['total_xp'] ?? stats['totalXp'] ?? 0;
-      return value is num ? value.toInt() : 0;
+      final value = stats['total_xp'];
+      if (stats['userId'] != _ownerId || value is! int || value < 0) {
+        return null;
+      }
+      return value;
     } catch (_) {
-      if (!_active) return 0;
-      final cached = state.stats['totalXp'];
-      return cached is num ? cached.toInt() : 0;
+      return null;
     }
   }
 
-  Future<void> refreshStats() async {
-    if (!_active) return;
-    final epoch = ++_statsEpoch;
-    final totalXp = await _loadAuthoritativeXp();
-    if (!_active || epoch != _statsEpoch) return;
+  void _updateLocalStats() {
     final items = state.items;
-    if (items.isEmpty) {
-      state = state.copyWith(
-        stats: {
-          'total': 0,
-          'movies': 0,
-          'series': 0,
-          'anime': 0,
-          'withReview': 0,
-          'withMemoryTag': 0,
-          'favorites': 0,
-          'totalXp': totalXp,
-        },
-      );
-      return;
-    }
-
-    // Performance optimization: Single-pass aggregation instead of 7 separate
-    // traversals with intermediate WhereIterable allocations. Computes all stats in O(N).
     var movies = 0;
     var series = 0;
     var anime = 0;
     var withReview = 0;
     var withMemoryTag = 0;
     var favorites = 0;
-
     for (final i in items) {
       if (i.contentType == 'movie') {
         movies++;
-      } else if (i.contentType == 'tv') {
+      } else if (i.contentType == 'tv' || i.contentType == 'series') {
         series++;
       } else if (i.contentType == 'anime') {
         anime++;
@@ -545,8 +527,8 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       if (i.hasMemoryTag) withMemoryTag++;
       if (i.isFavorite) favorites++;
     }
-
     state = state.copyWith(
+      error: state.error,
       stats: {
         'total': items.length,
         'movies': movies,
@@ -555,7 +537,25 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
         'withReview': withReview,
         'withMemoryTag': withMemoryTag,
         'favorites': favorites,
-        'totalXp': totalXp,
+        'totalXp': state.stats['totalXp'],
+      },
+    );
+  }
+
+  Future<void> refreshStats() async {
+    if (!_active) return;
+    final epoch = ++_statsEpoch;
+    _updateLocalStats();
+    final totalXp = await _loadAuthoritativeXp();
+    if (!_active || epoch != _statsEpoch) return;
+    // An unavailable response must not be presented as zero XP or change
+    // the independently confirmed collection state.
+    state = state.copyWith(
+      error: state.error,
+      hasConfirmedXp: totalXp != null,
+      stats: {
+        ...state.stats,
+        if (totalXp != null) 'totalXp': totalXp,
       },
     );
   }
