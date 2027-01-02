@@ -11,6 +11,7 @@ class MediaActionsState {
     this.isInCollection = false,
     this.isFavorite = false,
     this.isWatchlist = false,
+    this.watchStateKnown = false,
     this.isLoading = false,
     this.error,
   });
@@ -18,15 +19,17 @@ class MediaActionsState {
   final bool isInCollection;
   final bool isFavorite;
   final bool isWatchlist;
+  final bool watchStateKnown;
   final bool isLoading;
   final String? error;
 
-  bool get isWatched => isInCollection && !isWatchlist;
+  bool get isWatched => isInCollection && watchStateKnown && !isWatchlist;
 
   MediaActionsState copyWith({
     bool? isInCollection,
     bool? isFavorite,
     bool? isWatchlist,
+    bool? watchStateKnown,
     bool? isLoading,
     String? error,
   }) =>
@@ -34,6 +37,7 @@ class MediaActionsState {
         isInCollection: isInCollection ?? this.isInCollection,
         isFavorite: isFavorite ?? this.isFavorite,
         isWatchlist: isWatchlist ?? this.isWatchlist,
+        watchStateKnown: watchStateKnown ?? this.watchStateKnown,
         isLoading: isLoading ?? this.isLoading,
         error: error,
       );
@@ -71,7 +75,8 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
     state = state.copyWith(
       isInCollection: item?.id.isNotEmpty ?? false,
       isFavorite: item?.isFavorite ?? false,
-      isWatchlist: item?.watchlist ?? false,
+      isWatchlist: item?.isDeclaredWatchlist ?? false,
+      watchStateKnown: item?.watchStateKnown ?? false,
       error: state.error,
     );
   }
@@ -119,7 +124,7 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
         final item = _findCollectionItem();
         if (item == null) {
           await _add(title: title, posterPath: posterPath);
-        } else if (!item.watchlist) {
+        } else if (!item.isDeclaredWatchlist) {
           await _collection.markForLater(item.id);
         }
       });
@@ -182,11 +187,11 @@ class MediaActionsNotifier extends StateNotifier<MediaActionsState> {
         if (confirmed == null) {
           throw StateError('Collection non confirmée.');
         }
-        if (confirmed.watchlist) {
+        if (!confirmed.isDeclaredWatched) {
           await _collection.markWatched(confirmed.id, watchedAt);
         }
         _requireActive();
-        if (_findCollectionItem()?.watchlist != false) {
+        if (_findCollectionItem()?.isDeclaredWatched != true) {
           throw StateError('Visionnage non confirmé.');
         }
         // If the history request fails, do not undo the confirmed server transition.

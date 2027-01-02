@@ -505,6 +505,9 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> addToCollection(CollectionItemEntity item) => _mutate(() async {
         _requireOwner(item);
+        if (!item.watchStateKnown) {
+          throw StateError('Précisez le statut du titre.');
+        }
         final response = await _api
             .addToCollection(CollectionItemModel.fromEntity(item).toJson());
         _requireActive();
@@ -528,9 +531,17 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   ) =>
       _mutate(() async {
         final existing = _findItem(id);
-        final response = await _api.updateCollection(id, patch(existing));
+        final changes = patch(existing);
+        final response = await _api.updateCollection(id, changes);
         _requireActive();
         final updated = _confirmedItem(response, existing);
+        if ((changes.containsKey('watchlist') &&
+                (!updated.watchStateKnown ||
+                    updated.watchlist != changes['watchlist'])) ||
+            (changes.containsKey('isFavorite') &&
+                updated.isFavorite != changes['isFavorite'])) {
+          throw StateError('Modification non confirmée.');
+        }
         await _commitItems(
           state.items.map((item) => item.id == id ? updated : item).toList(),
         );
@@ -546,12 +557,12 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
         id,
         (item) => {
           'watchlist': false,
-          'watchedDate': watchedAt?.toIso8601String(),
+          if (watchedAt != null) 'watchedDate': watchedAt.toIso8601String(),
         },
       );
   Future<void> logRewatch(String id) => _updateConfirmed(id, (item) {
-        if (item.watchlist) {
-          throw StateError('Le titre doit déjà avoir été regardé.');
+        if (!item.isDeclaredWatched) {
+          throw StateError('Le visionnage du titre doit être confirmé.');
         }
         return {
           'isRewatched': true,
@@ -575,8 +586,14 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           'review': item.review,
           'recommendations': item.recommendations,
           'isFavorite': item.isFavorite,
-          'watchlist': item.watchlist,
-          'watchedDate': item.watchedDate?.toIso8601String(),
+          if (item.watchStateKnown &&
+              (!existing.watchStateKnown ||
+                  item.watchlist != existing.watchlist))
+            'watchlist': item.watchlist,
+          if (item.watchStateKnown &&
+              item.watchedDate != null &&
+              item.watchedDate != existing.watchedDate)
+            'watchedDate': item.watchedDate!.toIso8601String(),
         };
       });
 

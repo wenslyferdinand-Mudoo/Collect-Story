@@ -52,7 +52,11 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
   late final TextEditingController _reviewController =
       TextEditingController(text: _existing?.review ?? '');
   late bool _isFavorite = _existing?.isFavorite ?? false;
-  late bool _watchlist = _existing?.watchlist ?? false;
+  late bool? _watchlist = _existing == null
+      ? false
+      : _existing!.watchStateKnown
+          ? _existing!.watchlist
+          : null;
   late final Set<String> _selectedRecommendations = {
     ...?_existing?.recommendations,
   };
@@ -120,10 +124,11 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
         review: review.isEmpty ? null : review,
         recommendations: _selectedRecommendations.toList(),
         isFavorite: _isFavorite,
-        watchlist: _watchlist,
-        watchedDate: _watchlist
-            ? existing?.watchedDate
-            : existing?.watchedDate ?? DateTime.now(),
+        watchlist: _watchlist ?? false,
+        watchStateKnown: _watchlist != null,
+        // Editing or archiving metadata is not a dated viewing declaration.
+        // Preserve only the previously recorded date; history has its own flow.
+        watchedDate: existing?.watchedDate,
         isRewatched: existing?.isRewatched ?? false,
         rewatchCount: existing?.rewatchCount ?? 0,
         xpEarned: existing?.xpEarned ?? 0,
@@ -214,7 +219,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
             const SizedBox(height: 24),
 
             // Memory tag
-            const _SectionLabel(label: 'Souvenir associé (+7 XP)'),
+            const _SectionLabel(label: 'Souvenir associé'),
             const SizedBox(height: 12),
             Wrap(
               spacing: 10,
@@ -259,13 +264,14 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
+                Expanded(
+                    child: Text(
                   'Marquer en favori',
                   style: TextStyle(
                     color: context.palette.textPrimary,
                     fontSize: 15,
                   ),
-                ),
+                ),),
                 Switch(
                   value: _isFavorite,
                   onChanged: (v) => setState(() => _isFavorite = v),
@@ -275,28 +281,47 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
               ],
             ),
 
-            // Watchlist checkbox
-            Row(
-              children: [
-                Checkbox(
-                  value: _watchlist,
-                  onChanged: (v) => setState(() => _watchlist = v ?? false),
-                  activeColor: context.palette.primary,
-                  side: BorderSide(color: context.palette.textTertiary),
-                ),
-                Text(
-                  'Ajouter à « À regarder »',
-                  style: TextStyle(
-                    color: context.palette.textPrimary,
-                    fontSize: 14,
+            // Legacy items with no state stay unknown until an explicit choice.
+            if (_watchlist == null) ...[
+              const _SectionLabel(label: 'État non renseigné'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                      label: const Text('Marquer visionné'),
+                      selected: false,
+                      onSelected: (_) => setState(() => _watchlist = false),),
+                  ChoiceChip(
+                      label: const Text('À voir'),
+                      selected: false,
+                      onSelected: (_) => setState(() => _watchlist = true),),
+                ],
+              ),
+            ] else
+              Row(
+                children: [
+                  Checkbox(
+                    value: _watchlist,
+                    onChanged: (v) => setState(() => _watchlist = v ?? false),
+                    activeColor: context.palette.primary,
+                    side: BorderSide(color: context.palette.textTertiary),
                   ),
-                ),
-              ],
-            ),
+                  Expanded(
+                      child: Text(
+                    'Ajouter à « À regarder »',
+                    style: TextStyle(
+                      color: context.palette.textPrimary,
+                      fontSize: 14,
+                    ),
+                  ),),
+                ],
+              ),
             const SizedBox(height: 12),
 
             // Review
-            const _SectionLabel(label: 'Critique (optionnel, +8 XP)'),
+            const _SectionLabel(label: 'Critique (optionnel)'),
             const SizedBox(height: 12),
             TextField(
               controller: _reviewController,
@@ -322,12 +347,14 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
             // Submit button
             SizedBox(
               width: double.infinity,
-              height: 52,
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _submit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: context.palette.primary,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 52),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -458,41 +485,50 @@ class _ChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? context.palette.primary.withValues(alpha: 0.15)
-              : context.palette.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
             color: selected
-                ? context.palette.primary
-                : context.palette.surfaceVariant,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (emoji != null) ...[
-              Text(emoji!, style: const TextStyle(fontSize: 16)),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: selected
-                    ? context.palette.primary
-                    : context.palette.textSecondary,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                fontSize: 13,
-              ),
+                ? context.palette.primary.withValues(alpha: 0.15)
+                : context.palette.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected
+                  ? context.palette.primary
+                  : context.palette.surfaceVariant,
+              width: selected ? 1.5 : 1,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (emoji != null) ...[
+                Text(emoji!, style: const TextStyle(fontSize: 16)),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected
+                        ? context.palette.primary
+                        : context.palette.textSecondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

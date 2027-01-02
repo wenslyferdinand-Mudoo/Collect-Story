@@ -100,6 +100,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           item,
           (notifier) => notifier.toggleWatchlist(item.id),
         ),
+        onConfirmWatched: () => _runCollectionAction(
+          item,
+          (notifier) => notifier.markWatched(item.id, null),
+        ),
         onLogRewatch: () => _runCollectionAction(
           item,
           (notifier) => notifier.logRewatch(item.id),
@@ -204,6 +208,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     var abandoned = 0;
     var customList = 0;
     var watchlisted = 0;
+    var unknownWatch = 0;
 
     for (final item in all) {
       if (item.isFavorite) favorites++;
@@ -228,6 +233,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       }
       if (isWatched(item)) watched++;
       if (isToWatch(item)) watchlisted++;
+      if (!item.watchStateKnown) unknownWatch++;
       if (isAbandoned(item)) abandoned++;
       if (item.hasMemoryTag || item.hasReview) customList++;
     }
@@ -295,10 +301,12 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                            state.error ??
-                                'Dernière collection confirmée. Synchronisation complète en attente.',
-                            style: TextStyle(
-                                color: context.palette.textSecondary,),),
+                          state.error ??
+                              'Dernière collection confirmée. Synchronisation complète en attente.',
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
+                          ),
+                        ),
                         TextButton(
                           onPressed: state.isLoading
                               ? null
@@ -552,6 +560,16 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                         selected: _smartFilter == SmartFilter.abandoned,
                         onTap: () => _toggleSmartFilter(SmartFilter.abandoned),
                       ),
+                      if (unknownWatch > 0)
+                        _ProgressRow(
+                          icon: Icons.help_outline,
+                          title: 'À préciser',
+                          color: context.palette.textSecondary,
+                          value: unknownWatch,
+                          total: total,
+                          selected: _smartFilter == SmartFilter.unknown,
+                          onTap: () => _toggleSmartFilter(SmartFilter.unknown),
+                        ),
                       _ProgressRow(
                         icon: Icons.view_list_outlined,
                         title: 'Personnalisés',

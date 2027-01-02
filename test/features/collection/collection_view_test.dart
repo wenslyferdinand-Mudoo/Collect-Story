@@ -1,3 +1,4 @@
+import 'package:collect_story/data/models/collection_item_model.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/features/collection/presentation/models/collection_view.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,5 +56,26 @@ void main() {
     expect(by(CollectionSort.recent), ['1', '3', '2']);
     expect(by(CollectionSort.rating), ['2', '1', '3']);
     expect(by(CollectionSort.title), ['2', '3', '1']);
+  });
+  test('legacy missing watch state is not silently archived or rewritten', () {
+    const raw = {
+      'id': 'movie_42',
+      'userId': 'qa',
+      'contentId': '42',
+      'contentType': 'movie',
+      'title': 'Synthetic',
+    };
+    for (final model in [
+      CollectionItemModel.fromJson(raw),
+      CollectionItemModel.fromFirestore(raw, 'movie_42'),
+    ]) {
+      expect(isWatched(model), isFalse);
+      expect(isToWatch(model), isFalse);
+      expect(SmartFilter.unknown.matches(model), isTrue);
+      expect(model.toCacheJson().containsKey('watchlist'), isFalse);
+      expect(model.toJson().containsKey('watchlist'), isFalse);
+      expect(isWatched(CollectionItemModel.fromJson(model.toCacheJson())),
+          isFalse,);
+    }
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
+import 'package:collect_story/data/models/collection_item_model.dart';
 import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
@@ -253,13 +254,16 @@ void main() {
       ]),
     ],
     'oversized page': [
-      _page(List.generate(
+      _page(
+        List.generate(
           101,
           (i) => {
-                ...newItem,
-                'id': 'movie_${i + 100}',
-                'contentId': '${i + 100}',
-              },),),
+            ...newItem,
+            'id': 'movie_${i + 100}',
+            'contentId': '${i + 100}',
+          },
+        ),
+      ),
     ],
   };
   for (final entry in pages.entries) {
@@ -290,6 +294,57 @@ void main() {
     await expectLater(n.toggleFavorite('movie_42'), throwsStateError);
     expect(n.state.items.single.isFavorite, isFalse);
     expect((box.get('items_v2:a') as List).single['isFavorite'], isFalse);
+  });
+
+  test(
+      'editing missing watch state preserves unknown rather than silently marking watched',
+      () async {
+    final legacy = _item()..remove('watchlist');
+    await n.loadCollection();
+    api.failMutation = false;
+    api.mutationResponse = _res(legacy);
+    await n.updateItem(
+        CollectionItemModel.fromJson(legacy).copyWith(rating: 'aimé'),);
+    expect(api.patches.single.containsKey('watchlist'), isFalse);
+    expect((box.get('items_v2:a') as List).single.containsKey('watchlist'),
+        isFalse,);
+  });
+
+  test('explicit watch state with no date does not erase an existing date',
+      () async {
+    final historical = {
+      ..._item(),
+      'watchlist': true,
+      'watchedDate': '2025-03-02',
+    };
+    api.scriptedPages = [
+      _page([historical]),
+    ];
+    await n.loadCollection();
+    api.failMutation = false;
+    api.mutationResponse = _res({...historical, 'watchlist': false});
+    await n.markWatched('movie_42', null);
+    expect(api.patches.single, {'watchlist': false});
+    expect(n.state.items.single.watchedDate, DateTime(2025, 3, 2));
+  });
+
+  test('server must confirm explicitly requested watch state', () async {
+    await n.loadCollection();
+    api.failMutation = false;
+    api.mutationResponse = _res(_item());
+    await expectLater(n.markForLater('movie_42'), throwsStateError);
+    expect(n.state.items.single.watchStateKnown, isFalse);
+    expect((box.get('items_v2:a') as List).single.containsKey('watchlist'),
+        isFalse,);
+  });
+
+  test('unchanged favorite response cannot confirm a requested toggle',
+      () async {
+    await n.loadCollection();
+    api.failMutation = false;
+    api.mutationResponse = _res(_item(favorite: false));
+    await expectLater(n.toggleFavorite('movie_42'), throwsStateError);
+    expect(n.state.items.single.isFavorite, isFalse);
   });
 
   test('unconfirmed deletion and toggle preserve last verified cache',

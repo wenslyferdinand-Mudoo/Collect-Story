@@ -672,3 +672,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 195/195 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Appareil/CI/APK | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BE : statut et date de visionnage
+| Contrôle | Statut |
+|---|---|
+| État inconnu converti en visionné, durée et édition faussement confirmées | Défauts reproduits/corrigés |
+| Cache/export/filtre/activité/édition et vraie confirmation de changement | VALIDÉ tests Flutter |
+| Choix et feuille actions 320dp texte x2 | VALIDÉ widgets |
+| Flutter | 204/204 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Appareil/CI/APK, migration réelle | NON VÉRIFIÉ / non exécutée |

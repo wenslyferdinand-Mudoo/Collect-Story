@@ -20,6 +20,7 @@ class CollectionItemEntity extends Equatable {
     this.review,
     this.isFavorite = false,
     this.watchlist = false,
+    this.watchStateKnown = true,
     this.isRewatched = false,
     this.rewatchCount = 0,
     this.xpEarned = 0,
@@ -45,6 +46,11 @@ class CollectionItemEntity extends Equatable {
   final String? review;
   final bool isFavorite;
   final bool watchlist;
+
+  /// A legacy response without a boolean watchlist has no confirmed status.
+  final bool watchStateKnown;
+  bool get isDeclaredWatched => watchStateKnown && !watchlist;
+  bool get isDeclaredWatchlist => watchStateKnown && watchlist;
   final bool isRewatched;
   final int? rewatchCount;
 
@@ -83,6 +89,7 @@ class CollectionItemEntity extends Equatable {
     String? review,
     bool? isFavorite,
     bool? watchlist,
+    bool? watchStateKnown,
     bool? isRewatched,
     int? rewatchCount,
     int? xpEarned,
@@ -107,6 +114,8 @@ class CollectionItemEntity extends Equatable {
       review: review ?? this.review,
       isFavorite: isFavorite ?? this.isFavorite,
       watchlist: watchlist ?? this.watchlist,
+      watchStateKnown:
+          watchStateKnown ?? (watchlist != null ? true : this.watchStateKnown),
       isRewatched: isRewatched ?? this.isRewatched,
       rewatchCount: rewatchCount ?? this.rewatchCount,
       xpEarned: xpEarned ?? this.xpEarned,
@@ -123,5 +132,4 @@ class CollectionItemEntity extends Equatable {
   bool get hasRating => rating != null && rating!.isNotEmpty;
   bool get hasReview => review != null && review!.isNotEmpty;
   bool get isRecommended => recommendations.isNotEmpty;
-
 }

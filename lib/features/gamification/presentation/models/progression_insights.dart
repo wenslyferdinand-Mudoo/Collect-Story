@@ -119,6 +119,7 @@ class ProgressionInsights {
     required this.averageRating,
     required this.watchedCount,
     required this.watchlistCount,
+    required this.unknownWatchCount,
     required this.rewatchTotalCount,
     required this.reviewedCount,
     required this.memoryTaggedCount,
@@ -181,6 +182,7 @@ class ProgressionInsights {
 
   final int watchedCount;
   final int watchlistCount;
+  final int unknownWatchCount;
   final int rewatchTotalCount;
   final int reviewedCount;
   final int memoryTaggedCount;
@@ -294,6 +296,7 @@ class ProgressionInsights {
     var todayRuntime = 0;
     var watchedCount = 0;
     var watchlistCount = 0;
+    var unknownWatchCount = 0;
     var rewatchTotalCount = 0;
     var reviewedCount = 0;
     var memoryTaggedCount = 0;
@@ -365,7 +368,9 @@ class ProgressionInsights {
 
       if (item.isFavorite) favorites++;
 
-      if (item.watchlist) {
+      if (!item.watchStateKnown) {
+        unknownWatchCount++;
+      } else if (item.watchlist) {
         watchlistCount++;
       } else {
         watchedCount++;
@@ -391,8 +396,8 @@ class ProgressionInsights {
       // watchlist entries and unknown metadata cannot contribute.
       final runtime = item.content?.runtime;
       final watchedDate =
-          item.watchlist ? null : _validDate(item.watchedDate, now);
-      if (!item.watchlist &&
+          item.isDeclaredWatched ? _validDate(item.watchedDate, now) : null;
+      if (item.isDeclaredWatched &&
           type == 'movie' &&
           runtime != null &&
           runtime > 0) {
@@ -649,6 +654,7 @@ class ProgressionInsights {
       averageRating: avgRating,
       watchedCount: watchedCount,
       watchlistCount: watchlistCount,
+      unknownWatchCount: unknownWatchCount,
       rewatchTotalCount: rewatchTotalCount,
       reviewedCount: reviewedCount,
       memoryTaggedCount: memoryTaggedCount,
@@ -921,7 +927,8 @@ class ProgressionInsights {
     for (final item in items) {
       final added = _validDate(item.addedAt, now);
       final updated = _validDate(item.updatedAt, now);
-      final watched = item.watchlist ? null : _validDate(item.watchedDate, now);
+      final watched =
+          item.isDeclaredWatched ? _validDate(item.watchedDate, now) : null;
       final date =
           [added, updated, watched].whereType<DateTime>().fold<DateTime?>(
                 null,
@@ -935,7 +942,7 @@ class ProgressionInsights {
           ? 'Contenu mis à jour'
           : watched == date && added != date
               ? 'Visionnage enregistré'
-              : item.watchlist
+              : item.isDeclaredWatchlist
                   ? 'Ajouté à voir'
                   : 'Ajout à la collection';
       events.add(

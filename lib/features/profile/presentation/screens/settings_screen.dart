@@ -557,7 +557,7 @@ String _buildBackupJson(WidgetRef ref) {
           'review': i.review,
           'recommendations': i.recommendations,
           'isFavorite': i.isFavorite,
-          'watchlist': i.watchlist,
+          'watchlist': i.watchStateKnown ? i.watchlist : null,
           'isRewatched': i.isRewatched,
           'rewatchCount': i.rewatchCount,
           'quizCompleted': i.quizCompleted,

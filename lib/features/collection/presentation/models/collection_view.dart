@@ -7,6 +7,7 @@ enum SmartFilter {
   topRated('Mieux notés'),
   watchlist('À voir'),
   watched('Visionnés'),
+  unknown('À préciser'),
   custom('Personnalisés'),
   abandoned('Abandonnés'),
   favorites('Favoris'),
@@ -28,6 +29,8 @@ enum SmartFilter {
         return isToWatch(item);
       case SmartFilter.watched:
         return isWatched(item);
+      case SmartFilter.unknown:
+        return !item.watchStateKnown;
       case SmartFilter.custom:
         return item.hasMemoryTag || item.hasReview;
       case SmartFilter.abandoned:
@@ -56,13 +59,13 @@ bool isAbandoned(CollectionItemEntity item) =>
     item.rating?.toLowerCase() == 'détesté' ||
     (item.review?.toLowerCase().contains('aband') ?? false);
 
-/// Kotlin `isToWatch` : watchlist et non abandonné.
+/// État « À voir » explicitement renseigné et non abandonné.
 bool isToWatch(CollectionItemEntity item) =>
-    item.watchlist && !isAbandoned(item);
+    item.isDeclaredWatchlist && !isAbandoned(item);
 
-/// Kotlin `isWatched` : ni watchlist ni abandonné.
+/// Visionnage déclaré ; une ancienne ligne sans état reste inconnue.
 bool isWatched(CollectionItemEntity item) =>
-    !item.watchlist && !isAbandoned(item);
+    item.isDeclaredWatched && !isAbandoned(item);
 
 /// Kotlin `CollectionItem.userNumericRating`.
 double? userNumericRating(CollectionItemEntity item) {

@@ -67,7 +67,8 @@ class CollectionItemRow extends StatelessWidget {
       _typeLabels[item.contentType] ?? item.contentType,
       if (year != null) '$year',
       if (rating != null) '★ ${rating.toStringAsFixed(1)}',
-      if (item.watchlist) 'À voir',
+      if (!item.watchStateKnown) 'État à préciser',
+      if (item.isDeclaredWatchlist) 'À voir',
     ].join('  •  ');
     final memory = [
       if (_moodLabels[item.rating] != null) _moodLabels[item.rating]!,
@@ -188,6 +189,7 @@ class CollectionItemCard extends StatelessWidget {
     final rating = numericRating(item);
     final year = item.content?.releaseYear;
     final meta = [
+      if (!item.watchStateKnown) 'À préciser',
       if (rating != null) '★ ${rating.toStringAsFixed(1)}',
       if (year != null) '$year',
       if (item.hasMemoryTag) item.memoryTag!,

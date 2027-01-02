@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
+import 'package:collect_story/data/models/collection_item_model.dart';
 import 'package:collect_story/data/repositories/auth_repository_impl.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/user_entity.dart';
@@ -123,6 +124,24 @@ void main() {
     );
   });
   tearDown(() => container.dispose());
+
+  test(
+      'unknown watch state is not watched and explicit confirmation uses server transition',
+      () async {
+    collection.emit([
+      CollectionItemModel.fromJson({
+        'id': 'movie_42',
+        'contentId': '42',
+        'contentType': 'movie',
+        'userId': 'a',
+      }),
+    ]);
+    expect(container.read(provider).isWatched, isFalse);
+    await container.read(provider.notifier).markAsWatched(entry);
+    expect(collection.transitions, 1);
+    expect(history.writes, 1);
+    expect(container.read(provider).isWatched, isTrue);
+  });
 
   test('favorite does not claim a viewing or reward', () async {
     await container.read(provider.notifier).toggleFavorite(title: 'Example');

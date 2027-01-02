@@ -24,6 +24,7 @@ const _sheetTypeLabels = {
 class CollectionItemActions {
   const CollectionItemActions({
     required this.onToggleWatchlist,
+    required this.onConfirmWatched,
     required this.onLogRewatch,
     required this.onToggleFavorite,
     required this.onEdit,
@@ -31,6 +32,7 @@ class CollectionItemActions {
   });
 
   final VoidCallback onToggleWatchlist;
+  final VoidCallback onConfirmWatched;
   final VoidCallback onLogRewatch;
   final VoidCallback onToggleFavorite;
   final VoidCallback onEdit;
@@ -44,147 +46,165 @@ Future<void> showCollectionItemActions(
 ) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: context.palette.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
     builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 48,
-                    height: 70,
-                    child: () {
-                      final url = TmdbImage.poster(
-                          item.content?.posterPath ?? item.posterPath);
-                      return url == null
-                          ? ColoredBox(color: context.palette.surfaceVariant)
-                          : CachedNetworkImage(
-                              imageUrl: url,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => ColoredBox(
-                                  color: context.palette.surfaceVariant),
-                            );
-                    }(),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: 48,
+                      height: 70,
+                      child: () {
+                        final url = TmdbImage.poster(
+                            item.content?.posterPath ?? item.posterPath,);
+                        return url == null
+                            ? ColoredBox(color: context.palette.surfaceVariant)
+                            : CachedNetworkImage(
+                                imageUrl: url,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => ColoredBox(
+                                    color: context.palette.surfaceVariant,),
+                              );
+                      }(),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        itemTitle(item),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.palette.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          itemTitle(item),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.palette.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      Text(
-                        [
-                          _sheetTypeLabels[item.contentType] ??
-                              item.contentType,
-                          if (item.content?.releaseYear != null)
-                            '${item.content!.releaseYear}',
-                          item.watchlist ? 'À voir' : 'Visionné',
-                        ].join(' • '),
-                        style: TextStyle(
-                          color: context.palette.textSecondary,
-                          fontSize: 12,
+                        Text(
+                          [
+                            _sheetTypeLabels[item.contentType] ??
+                                item.contentType,
+                            if (item.content?.releaseYear != null)
+                              '${item.content!.releaseYear}',
+                            !item.watchStateKnown
+                                ? 'État à préciser'
+                                : item.watchlist
+                                    ? 'À voir'
+                                    : 'Visionné',
+                          ].join(' • '),
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, color: context.palette.border),
+              const SizedBox(height: 6),
+              if (!item.watchStateKnown)
+                _ActionRow(
+                  icon: Icons.check_circle_outline,
+                  title: 'Marquer comme visionné',
+                  accent: context.palette.accentGreen,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    actions.onConfirmWatched();
+                  },
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Divider(height: 1, color: context.palette.border),
-            const SizedBox(height: 6),
-            _ActionRow(
-              icon: item.watchlist
-                  ? Icons.check_circle_outline
-                  : Icons.bookmark_remove_outlined,
-              title: item.watchlist
-                  ? 'Marquer comme visionné (+XP)'
-                  : 'Remettre dans « À voir »',
-              accent: item.watchlist
-                  ? context.palette.accentGreen
-                  : context.palette.accentOrange,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                actions.onToggleWatchlist();
-              },
-            ),
-            _ActionRow(
-              icon: Icons.replay,
-              title: 'Enregistrer un rewatch (+5 XP)',
-              accent: context.palette.accentBlue,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                actions.onLogRewatch();
-              },
-            ),
-            _ActionRow(
-              icon: item.isFavorite
-                  ? Icons.favorite
-                  : Icons.favorite_border,
-              title: item.isFavorite
-                  ? 'Retirer des favoris'
-                  : 'Ajouter aux favoris',
-              accent: item.isFavorite
-                  ? context.palette.statPink
-                  : context.palette.textPrimary,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                actions.onToggleFavorite();
-              },
-            ),
-            _ActionRow(
-              icon: Icons.edit_outlined,
-              title: 'Modifier le ressenti, souvenir et critique',
-              accent: context.palette.textPrimary,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                actions.onEdit();
-              },
-            ),
-            _QuizActionRow(item: item),
-            _ActionRow(
-              icon: Icons.ios_share_outlined,
-              title: 'Partager',
-              accent: context.palette.textPrimary,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                SharePlus.instance.share(
-                  ShareParams(
-                    text:
-                        'Dans ma liste Collect Story : « ${itemTitle(item)} » !',
-                  ),
-                );
-              },
-            ),
-            Divider(height: 10, color: context.palette.border),
-            _ActionRow(
-              icon: Icons.delete_outline,
-              title: 'Retirer de ma liste',
-              accent: context.palette.error,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                actions.onDelete();
-              },
-            ),
-          ],
+              _ActionRow(
+                icon: item.isDeclaredWatchlist
+                    ? Icons.check_circle_outline
+                    : Icons.bookmark_remove_outlined,
+                title: item.isDeclaredWatchlist
+                    ? 'Marquer comme visionné'
+                    : !item.watchStateKnown
+                        ? 'Ajouter à « À voir »'
+                        : 'Remettre dans « À voir »',
+                accent: item.isDeclaredWatchlist
+                    ? context.palette.accentGreen
+                    : context.palette.accentOrange,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  actions.onToggleWatchlist();
+                },
+              ),
+              if (item.isDeclaredWatched)
+                _ActionRow(
+                  icon: Icons.replay,
+                  title: 'Enregistrer un rewatch',
+                  accent: context.palette.accentBlue,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    actions.onLogRewatch();
+                  },
+                ),
+              _ActionRow(
+                icon: item.isFavorite ? Icons.favorite : Icons.favorite_border,
+                title: item.isFavorite
+                    ? 'Retirer des favoris'
+                    : 'Ajouter aux favoris',
+                accent: item.isFavorite
+                    ? context.palette.statPink
+                    : context.palette.textPrimary,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  actions.onToggleFavorite();
+                },
+              ),
+              _ActionRow(
+                icon: Icons.edit_outlined,
+                title: 'Modifier le ressenti, souvenir et critique',
+                accent: context.palette.textPrimary,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  actions.onEdit();
+                },
+              ),
+              _QuizActionRow(item: item),
+              _ActionRow(
+                icon: Icons.ios_share_outlined,
+                title: 'Partager',
+                accent: context.palette.textPrimary,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  SharePlus.instance.share(
+                    ShareParams(
+                      text:
+                          'Dans ma liste Collect Story : « ${itemTitle(item)} » !',
+                    ),
+                  );
+                },
+              ),
+              Divider(height: 10, color: context.palette.border),
+              _ActionRow(
+                icon: Icons.delete_outline,
+                title: 'Retirer de ma liste',
+                accent: context.palette.error,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  actions.onDelete();
+                },
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -209,23 +229,26 @@ class _ActionRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: accent),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: context.palette.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: accent),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -266,7 +289,7 @@ class _QuizActionRowState extends ConsumerState<_QuizActionRow> {
           messenger.showSnackBar(const SnackBar(
             content: Text('Catalogue des quiz indisponible. Réessayez.'),
             behavior: SnackBarBehavior.floating,
-          ));
+          ),);
           return;
         }
         final quiz = catalog.quizForContent(

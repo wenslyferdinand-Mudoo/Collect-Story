@@ -285,10 +285,12 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      _AdaptivePair(children: [
-        _BarsCard(title: 'Genres', data: i.topGenres),
-        _BarsCard(title: 'Origines', data: i.topOrigins),
-      ],),
+      _AdaptivePair(
+        children: [
+          _BarsCard(title: 'Genres', data: i.topGenres),
+          _BarsCard(title: 'Origines', data: i.topOrigins),
+        ],
+      ),
       const SizedBox(height: 16),
       const _SectionTitle('Heatmap activité', actionLabel: '12 semaines'),
       _HeatmapCard(weeks: i.activityHeatmap),
@@ -482,13 +484,16 @@ class _ProgressionTabs extends StatelessWidget {
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(tab.$2,
-                      style: TextStyle(
-                          color: tab.$1 == value
-                              ? context.palette.ctaContent
-                              : context.palette.textSecondary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,),),
+                  child: Text(
+                    tab.$2,
+                    style: TextStyle(
+                      color: tab.$1 == value
+                          ? context.palette.ctaContent
+                          : context.palette.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -513,26 +518,33 @@ class _SectionTitle extends StatelessWidget {
       spacing: 8,
       runSpacing: 4,
       children: [
-        Text(title,
-            style: TextStyle(
-                color: context.palette.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-                height: 1.15,),),
+        Text(
+          title,
+          style: TextStyle(
+            color: context.palette.textPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+            height: 1.15,
+          ),
+        ),
         if (label != null && onAction != null)
           TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text(label),),
+            onPressed: onAction,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(label),
+          ),
         if (label != null &&
             onAction == null &&
             !label.toLowerCase().startsWith('voir '))
-          Text(label,
-              style: TextStyle(
-                  color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                  height: 1.2,),),
+          Text(
+            label,
+            style: TextStyle(
+              color: context.palette.textSecondary,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              height: 1.2,
+            ),
+          ),
       ],
     );
   }
@@ -601,12 +613,15 @@ class _IdentityHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(insights.username,
-                        style: TextStyle(
-                            color: context.palette.textPrimary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            height: 1.15,),),
+                    Text(
+                      insights.username,
+                      style: TextStyle(
+                        color: context.palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        height: 1.15,
+                      ),
+                    ),
                     const SizedBox(height: 1),
                     Text(
                       'Niveau ${insights.currentLevel}',
@@ -630,9 +645,13 @@ class _IdentityHeader extends StatelessWidget {
             runSpacing: 6,
             children: [
               XpPill(xp: insights.totalXp),
-              Text('Prochain : $nextXp XP',
-                  style: TextStyle(
-                      color: context.palette.textTertiary, fontSize: 11,),),
+              Text(
+                'Prochain : $nextXp XP',
+                style: TextStyle(
+                  color: context.palette.textTertiary,
+                  fontSize: 11,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -656,20 +675,25 @@ class _AdaptivePair extends StatelessWidget {
   const _AdaptivePair({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final large = MediaQuery.textScalerOf(context).scale(12) > 16;
-        if (large || constraints.maxWidth < 340) {
-          return Column(
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final large = MediaQuery.textScalerOf(context).scale(12) > 16;
+          if (large || constraints.maxWidth < 340) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [children[0], const SizedBox(height: 10), children[1]],);
-        }
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: children[0]),
-          const SizedBox(width: 10),
-          Expanded(child: children[1]),
-        ],);
-      },);
+              children: [children[0], const SizedBox(height: 10), children[1]],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: children[0]),
+              const SizedBox(width: 10),
+              Expanded(child: children[1]),
+            ],
+          );
+        },
+      );
 }
 
 class _MetricGrid extends StatelessWidget {
@@ -678,26 +702,33 @@ class _MetricGrid extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-      final minWidth = 76 * math.max(1, scale);
-      final columns = ((constraints.maxWidth + 8) / (minWidth + 8))
-          .floor()
-          .clamp(1, maxColumns);
-      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
-      return Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final child in children) SizedBox(width: width, child: child),
-      ],);
-    },);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+        final minWidth = 76 * math.max(1, scale);
+        final columns = ((constraints.maxWidth + 8) / (minWidth + 8))
+            .floor()
+            .clamp(1, maxColumns);
+        final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final child in children) SizedBox(width: width, child: child),
+          ],
+        );
+      },
+    );
   }
 }
 
 class _MetricCard extends StatelessWidget {
-  const _MetricCard(
-      {required this.label,
-      required this.value,
-      required this.icon,
-      this.iconColor,});
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.iconColor,
+  });
   final String label;
   final String value;
   final IconData icon;
@@ -715,18 +746,24 @@ class _MetricCard extends StatelessWidget {
           children: [
             Icon(icon, size: 16, color: iconColor ?? context.palette.primary),
             const SizedBox(height: 4),
-            Text(value,
-                style: TextStyle(
-                    color: context.palette.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                    height: 1.1,),),
+            Text(
+              value,
+              style: TextStyle(
+                color: context.palette.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+                height: 1.1,
+              ),
+            ),
             const SizedBox(height: 3),
-            Text(label,
-                style: TextStyle(
-                    color: context.palette.textTertiary,
-                    fontSize: 11,
-                    height: 1.15,),),
+            Text(
+              label,
+              style: TextStyle(
+                color: context.palette.textTertiary,
+                fontSize: 11,
+                height: 1.15,
+              ),
+            ),
           ],
         ),
       ),
@@ -778,6 +815,13 @@ class _OverviewStatsGrid extends StatelessWidget {
           icon: Icons.schedule,
           iconColor: context.palette.statBlue,
         ),
+        if (insights.unknownWatchCount > 0)
+          _MetricCard(
+            label: 'État à préciser',
+            value: '${insights.unknownWatchCount}',
+            icon: Icons.help_outline,
+            iconColor: context.palette.textSecondary,
+          ),
         _MetricCard(
           label: 'Note catalogue',
           value: insights.avgRatingText,
@@ -816,7 +860,7 @@ class _StatisticsTopGrid extends StatelessWidget {
           iconColor: context.palette.statOrange,
         ),
         _MetricCard(
-          label: 'Contenus vus',
+          label: 'Visionnés déclarés',
           value: '${insights.watchedCount}',
           icon: Icons.play_circle_outline,
           iconColor: context.palette.statGreen,
@@ -1184,8 +1228,10 @@ class _YearCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: math.min(MediaQuery.sizeOf(context).width - 32,
-          96 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        96 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1269,11 +1315,12 @@ class _BarsCard extends StatelessWidget {
                       minHeight: 6,
                       value: (entry.value /
                               math.max(
-                                  1,
-                                  data.fold<double>(
-                                      0,
-                                      (max, entry) =>
-                                          math.max(max, entry.value),),))
+                                1,
+                                data.fold<double>(
+                                  0,
+                                  (max, entry) => math.max(max, entry.value),
+                                ),
+                              ))
                           .clamp(0.0, 1.0),
                       backgroundColor: context.palette.surfaceVariant,
                       valueColor: AlwaysStoppedAnimation<Color>(
@@ -1400,8 +1447,10 @@ class _GoalMiniCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: math.min(MediaQuery.sizeOf(context).width - 32,
-          230 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        230 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1604,10 +1653,13 @@ class _RewardShopRow extends StatelessWidget {
           final item = _items[index];
           return Container(
             width: math.min(
-                MediaQuery.sizeOf(context).width - 32,
-                150 *
-                    math.max(
-                        1, MediaQuery.textScalerOf(context).scale(12) / 12,),),
+              MediaQuery.sizeOf(context).width - 32,
+              150 *
+                  math.max(
+                    1,
+                    MediaQuery.textScalerOf(context).scale(12) / 12,
+                  ),
+            ),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: context.palette.surface,
@@ -1673,8 +1725,10 @@ class _BadgeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: math.min(MediaQuery.sizeOf(context).width - 32,
-          130 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
+      width: math.min(
+        MediaQuery.sizeOf(context).width - 32,
+        130 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+      ),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1834,10 +1888,14 @@ class _BadgeProgressCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Flexible(
-              child: Text(
-            progress == null ? 'Non confirmé' : '${(progress! * 100).round()}%',
-            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
-          ),),
+            child: Text(
+              progress == null
+                  ? 'Non confirmé'
+                  : '${(progress! * 100).round()}%',
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 11),
+            ),
+          ),
         ],
       ),
     );
@@ -1989,9 +2047,13 @@ class _ActivityCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(_timeAgo(event.date),
-                    style: TextStyle(
-                        color: context.palette.textTertiary, fontSize: 11,),),
+                Text(
+                  _timeAgo(event.date),
+                  style: TextStyle(
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                  ),
+                ),
               ],
             ),
           ),
@@ -2028,10 +2090,13 @@ class _ArchivedSeriesRow extends StatelessWidget {
 
           return Container(
             width: math.min(
-                MediaQuery.sizeOf(context).width - 32,
-                186 *
-                    math.max(
-                        1, MediaQuery.textScalerOf(context).scale(12) / 12,),),
+              MediaQuery.sizeOf(context).width - 32,
+              186 *
+                  math.max(
+                    1,
+                    MediaQuery.textScalerOf(context).scale(12) / 12,
+                  ),
+            ),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: context.palette.surface,

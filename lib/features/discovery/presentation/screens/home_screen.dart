@@ -16,8 +16,8 @@ import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/discovery_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../gamification/presentation/models/progression_insights.dart';
-import '../widgets/cinematic_hero_card.dart';
 import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
+import '../widgets/cinematic_hero_card.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -180,8 +180,11 @@ class _Header extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.search,
-                        color: context.palette.textTertiary, size: 20,),
+                    Icon(
+                      Icons.search,
+                      color: context.palette.textTertiary,
+                      size: 20,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -225,8 +228,11 @@ class _ProgressionStrip extends ConsumerWidget {
     final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
-      confirmedQuizAttempts: quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
-      availableQuizCount: quizCatalog?.quizzesComplete == true ? quizCatalog!.quizzes.length : null,
+      confirmedQuizAttempts:
+          quizCatalog?.attemptsComplete == true ? quizCatalog!.attempts : null,
+      availableQuizCount: quizCatalog?.quizzesComplete == true
+          ? quizCatalog!.quizzes.length
+          : null,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,
@@ -270,14 +276,17 @@ class _ProgressionStrip extends ConsumerWidget {
                         minHeight: 4,
                         backgroundColor: context.palette.backgroundElevated,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                            context.palette.primary,),
+                          context.palette.primary,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      gState.error != null ? 'Progression non actualisée' :
-                        gState.isLoading && !gState.hasConfirmedStats ? 'Actualisation de la progression…' :
-                          '${insights.xpToNextLevel} XP avant le niveau ${insights.currentLevel + 1}',
+                      gState.error != null
+                          ? 'Progression non actualisée'
+                          : gState.isLoading && !gState.hasConfirmedStats
+                              ? 'Actualisation de la progression…'
+                              : '${insights.xpToNextLevel} XP avant le niveau ${insights.currentLevel + 1}',
                       maxLines: 1,
                       style: TextStyle(
                         color: context.palette.textTertiary,
@@ -325,10 +334,14 @@ class _PersonalRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(collectionProvider).items;
-    final watchlist =
-        items.where((i) => i.watchlist).take(12).toList(growable: false);
-    final recent = [...items]..sort((a, b) =>
-        (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)),);
+    final watchlist = items
+        .where((i) => i.isDeclaredWatchlist)
+        .take(12)
+        .toList(growable: false);
+    final recent = [...items]..sort(
+        (a, b) =>
+            (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)),
+      );
 
     final String title;
     final List<CollectionItemEntity> rail;
@@ -346,9 +359,10 @@ class _PersonalRail extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _RailHeader(
-            title: title,
-            actionLabel: 'Voir tout',
-            onAction: () => context.go(AppConstants.routeCollection),),
+          title: title,
+          actionLabel: 'Voir tout',
+          onAction: () => context.go(AppConstants.routeCollection),
+        ),
         SizedBox(
           height: _railHeight(context, 236),
           child: ListView.separated(
@@ -442,9 +456,10 @@ class _RankedRail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _RailHeader(
-            title: title,
-            actionLabel: 'Tout voir',
-            onAction: () => context.go(AppConstants.routeSearch),),
+          title: title,
+          actionLabel: 'Tout voir',
+          onAction: () => context.go(AppConstants.routeSearch),
+        ),
         SizedBox(
           height: _railHeight(context, 250),
           child: ListView.separated(
@@ -647,7 +662,8 @@ class _HeroSectionState extends State<_HeroSection> {
                 final item = widget.items[i];
                 return _HeroCard(
                   key: ValueKey(
-                      '${_canonicalCatalogType(item.type)}:${item.id}',),
+                    '${_canonicalCatalogType(item.type)}:${item.id}',
+                  ),
                   item: item,
                 );
               },
@@ -698,10 +714,12 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
     if (canonical == null) return;
     final user = ref.read(authProvider).user;
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Connectez-vous pour ajouter ce titre à votre liste.'),
-        behavior: SnackBarBehavior.floating,
-      ),);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connectez-vous pour ajouter ce titre à votre liste.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       return;
     }
     setState(() => _adding = true);
@@ -719,17 +737,21 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
             ),
           );
       if (mounted && ref.read(authProvider).user?.id == user.id) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('«${item.title}» ajouté à votre liste.'),
-          behavior: SnackBarBehavior.floating,
-        ),);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('«${item.title}» ajouté à votre liste.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } catch (_) {
       if (mounted && ref.read(authProvider).user?.id == user.id) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Ajout impossible. Réessayez dans un instant.'),
-          behavior: SnackBarBehavior.floating,
-        ),);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ajout impossible. Réessayez dans un instant.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _adding = false);
@@ -740,11 +762,17 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final canonical = _canonicalCatalogType(item.type);
-    final collected = ref.watch(collectionProvider.select((state) =>
-        canonical != null &&
-        state.items.any((i) =>
-            i.contentId == item.id &&
-            _canonicalCatalogType(i.contentType) == canonical,),),);
+    final collected = ref.watch(
+      collectionProvider.select(
+        (state) =>
+            canonical != null &&
+            state.items.any(
+              (i) =>
+                  i.contentId == item.id &&
+                  _canonicalCatalogType(i.contentType) == canonical,
+            ),
+      ),
+    );
     return CinematicHeroCard(
       item: item,
       collected: collected,
@@ -773,8 +801,11 @@ double _railHeight(BuildContext context, double base) {
 }
 
 class _RailHeader extends StatelessWidget {
-  const _RailHeader(
-      {required this.title, required this.actionLabel, required this.onAction,});
+  const _RailHeader({
+    required this.title,
+    required this.actionLabel,
+    required this.onAction,
+  });
   final String title;
   final String actionLabel;
   final VoidCallback onAction;
@@ -783,43 +814,52 @@ class _RailHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final heading = Semantics(
       header: true,
-      child: Text(title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: context.palette.textPrimary,),),
+      child: Text(
+        title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: context.palette.textPrimary,
+        ),
+      ),
     );
     final action = TextButton(
       onPressed: onAction,
       style: TextButton.styleFrom(
-          textStyle: Theme.of(context)
-              .textTheme
-              .labelLarge
-              ?.copyWith(fontWeight: FontWeight.w600),
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 8),),
+        textStyle: Theme.of(context)
+            .textTheme
+            .labelLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
       child: Text(actionLabel),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        if (scale > 1.35 && constraints.maxWidth < 430) {
-          return Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (scale > 1.35 && constraints.maxWidth < 430) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 heading,
                 Align(alignment: Alignment.centerRight, child: action),
-              ],);
-        }
-        return Row(children: [
-          Expanded(child: heading),
-          const SizedBox(width: 8),
-          action,
-        ],);
-      },),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: 8),
+              action,
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -948,9 +988,10 @@ class _ContentRail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _RailHeader(
-            title: title,
-            actionLabel: 'Voir tout',
-            onAction: () => context.go(AppConstants.routeSearch),),
+          title: title,
+          actionLabel: 'Voir tout',
+          onAction: () => context.go(AppConstants.routeSearch),
+        ),
         SizedBox(
           height: _railHeight(context, 250),
           child: ListView.separated(
@@ -1132,7 +1173,9 @@ class _ShimmerBox extends StatelessWidget {
         height: height,
         width: width,
         decoration: BoxDecoration(
-            color: context.palette.surface, borderRadius: borderRadius,),
+          color: context.palette.surface,
+          borderRadius: borderRadius,
+        ),
       );
     }
     return Shimmer.fromColors(

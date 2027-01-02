@@ -1,3 +1,4 @@
+import 'package:collect_story/data/models/collection_item_model.dart';
 import 'package:collect_story/domain/entities/badge_entity.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
@@ -113,6 +114,32 @@ void main() {
       isFalse,
     );
   });
+  test('unknown watch state supplies no viewed count or viewing duration', () {
+    final item = CollectionItemModel.fromJson({
+      'id': 'movie_42',
+      'userId': 'u1',
+      'contentId': '42',
+      'contentType': 'movie',
+      'title': 'Synthetic',
+      'watchedDate': DateTime(2026, 12, 31).toIso8601String(),
+      'content': {
+        'id': '42',
+        'title': 'Synthetic',
+        'type': 'movie',
+        'runtime': 95,
+      },
+    });
+    final insights = ProgressionInsights.from(
+      items: [item],
+      gamificationState: const GamificationState(),
+      allBadges: const [],
+      unlockedBadges: const [],
+    );
+    expect(insights.watchedCount, 0);
+    expect(insights.watchlistCount, 0);
+    expect(insights.totalRuntimeMinutes, 0);
+  });
+
   test('unknown metadata and watchlist never invent viewing time or activity',
       () {
     const missing = CollectionItemEntity(
@@ -337,11 +364,12 @@ void main() {
   test('local collection and one perfect quiz do not imply confirmed badges',
       () {
     const queued = CollectionItemEntity(
-        id: 'q',
-        userId: 'u1',
-        contentId: 'q',
-        contentType: 'movie',
-        watchlist: true,);
+      id: 'q',
+      userId: 'u1',
+      contentId: 'q',
+      contentType: 'movie',
+      watchlist: true,
+    );
     final insights = ProgressionInsights.from(
       items: [queued],
       gamificationState: const GamificationState(),
@@ -360,10 +388,11 @@ void main() {
     final insights = ProgressionInsights.from(
       items: const [],
       gamificationState: const GamificationState(
-          currentStreak: 3,
-          badgeProgress: {
-            'streak_7': BadgeQualification(current: 3, target: 7, maxBonus: 75),
-          },),
+        currentStreak: 3,
+        badgeProgress: {
+          'streak_7': BadgeQualification(current: 3, target: 7, maxBonus: 75),
+        },
+      ),
       allBadges: BadgeEntity.predefinedBadges,
       unlockedBadges: const [],
     );
