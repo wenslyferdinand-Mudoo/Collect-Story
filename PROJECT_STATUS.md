@@ -464,3 +464,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Lecture sentinelle démo, cache probe, garde production, diagnostics dev | VALIDÉ synthétique + émulateur |
 | Suite backend | 161/161 démo ; lint fatal OK |
 | Base réelle, Redis réel/reconnexion, quota et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AH : quotas et confidentialité
+| Contrôle | Statut |
+|---|---|
+| Fallback permanent, clé privée brute, garde production | Défauts reproduits/corrigés |
+| Reprise Redis single-flight, fail-closed, pseudonyme, sondes | VALIDÉ tests synthétiques |
+| Suite backend | 166/166 démo ; lint fatal OK |
+| Redis réel/Lua distribué et charge | NON VÉRIFIÉ |

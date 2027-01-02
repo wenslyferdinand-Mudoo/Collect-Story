@@ -1,4 +1,5 @@
 """FastAPI middleware: trusted proxy handling, token-bucket rate limiting and security headers."""
+import asyncio
 import ipaddress
 import logging
 import time
@@ -101,7 +102,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, requests_per_minute: int = 100, burst_size: int = 20,
                  storage_backend: str = "redis", redis_url: Optional[str] = None,
                  redis_fallback: bool = True, trust_proxy_headers: bool = False,
-                 trusted_proxy_ips: Optional[List[str]] = None, max_clients: int = 4096):
+                 trusted_proxy_ips: Optional[List[str]] = None, max_clients: int = 4096,
+                 production_required: bool = False):
         super().__init__(app)
         if requests_per_minute < 1 or burst_size < 1 or max_clients < 1:
             raise ValueError("Rate limit and burst size must be positive")
@@ -111,23 +113,52 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.burst_size = burst_size
         self.refill_rate = requests_per_minute / 60.0
         self.storage_backend = storage_backend
-        self.redis_fallback = redis_fallback
+        self.redis_fallback = redis_fallback and not production_required
+        self._production_invalid = production_required and (
+            storage_backend != "redis" or redis_fallback
+        )
+        self._redis_url = redis_url or "redis://localhost:6379/0"
+        self._redis_retry_at = 0.0
+        self._redis_retry_lock = asyncio.Lock()
         self.trust_proxy_headers = trust_proxy_headers
         self.trusted_proxy_ips = trusted_proxy_ips or []
         self.max_clients = max_clients
         self._buckets: Dict[str, Tuple[float, float]] = OrderedDict()
         self._redis = None
         self._redis_failed = False
-        if storage_backend == "redis":
+        if storage_backend == "redis" and not self._production_invalid:
             try:
-                from redis.asyncio import Redis
-                self._redis = Redis.from_url(
-                    redis_url or "redis://localhost:6379/0",
-                    decode_responses=False, socket_connect_timeout=1, socket_timeout=1,
-                )
+                self._redis = self._create_redis()
             except Exception:
-                self._redis_failed = True
-                logger.error("Unable to initialize Redis rate-limit storage")
+                self._record_redis_failure()
+
+    def _create_redis(self):
+        from redis.asyncio import Redis
+        return Redis.from_url(
+            self._redis_url, decode_responses=False,
+            socket_connect_timeout=1, socket_timeout=1,
+        )
+
+    def _record_redis_failure(self):
+        if not self._redis_failed:
+            logger.error("Redis rate-limit storage unavailable")
+        self._redis_failed = True
+        self._redis_retry_at = time.monotonic() + 30.0
+
+    def _fallback(self, key: str) -> Tuple[bool, int, int]:
+        if not self.redis_fallback:
+            raise HTTPException(status_code=503, detail="Rate limiting service unavailable")
+        return self._consume_memory(key)
+
+    async def _eval_redis(self, key: str) -> Tuple[bool, int, int]:
+        ttl_ms = max(60000, int(self.burst_size / self.refill_rate * 2000))
+        result = await asyncio.wait_for(self._redis.eval(
+            _TOKEN_BUCKET_LUA, 1, key, self.burst_size, self.refill_rate, ttl_ms,
+        ), timeout=2.0)
+        allowed, remaining, retry_after = int(result[0]), int(float(result[1])), int(result[2])
+        if allowed not in (0, 1) or not 0 <= remaining <= self.burst_size or retry_after < 0:
+            raise ValueError("Invalid rate limiter response")
+        return bool(allowed), remaining, retry_after
 
     def _consume_memory(self, key: str, now: Optional[float] = None) -> Tuple[bool, int, int]:
         current = now if now is not None else time.monotonic()
@@ -153,28 +184,38 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return allowed, int(tokens), retry
 
     async def _consume(self, key: str) -> Tuple[bool, int, int]:
-        if self.storage_backend == "redis" and not self.redis_fallback and (self._redis_failed or self._redis is None):
-            raise HTTPException(status_code=503, detail="Rate limiting service unavailable")
-        if self.storage_backend == "redis" and not self._redis_failed and self._redis is not None:
-            try:
-                ttl_ms = max(60000, int(self.burst_size / self.refill_rate * 2000))
-                result = await self._redis.eval(
-                    _TOKEN_BUCKET_LUA, 1, key, self.burst_size, self.refill_rate, ttl_ms
-                )
-                return bool(int(result[0])), int(float(result[1])), int(result[2])
-            except Exception:
-                if not self.redis_fallback:
-                    logger.error("Redis rate-limit storage unavailable; failing closed")
-                    raise HTTPException(
-                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                        detail="Rate limiting service unavailable",
-                    )
-                self._redis_failed = True
-                logger.error("Redis rate-limit storage unavailable; using memory fallback")
-        return self._consume_memory(key)
+        if self._production_invalid:
+            raise HTTPException(status_code=503, detail="Rate limiting configuration unavailable")
+        if self.storage_backend == "memory":
+            return self._consume_memory(key)
+        if self._redis_failed:
+            if time.monotonic() < self._redis_retry_at:
+                return self._fallback(key)
+            # One request probes recovery; concurrent requests never storm Redis.
+            if self._redis_retry_lock.locked():
+                return self._fallback(key)
+            async with self._redis_retry_lock:
+                if self._redis_failed:
+                    if time.monotonic() < self._redis_retry_at:
+                        return self._fallback(key)
+                    try:
+                        if self._redis is None:
+                            self._redis = self._create_redis()
+                        result = await self._eval_redis(key)
+                        self._redis_failed = False
+                        self._redis_retry_at = 0.0
+                        return result
+                    except Exception:
+                        self._record_redis_failure()
+                        return self._fallback(key)
+        try:
+            return await self._eval_redis(key)
+        except Exception:
+            self._record_redis_failure()
+            return self._fallback(key)
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        if request.url.path in {"/health", "/health/ready", "/health/auth", "/docs", "/redoc", "/openapi.json"}:
+        if request.url.path in {"/health", "/health/ready", "/docs", "/redoc", "/openapi.json"}:
             return await call_next(request)
         client_ip = get_client_ip(request, self.trust_proxy_headers, self.trusted_proxy_ips)
         user_id = getattr(request.state, "user_id", None)
@@ -245,6 +286,10 @@ class UserContextMiddleware(BaseHTTPMiddleware):
     """Populate the authenticated user context before rate limiting executes."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        # Public infrastructure probes must not trigger expensive token checks
+        # from arbitrary Authorization headers.
+        if request.url.path in {"/health", "/health/ready", "/docs", "/redoc", "/openapi.json"}:
+            return await call_next(request)
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header[len("Bearer "):]
@@ -276,6 +321,7 @@ def setup_middleware(app: FastAPI):
         redis_fallback=settings.RATE_LIMIT_REDIS_FALLBACK,
         trust_proxy_headers=settings.TRUST_PROXY_HEADERS,
         trusted_proxy_ips=settings.trusted_proxy_ips,
+        production_required=settings.is_production,
     )
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(UserContextMiddleware)

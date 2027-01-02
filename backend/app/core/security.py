@@ -4,6 +4,8 @@ JWT authentication, API key validation, and security utilities
 """
 
 import secrets
+import hashlib
+import hmac
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
@@ -262,10 +264,12 @@ async def require_admin(
 # ====================
 
 def get_rate_limit_key(user_id: Optional[str] = None, ip: Optional[str] = None) -> str:
-    """Generate rate limiting key"""
-    if user_id:
-        return f"rate_limit:user:{user_id}"
-    return f"rate_limit:ip:{ip or 'anonymous'}"
+    """Stable keyed pseudonym, never a cleartext user ID or IP in Redis."""
+    scope = "user" if user_id else "ip"
+    value = user_id or ip or "anonymous"
+    message = f"collect-story-rate-limit-v2\0{scope}\0{value}".encode("utf-8")
+    digest = hmac.new(settings.JWT_SECRET.encode("utf-8"), message, hashlib.sha256).hexdigest()
+    return f"rate_limit:v2:{scope}:{digest}"
 
 
 # ====================

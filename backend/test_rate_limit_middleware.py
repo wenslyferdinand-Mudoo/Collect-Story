@@ -193,3 +193,96 @@ def test_preflight_and_denied_origin(monkeypatch):
         assert response.status_code == 429
         assert "Access-Control-Allow-Origin" not in response.headers
         assert response.headers["X-Request-Id"]
+
+
+def test_redis_fallback_recovers_without_retry_storm(monkeypatch):
+    class Redis:
+        fails = True
+        calls = 0
+        async def eval(self, *args):
+            self.calls += 1
+            if self.fails:
+                raise ConnectionError("synthetic unavailable")
+            return [1, 1, 0]
+    redis = Redis()
+    limiter = RateLimitMiddleware(lambda scope, receive, send: None,
+                                  storage_backend="redis", redis_fallback=True, burst_size=1)
+    limiter._redis = redis
+    now = [100.0]
+    monkeypatch.setattr("app.core.middleware.time.monotonic", lambda: now[0])
+    assert asyncio.run(limiter._consume("synthetic"))[0]
+    assert limiter._redis_failed
+    redis.fails = False
+    now[0] = 101.0
+    asyncio.run(limiter._consume("synthetic"))
+    assert redis.calls == 1
+    now[0] = 131.0
+    assert asyncio.run(limiter._consume("synthetic"))[0]
+    assert redis.calls == 2 and not limiter._redis_failed
+
+
+def test_rate_limit_redis_keys_are_stable_pseudonyms():
+    from app.core.security import get_rate_limit_key
+    uid = "SYNTHETIC_PRIVATE_UID"
+    ip = "203.0.113.10"
+    user_key = get_rate_limit_key(uid, ip)
+    ip_key = get_rate_limit_key(None, ip)
+    assert uid not in user_key and ip not in ip_key
+    assert user_key != ip_key
+    assert user_key == get_rate_limit_key(uid, "203.0.113.11")
+    assert ip_key == get_rate_limit_key(None, ip)
+
+
+def test_production_storage_misconfiguration_rejects_non_health_traffic(monkeypatch):
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
+    monkeypatch.setattr(settings, "RATE_LIMIT_REDIS_FALLBACK", True)
+    app = FastAPI()
+    setup_middleware(app)
+    @app.get("/probe")
+    async def probe():
+        return {"ok": True}
+    with TestClient(app, base_url="https://collectstory.app") as client:
+        assert client.get("/probe").status_code == 503
+
+
+def test_redis_recovery_probe_is_single_flight(monkeypatch):
+    class Redis:
+        def __init__(self):
+            self.calls = 0
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+        async def eval(self, *args):
+            self.calls += 1
+            self.started.set()
+            await self.release.wait()
+            return [1, 1, 0]
+    async def run():
+        limiter = RateLimitMiddleware(lambda scope, receive, send: None,
+                                      storage_backend="redis", redis_fallback=False)
+        redis = Redis()
+        limiter._redis = redis
+        limiter._redis_failed = True
+        limiter._redis_retry_at = 0
+        first = asyncio.create_task(limiter._consume("a"))
+        await redis.started.wait()
+        from fastapi import HTTPException
+        import pytest
+        with pytest.raises(HTTPException) as error:
+            await limiter._consume("b")
+        assert error.value.status_code == 503
+        assert redis.calls == 1
+        redis.release.set()
+        assert (await first)[0]
+        assert not limiter._redis_failed
+    asyncio.run(run())
+
+
+def test_health_probes_do_not_attempt_token_verification(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.core import firebase
+    verify = AsyncMock(side_effect=AssertionError("public probe must skip verification"))
+    monkeypatch.setattr(firebase, "verify_firebase_token", verify)
+    with create_client(monkeypatch) as client:
+        assert client.get("/health", headers={"Authorization":"Bearer synthetic"}).status_code == 200
+    assert verify.await_count == 0
