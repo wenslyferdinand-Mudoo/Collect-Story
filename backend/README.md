@@ -102,10 +102,12 @@ openssl rand -hex 32
 - `GET /api/v1/content/discover` - Filtered discovery
 
 ### User Collections (Firebase/backend authentication required)
-- `GET /api/v1/collections/` - Get user's collections
+- `GET /api/v1/collections/` - Read an owner-scoped cursor page (`limit` 1–100, default 50; `start_after` the previous `next_cursor`).
 - `POST /api/v1/collections/items` - Add item
 - `DELETE /api/v1/collections/items/{id}` - Remove item
-- `GET /api/v1/collections/stats` - Collection stats
+- `GET /api/v1/collections/stats` - Complete numeric aggregate for at most 2,000 items; HTTP 422 for larger collections (no partial total), `average_rating: null` if none confirmed.
+
+Collection traversal uses ascending Firestore document ID, so it includes legacy items without an `addedAt` date. Clients should finish the traversal before replacing a confirmed snapshot and sort by date locally if desired. Continue while `has_more` is true, passing the returned document ID; the anchor can be deleted without making its position invalid. Separate pages do not imply a transactional snapshot across concurrent changes. An ownership inconsistency returns HTTP 409 without the conflicting content; preserve the last confirmed snapshot and reconcile the data separately. No default identity is fabricated for missing owner fields, and no record is rewritten by a read.
 
 ### Gamification (Auth required)
 - `GET /api/v1/gamification/stats` - XP, level, progress

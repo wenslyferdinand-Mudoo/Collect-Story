@@ -94,12 +94,12 @@ def test_real_projection_includes_legacy_missing_date_and_excludes_other_owner(m
     db = get_firestore_client()
     own = db.collection("users").document(UID).collection("collection")
     foreign = db.collection("users").document("synthetic-collection-stats-other").collection("collection")
-    own.document("movie_1").set({"contentType": "movie", "rating": 8,
+    own.document("movie_1").set({"userId": UID, "contentType": "movie", "rating": 8,
                                  "review": "private synthetic review",
                                  "addedAt": datetime.now(timezone.utc)})
-    own.document("series_2").set({"contentType": "series", "rating": "aimé",
+    own.document("series_2").set({"userId": UID, "contentType": "series", "rating": "aimé",
                                   "review": "synthetic legacy review"})
-    foreign.document("anime_1").set({"contentType": "anime", "rating": 10})
+    foreign.document("anime_1").set({"userId": "synthetic-collection-stats-other", "contentType": "anime", "rating": 10})
     try:
         store = FirestoreService()
         rows = store.get_collection_stat_rows(UID, limit=3)

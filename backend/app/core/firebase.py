@@ -207,26 +207,44 @@ class FirestoreService:
     def _user_collection(self, user_id: str):
         return self.db.collection("users").document(user_id).collection("collection")
 
+    @staticmethod
+    def _valid_collection_id(item_id: str) -> bool:
+        return (isinstance(item_id, str) and 1 <= len(item_id) <= 180
+                and "/" not in item_id and "\x00" not in item_id
+                and item_id not in (".", ".."))
+
+    @staticmethod
+    def _collection_payload(snapshot, user_id: str) -> dict:
+        data = snapshot.to_dict() or {}
+        if not snapshot.exists or data.get("userId") != user_id:
+            # A conflicting stored owner is not a valid row. Never leak its
+            # content or silently claim the remaining collection is complete.
+            raise HTTPException(status_code=409, detail="Collection integrity conflict")
+        return {**data, "id": snapshot.id, "userId": user_id}
+
     def get_user_collections(
         self, user_id: str, limit: int = 50, start_after: Optional[str] = None
     ) -> dict:
-        """Read one cursor page from the canonical per-user collection.
+        """Read an owner-bound, stable document-identity cursor page.
 
-        Ordering by addedAt and document ID makes pagination deterministic when
-        multiple items share the same timestamp.
+        Ordering by addedAt quietly excludes legacy documents that have no
+        date. Traverse document identity instead; the client sorts its
+        confirmed collection by date after reading all pages. An anchor is
+        a position in this owner's collection, not a cross-account lookup,
+        and remains usable if its document was deleted between pages.
         """
-        query = self._user_collection(user_id).order_by(
-            "addedAt", direction=firestore.Query.DESCENDING
-        ).order_by("__name__", direction=firestore.Query.DESCENDING)
-        if start_after:
-            cursor = self._user_collection(user_id).document(start_after).get()
-            if not cursor.exists:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("Invalid collection page size")
+        owner_collection = self._user_collection(user_id)
+        query = owner_collection.order_by("__name__")
+        if start_after is not None:
+            if not self._valid_collection_id(start_after):
                 raise ValueError("Invalid collection cursor")
-            query = query.start_after(cursor)
+            query = query.start_after({"__name__": owner_collection.document(start_after)})
         docs = list(query.limit(limit + 1).stream())
         has_more = len(docs) > limit
         page_docs = docs[:limit]
-        items = [{"id": doc.id, **doc.to_dict()} for doc in page_docs]
+        items = [self._collection_payload(doc, user_id) for doc in page_docs]
         return {
             "collections": items,
             "next_cursor": page_docs[-1].id if has_more and page_docs else None,
@@ -240,16 +258,18 @@ class FirestoreService:
         without a date are still part of the collection. The owner path
         is derived from the authenticated UID, never from client input.
         """
-        query = self._user_collection(user_id).select(["contentType", "rating"])
+        query = self._user_collection(user_id).select(["contentType", "rating", "userId"])
         docs = query.order_by("__name__").limit(limit).stream()
-        return [doc.to_dict() or {} for doc in docs]
+        rows = []
+        for doc in docs:
+            verified = self._collection_payload(doc, user_id)
+            rows.append({key: verified[key] for key in ("contentType", "rating") if key in verified})
+        return rows
 
     def get_all_user_collections(self, user_id: str) -> list:
         """Read all canonical collection items for trusted aggregate calculations."""
-        docs = self._user_collection(user_id).order_by(
-            "addedAt", direction=firestore.Query.DESCENDING
-        ).order_by("__name__", direction=firestore.Query.DESCENDING).stream()
-        return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+        docs = self._user_collection(user_id).order_by("__name__").stream()
+        return [self._collection_payload(doc, user_id) for doc in docs]
 
     def create_collection(self, user_id: str, collection_data: Dict[str, Any]):
         """Create a canonical collection item with a stable idempotency key."""
@@ -259,28 +279,36 @@ class FirestoreService:
         if not content_type or not content_id:
             raise ValueError("contentType and contentId are required")
         item_id = f"{content_type}_{content_id}"
+        if not self._valid_collection_id(item_id):
+            raise ValueError("Invalid collection identity")
         doc_ref = self._user_collection(user_id).document(item_id)
         data.update({"id": item_id, "userId": user_id, "addedAt": firestore.SERVER_TIMESTAMP})
 
         @firestore.transactional
         def apply(transaction):
             require_account_writable(self.db, transaction, user_id)
-            if not doc_ref.get(transaction=transaction).exists:
+            current = doc_ref.get(transaction=transaction)
+            if not current.exists:
                 transaction.set(doc_ref, data)
+            else:
+                self._collection_payload(current, user_id)
 
         run_transaction(self.db, apply)
-        saved = doc_ref.get().to_dict() or {}
-        return {"id": item_id, **saved}
+        return self._collection_payload(doc_ref.get(), user_id)
 
     def get_collection_by_id(self, user_id: str, item_id: str) -> Optional[Dict[str, Any]]:
         """Read only an item beneath the authenticated user's collection."""
-        doc = self._user_collection(user_id).document(item_id).get()
-        if not doc.exists:
+        if not self._valid_collection_id(item_id):
             return None
-        return {"id": doc.id, **doc.to_dict()}
+        doc = self._user_collection(user_id).document(item_id).get()
+        if not doc.exists or (doc.to_dict() or {}).get("userId") != user_id:
+            return None
+        return self._collection_payload(doc, user_id)
 
     def update_collection(self, user_id: str, item_id: str, collection_data: Dict[str, Any]):
         """Update an item only within the authenticated user's collection."""
+        if not self._valid_collection_id(item_id):
+            raise ValueError("Collection item not found")
         data = dict(collection_data)
         data["updatedAt"] = firestore.SERVER_TIMESTAMP
         doc_ref = self._user_collection(user_id).document(item_id)
@@ -326,12 +354,23 @@ class FirestoreService:
                 transaction.update(doc_ref, patch)
 
         run_transaction(self.db, apply)
-        saved = doc_ref.get().to_dict() or {}
-        return {"id": item_id, **saved}
+        return self._collection_payload(doc_ref.get(), user_id)
 
     def delete_collection(self, user_id: str, item_id: str):
-        """Delete an item only within the authenticated user's collection."""
-        self._user_collection(user_id).document(item_id).delete()
+        """Recheck the owner in the same transaction as the deletion."""
+        if not self._valid_collection_id(item_id):
+            raise HTTPException(status_code=404, detail="Item not found")
+        doc_ref = self._user_collection(user_id).document(item_id)
+
+        @firestore.transactional
+        def apply(transaction):
+            require_account_writable(self.db, transaction, user_id)
+            snapshot = doc_ref.get(transaction=transaction)
+            if not snapshot.exists or (snapshot.to_dict() or {}).get("userId") != user_id:
+                raise HTTPException(status_code=404, detail="Item not found")
+            transaction.delete(doc_ref)
+
+        run_transaction(self.db, apply)
         return {"message": "Item removed", "item_id": item_id}
 
     # Viewing History

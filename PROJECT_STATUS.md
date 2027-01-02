@@ -635,3 +635,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 198/198 Auth+Firestore démo, CLI0 ; lint fatal0 |
 | Grande collection, agrégation scalable, charge/coût réel | NON VÉRIFIÉ |
 | Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
+
+### 2027-01-02 — Lot AZ : collection complète et identité
+| Contrôle | Statut |
+|---|---|
+| Date absente, ID contradictoire, curseur supprimé, owner contradictoire | Défauts reproduits/corrigés sur Firestore démo |
+| Ancienne ligne, curseur ASC, rejet conflit et suppression transactionnelle | VALIDÉ vrais tests démo |
+| Backend | 203/203 ; CLI0 et lint fatal0 |
+| Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
+| Synchronisation multi-appareils réelle et réconciliation des documents historiques | NON VÉRIFIÉ / approbation si besoin |
