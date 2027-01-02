@@ -24,6 +24,7 @@ LEVEL_TITLES = (
     (30, "Ultimate Collector"),
     (50, "Immortel du Cinéma"),
 )
+FIRESTORE_INT_MAX = 2**63 - 1
 DAILY_XP_CAP = 500
 DAILY_COLLECTION_ITEM_CAP = 20
 REVIEW_XP = 8
@@ -36,14 +37,26 @@ QUIZ_XP_MAX = max(1, int(settings.XP_QUIZ_CORRECT_BONUS))
 
 def xp_for_level(level: int) -> int:
     """Linear cumulative threshold: XP(n) = 100 × n × 1.5."""
-    return round(100 * level * 1.5)
+    return 150 * level
 
 
 def level_for_xp(total_xp: int) -> int:
-    level = 1
-    while xp_for_level(level + 1) <= total_xp:
-        level += 1
-    return level
+    return max(1, total_xp // 150)
+
+
+def profile_counter(data: dict, field: str, default=None, *, minimum: int = 0) -> int:
+    """Keep legacy malformed values unknown; never silently coerce them."""
+    value = data.get(field, default)
+    if type(value) is not int or not minimum <= value <= FIRESTORE_INT_MAX:
+        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+    return value
+
+
+def profile_badges(data: dict) -> list:
+    value = data.get("badges", [])
+    if not isinstance(value, list):
+        raise HTTPException(status_code=409, detail="Profile progression requires reconciliation")
+    return value
 
 
 def level_title(level: int) -> str:
@@ -378,7 +391,7 @@ def badge_progress(data: dict) -> dict:
     progress = {}
     for badge_id, fields, target, bonus in BADGE_RULES:
         values = [data.get(field, 1 if field == "currentLevel" else 0) for field in fields]
-        if any(type(value) is not int or value < 0 for value in values):
+        if any(type(value) is not int or not 0 <= value <= FIRESTORE_INT_MAX for value in values):
             continue
         progress[badge_id] = {"current": sum(values), "target": target, "max_bonus": bonus}
     return progress

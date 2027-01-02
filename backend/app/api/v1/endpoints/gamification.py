@@ -15,6 +15,8 @@ from app.services.authoritative_gamification import (
     record_activity as record_user_activity,
     xp_for_level,
     level_for_xp,
+    profile_counter,
+    profile_badges,
 )
 
 router = APIRouter()
@@ -27,40 +29,41 @@ class QuizCompletionRequest(BaseModel):
 
 def _read_profile(uid: str) -> dict:
     snapshot = get_firestore_client().collection("users").document(uid).get()
-    return (snapshot.to_dict() or {}) if snapshot.exists else {}
+    if not snapshot.exists:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return snapshot.to_dict() or {}
 
 
 @router.get("/stats")
 async def get_my_gamification_stats(current_user: dict = Depends(get_current_firebase_user)):
     uid = current_user["id"]
     stats = await run_in_threadpool(_read_profile, uid)
-    total_xp = int((stats or {}).get("totalXp", 0))
-    current_level = int((stats or {}).get("currentLevel", level_for_xp(total_xp)))
+    total_xp = profile_counter(stats, "totalXp")
+    current_level = profile_counter(stats, "currentLevel", level_for_xp(total_xp), minimum=1)
     next_level_xp = xp_for_level(current_level + 1)
     current_level_xp = 0 if current_level <= 1 else xp_for_level(current_level)
     return {
         "userId": uid,
         "total_xp": total_xp,
         "current_level": current_level,
-        "level_title": (stats or {}).get("levelTitle", "Beginner Watcher"),
+        "level_title": stats.get("levelTitle", "Beginner Watcher"),
         "next_level_xp": next_level_xp,
         "level_progress": max(
             0.0,
             min(1.0, (total_xp - current_level_xp) / max(1, next_level_xp - current_level_xp)),
         ),
-        "badges": (stats or {}).get("badges", []),
-        "badge_progress": badge_progress(stats or {}),
-        "current_streak": int((stats or {}).get("currentStreak", 0)),
-        "longest_streak": int((stats or {}).get("longestStreak", 0)),
+        "badges": profile_badges(stats),
+        "badge_progress": badge_progress(stats),
+        "current_streak": profile_counter(stats, "currentStreak", 0),
+        "longest_streak": profile_counter(stats, "longestStreak", 0),
     }
 
 
 @router.get("/streak")
 async def get_my_streak(current_user: dict = Depends(get_current_firebase_user)):
     data = await run_in_threadpool(_read_profile, current_user["id"])
-    data = data or {}
-    current = int(data.get("currentStreak", 0))
-    longest = int(data.get("longestStreak", 0))
+    current = profile_counter(data, "currentStreak", 0)
+    longest = profile_counter(data, "longestStreak", 0)
     last_activity = data.get("lastActivityDate")
     return {
         "userId": current_user["id"],
@@ -112,7 +115,7 @@ async def get_available_badges(current_user: dict = Depends(get_current_firebase
 @router.get("/badges/my")
 async def get_my_badges(current_user: dict = Depends(get_current_firebase_user)):
     data = await run_in_threadpool(_read_profile, current_user["id"])
-    return {"userId": current_user["id"], "badges": (data or {}).get("badges", [])}
+    return {"userId": current_user["id"], "badges": profile_badges(data)}
 
 
 @router.post("/quiz/complete")

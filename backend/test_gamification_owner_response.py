@@ -46,7 +46,7 @@ def test_badge_progress_uses_authoritative_qualification_counters(monkeypatch):
     db = FakeClient()
     db.collection("users").document("synthetic-a").set({
         "totalMovies": 2, "totalAnime": 1, "perfectQuizCount": 1,
-        "totalReviews": 5, "currentStreak": 3, "currentLevel": 2,
+        "totalReviews": 5, "currentStreak": 3, "currentLevel": 2, "totalXp": 300,
     })
     monkeypatch.setattr(gamification, "get_firestore_client", lambda: db)
     app = FastAPI()

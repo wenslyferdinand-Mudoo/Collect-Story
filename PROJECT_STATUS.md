@@ -834,3 +834,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Couverture backend | Instructions 83,47 %, branches 72,28 % |
 | Flutter/règles | 250/250 et 25/25 précédents, inchangés |
 | Hôte officiel, proxy/Redis, Firebase réel, CI/APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BU : progression sans valeurs inventées
+| Contrôle | Statut |
+|---|---|
+| Calcul de niveau itératif et lecture historique ambiguë | Défauts reproduits/corrigés |
+| Seuils XP exacts/temps constant, 404/409 lecture | VALIDÉ tests synthétiques |
+| Backend | 262/262 ; CLI0, lint0 |
+| Flutter/règles | 250/250 et 25/25 précédents |
+| Intégrité des écritures historiques, données réelles, CI/APK/production | NON VÉRIFIÉ |
