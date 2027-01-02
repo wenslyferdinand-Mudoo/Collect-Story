@@ -131,6 +131,34 @@ void main() {
     await Hive.close();
     await dir.delete(recursive: true);
   });
+  test('confirmed saved item keeps pending progression and retries the same rewatch', () async {
+    await n.loadCollection();
+    api
+      ..failMutation = false
+      ..mutationResponse = _res({
+      ..._item(),
+      'watchlist': false,
+      'rewatchCount': 1,
+      'rewatchPendingIndex': 1,
+      'progression_status': 'reconciliation_required',
+    });
+    await n.markWatched('movie_42', null);
+    expect(n.state.items.single.rewatchCount, 1);
+    expect(n.state.error, contains('Progression en attente'));
+    expect(_cachedRows(box).single['rewatchPendingIndex'], 1);
+    api.mutationResponse = _res({
+      ..._item(),
+      'watchlist': false,
+      'rewatchCount': 1,
+      'progression_status': 'confirmed',
+    });
+    await n.logRewatch('movie_42');
+    expect(api.patches.last['rewatchCount'], 1);
+    expect(n.state.items.single.rewatchCount, 1);
+    expect(_cachedRows(box).single['rewatchPendingIndex'], isNull);
+    expect(n.state.error, isNull);
+  });
+
   test('manual and silent collection loads share their in-flight page',
       () async {
     final pending = Completer<Response<Map<String, dynamic>>>();

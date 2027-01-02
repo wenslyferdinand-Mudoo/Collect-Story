@@ -20,6 +20,7 @@ class CollectionItemModel extends CollectionItemEntity {
     super.watchStateKnown = true,
     super.isRewatched = false,
     super.rewatchCount = 0,
+    super.rewatchPendingIndex,
     super.xpEarned = 0,
     super.addedAt,
     super.updatedAt,
@@ -51,6 +52,7 @@ class CollectionItemModel extends CollectionItemEntity {
       watchStateKnown: entity.watchStateKnown,
       isRewatched: entity.isRewatched,
       rewatchCount: entity.rewatchCount,
+      rewatchPendingIndex: entity.rewatchPendingIndex,
       xpEarned: entity.xpEarned,
       addedAt: entity.addedAt,
       updatedAt: entity.updatedAt,
@@ -91,6 +93,9 @@ class CollectionItemModel extends CollectionItemEntity {
       watchStateKnown: json['watchlist'] is bool,
       isRewatched: (json['isRewatched'] as bool?) ?? false,
       rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      rewatchPendingIndex: json['rewatchPendingIndex'] is int
+          ? json['rewatchPendingIndex'] as int
+          : null,
       xpEarned: (json['xpEarned'] as int?) ?? 0,
       addedAt: json['addedAt'] != null
           ? DateTime.parse(json['addedAt'] as String)
@@ -132,6 +137,9 @@ class CollectionItemModel extends CollectionItemEntity {
       watchStateKnown: json['watchlist'] is bool,
       isRewatched: (json['isRewatched'] as bool?) ?? false,
       rewatchCount: (json['rewatchCount'] as int?) ?? 0,
+      rewatchPendingIndex: json['rewatchPendingIndex'] is int
+          ? json['rewatchPendingIndex'] as int
+          : null,
       xpEarned: (json['xpEarned'] as int?) ?? 0,
       addedAt: json['addedAt'] != null
           ? DateTime.parse(json['addedAt'] as String)
@@ -197,6 +205,8 @@ class CollectionItemModel extends CollectionItemEntity {
   /// out of request serialization but preserve them across offline restarts.
   Map<String, dynamic> toCacheJson() => {
         ...toJson(),
+        if (rewatchPendingIndex != null)
+          'rewatchPendingIndex': rewatchPendingIndex,
         'xpEarned': xpEarned,
         'quizCompleted': quizCompleted,
         'quizScore': quizScore,
@@ -221,6 +231,7 @@ class CollectionItemModel extends CollectionItemEntity {
     bool? watchStateKnown,
     bool? isRewatched,
     int? rewatchCount,
+    int? rewatchPendingIndex,
     int? xpEarned,
     DateTime? addedAt,
     DateTime? updatedAt,
@@ -247,6 +258,7 @@ class CollectionItemModel extends CollectionItemEntity {
           watchStateKnown ?? (watchlist != null ? true : this.watchStateKnown),
       isRewatched: isRewatched ?? this.isRewatched,
       rewatchCount: rewatchCount ?? this.rewatchCount,
+      rewatchPendingIndex: rewatchPendingIndex ?? this.rewatchPendingIndex,
       xpEarned: xpEarned ?? this.xpEarned,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,

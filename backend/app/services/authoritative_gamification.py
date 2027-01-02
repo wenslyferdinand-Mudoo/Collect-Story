@@ -47,11 +47,16 @@ def level_for_xp(total_xp: int) -> int:
     return max(1, total_xp // 150)
 
 
-class ProfileProgressionConflict(HTTPException):
-    """Deliberate reconciliation gate, distinct from account deletion."""
+class ProfileReconciliationConflict(HTTPException):
+    """Deliberate profile-reconciliation gate, distinct from account deletion."""
 
+    def __init__(self, detail: str):
+        super().__init__(status_code=409, detail=detail)
+
+
+class ProfileProgressionConflict(ProfileReconciliationConflict):
     def __init__(self):
-        super().__init__(status_code=409, detail="Profile progression requires reconciliation")
+        super().__init__("Profile progression requires reconciliation")
 
 
 def profile_counter(data: dict, field: str, default=None, *, minimum: int = 0) -> int:
@@ -337,12 +342,12 @@ def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
     """Calculate streak and preserved preferences from the transaction snapshot."""
     preferences = data.get("preferences", {})
     if not isinstance(preferences, dict):
-        raise HTTPException(status_code=409, detail="Profile preferences require reconciliation")
+        raise ProfileReconciliationConflict("Profile preferences require reconciliation")
     timezone_name = preferences.get("timezone", "UTC")
     try:
         user_tz = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, TypeError, ValueError):
-        raise HTTPException(status_code=409, detail="Profile preferences require reconciliation") from None
+        raise ProfileReconciliationConflict("Profile preferences require reconciliation") from None
     timezone_changed = preferences.get("timezone") != timezone_name
     if timezone_changed:
         preferences = {**preferences, "timezone": timezone_name}
@@ -358,18 +363,18 @@ def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
             if last.tzinfo is None:
                 raise ValueError("legacy date has no timezone")
         except ValueError:
-            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation") from None
+            raise ProfileReconciliationConflict("Profile activity requires reconciliation") from None
     if last is not None and not isinstance(last, datetime):
-        raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+        raise ProfileReconciliationConflict("Profile activity requires reconciliation")
     if last is None and previous_streak:
-        raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+        raise ProfileReconciliationConflict("Profile activity requires reconciliation")
     if isinstance(last, datetime):
         if last.tzinfo is None:
             last = last.replace(tzinfo=timezone.utc)
         last_day = last.astimezone(user_tz).date()
         difference = (today - last_day).days
         if difference < 0:
-            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+            raise ProfileReconciliationConflict("Profile activity requires reconciliation")
         if difference == 0:
             update = {"preferences": preferences} if timezone_changed else {}
             return update, {

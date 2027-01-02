@@ -874,3 +874,14 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Couverture Flutter | 60,43 % des lignes instrumentées (83 fichiers) |
 | Règles | 25/25 précédentes |
 | Collection multi-transactions, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BY : confirmation et reprise de collection
+| Contrôle | Statut |
+|---|---|
+| Écriture confirmée mais progression ambiguë, rewatch en attente perdu | Défauts reproduits/corrigés |
+| POST/PUT idempotents, compteurs et ledger de récompense | VALIDÉ Firestore démo |
+| Marqueur serveur en cache propriétaire, absence payload client | VALIDÉ Flutter |
+| Backend | 294/294 ; CLI0, lint0, couverture instructions 83,97 % |
+| Flutter | 251/251 ; analyse CI0, 198 infos historiques |
+| Règles | 25/25 précédentes |
+| Résultats réseau indéterminés, appareil, CI/production | NON VÉRIFIÉ |

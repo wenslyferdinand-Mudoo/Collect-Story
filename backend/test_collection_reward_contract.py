@@ -235,3 +235,31 @@ def test_prior_legacy_xp_ledger_is_preserved(qa):
     assert transition.json()["gamification"]["awardedXp"] == 10
     assert user.data["totalAnime"] == 1
     assert profile_event(user, "collection_item", "anime_12").to_dict()["awardedXp"] == 10
+
+
+def test_partial_collection_does_not_mask_account_deletion(monkeypatch):
+    from fastapi import HTTPException
+    import pytest
+    from app.api.v1.endpoints import collections
+
+    def deletion(*args):
+        raise HTTPException(status_code=409, detail="Account deletion in progress")
+
+    monkeypatch.setattr(collections, "_award_collection_progression", deletion)
+    with pytest.raises(HTTPException) as error:
+        collections._saved_item_progression("synthetic", "movie_42", {"watchlist": False})
+    assert error.value.status_code == 409
+    assert error.value.detail == "Account deletion in progress"
+
+
+def test_unresolved_saved_rewatch_marker_is_not_reported_confirmed(monkeypatch):
+    from app.api.v1.endpoints import collections
+
+    monkeypatch.setattr(collections, "_award_pending_rewatch", lambda *args: {})
+    monkeypatch.setattr(collections, "_award_collection_progression",
+                        lambda *args: {"gamification": None, "new_badges": []})
+    result = collections._saved_item_progression(
+        "synthetic", "movie_42", {"watchlist": False, "rewatchCount": 1, "rewatchPendingIndex": 1},
+    )
+    assert result["progression_status"] == "retry_pending"
+    assert result["rewatchPendingIndex"] == 1

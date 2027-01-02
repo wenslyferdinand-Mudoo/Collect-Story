@@ -5,6 +5,7 @@ User collection management
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
+import logging
 import httpx
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
@@ -16,10 +17,12 @@ from app.services.authoritative_gamification import (
     award_verified_event,
     check_and_unlock_badges,
     record_activity,
+    ProfileReconciliationConflict,
 
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # The live Flutter collection computes metrics from its own confirmed snapshot.
 # This legacy aggregate endpoint must never read an unbounded collection or
@@ -73,6 +76,35 @@ def _award_pending_rewatch(user_id: str, item_id: str, saved: dict) -> dict:
         require_watched_collection=True, collection_item_id=item_id, rewatch_index=index,
     )
     return {f"rewatch{index}XpAwarded": True} if event is not None else {}
+
+
+def _saved_item_progression(user_id: str, item_id: str, saved: dict) -> dict:
+    """A confirmed collection mutation is distinct from its secondary rewards."""
+    markers = {}
+    progression = {"gamification": None, "new_badges": []}
+    progression_status = "confirmed"
+    try:
+        markers = _award_pending_rewatch(user_id, item_id, saved)
+        progression = _award_collection_progression(user_id, item_id, saved)
+    except ProfileReconciliationConflict:
+        progression_status = "reconciliation_required"
+        logger.warning("collection_progression_reconciliation_required")
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        progression_status = "retry_pending"
+        logger.warning("collection_progression_retry_pending")
+
+    result = {**saved, **markers, **progression, "progression_status": progression_status}
+    pending = saved.get("rewatchPendingIndex")
+    if type(pending) is int and markers.get(f"rewatch{pending}XpAwarded") is True:
+        # The reward transaction cleared this marker: do not return a stale
+        # pending index in the mutation response.
+        result.pop("rewatchPendingIndex", None)
+    elif pending is not None and progression_status == "confirmed":
+        # A stale eligibility snapshot is not proof the pending reward finished.
+        result["progression_status"] = "retry_pending"
+    return result
 
 
 def _validate_tags(value):
@@ -230,8 +262,7 @@ async def add_to_collection(
             raise HTTPException(status_code=409, detail="Collection identity conflict")
         # A retry may repair a missing reward, but never applies metadata or a
         # requested watch state that was not persisted. Use PUT to change state.
-        progression = await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, existing)
-        return {**existing, **progression}
+        return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, existing)
 
     collection_data = {
         "contentId": item.content_id,
@@ -254,7 +285,7 @@ async def add_to_collection(
 
     # The create helper can return a competing request's already-saved item.
     # Always use its actual state, not the incoming item's requested state.
-    return {**result, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result))}
+    return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, result)
 
 
 @router.get("/items/{item_id}")
@@ -318,9 +349,7 @@ async def update_collection_item(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # The pending marker was written transactionally with the increment. A
     # retry can resume an interrupted award, but a watchlist never grants XP.
-    markers = await run_in_threadpool(_award_pending_rewatch, current_user["id"], item_id, result)
-    progression = await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result)
-    return {**result, **markers, **progression}
+    return await run_in_threadpool(_saved_item_progression, current_user["id"], item_id, result)
 
 
 @router.delete("/items/{item_id}")

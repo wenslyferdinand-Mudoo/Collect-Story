@@ -184,3 +184,51 @@ def test_rewatch_retry_recovers_interrupted_pending_reward(emulator, monkeypatch
     assert _run_http(uid, "PUT", "/items/anime_42", {"rewatchCount": 1}).status_code == 200
     assert user.get().to_dict()["totalXp"] == before + 5
     assert "rewatchPendingIndex" not in item_ref.get().to_dict()
+
+
+def test_saved_collection_reports_progression_reconciliation_and_retry(emulator):
+    user, _ = emulator
+    uid = user.id
+    user.set({"totalXp": "legacy-unknown"}, merge=True)
+    result = _run_http(uid, "POST", "/items", payload("anime", "42", False))
+    assert result.status_code == 200, result.text
+    assert result.json()["id"] == "anime_42"
+    assert result.json()["progression_status"] == "reconciliation_required"
+    assert result.json()["gamification"] is None
+    assert user.collection("collection").document("anime_42").get().exists
+    assert list(user.collection("xpHistory").stream()) == []
+    assert user.get().to_dict()["totalXp"] == "legacy-unknown"
+    # Explicit synthetic repair; never automatic.
+    user.set({"totalXp": 0}, merge=True)
+    retry = _run_http(uid, "PUT", "/items/anime_42", {"watchlist": False})
+    assert retry.status_code == 200
+    assert retry.json()["progression_status"] == "confirmed"
+    assert retry.json()["gamification"]["awardedXp"] == 12
+    profile = user.get().to_dict()
+    assert profile["totalXp"] == 12 + 10 + 15
+    repeated = _run_http(uid, "PUT", "/items/anime_42", {"watchlist": False})
+    assert repeated.status_code == 200
+    assert user.get().to_dict()["totalXp"] == profile["totalXp"]
+
+
+def test_pending_rewatch_is_not_lost_or_rewarded_twice(emulator):
+    user, _ = emulator
+    uid = user.id
+    assert _run_http(uid, "POST", "/items", payload("anime", "42", False)).status_code == 200
+    before = user.get().to_dict()["totalXp"]
+    user.set({"totalXp": "legacy-unknown"}, merge=True)
+    result = _run_http(uid, "PUT", "/items/anime_42", {"rewatchCount": 1})
+    assert result.status_code == 200, result.text
+    assert result.json()["progression_status"] == "reconciliation_required"
+    assert result.json()["rewatchPendingIndex"] == 1
+    assert result.json()["rewatchCount"] == 1
+    user.set({"totalXp": before}, merge=True)
+    retry = _run_http(uid, "PUT", "/items/anime_42", {"rewatchCount": 1})
+    assert retry.status_code == 200
+    assert retry.json()["progression_status"] == "confirmed"
+    assert "rewatchPendingIndex" not in retry.json()
+    assert retry.json()["rewatchCount"] == 1
+    assert user.get().to_dict()["totalXp"] == before + rewards.REWATCH_XP
+    again = _run_http(uid, "PUT", "/items/anime_42", {"rewatchCount": 1})
+    assert again.status_code == 200
+    assert user.get().to_dict()["totalXp"] == before + rewards.REWATCH_XP

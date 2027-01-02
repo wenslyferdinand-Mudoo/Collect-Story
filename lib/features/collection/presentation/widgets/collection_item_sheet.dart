@@ -149,7 +149,9 @@ Future<void> showCollectionItemActions(
               if (item.isDeclaredWatched)
                 _ActionRow(
                   icon: Icons.replay,
-                  title: 'Enregistrer un rewatch',
+                  title: item.hasPendingRewatch
+                      ? 'Reprendre la récompense'
+                      : 'Enregistrer un rewatch',
                   accent: context.palette.accentBlue,
                   onTap: () {
                     Navigator.of(sheetContext).pop();

@@ -10,6 +10,9 @@ import '../../data/services/gamification_engine.dart';
 import '../../domain/entities/collection_item_entity.dart';
 import 'auth_provider.dart';
 
+const collectionProgressionPendingMessage =
+    'Titre enregistré. Progression en attente de vérification.';
+
 // Collection state
 class CollectionState {
   const CollectionState({
@@ -339,6 +342,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   Future<void> _commitItems(
     List<CollectionItemEntity> items, {
     bool completeSnapshot = false,
+    String? progressionWarning,
   }) async {
     _requireActive();
     final revision = ++_collectionRevision;
@@ -348,7 +352,10 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       totalCount: items.length,
       favorites: items.where((item) => item.isFavorite).toList(growable: false),
       isLoading: false,
-      error: null,
+      error: progressionWarning ??
+          (items.any((item) => item.hasPendingRewatch)
+              ? collectionProgressionPendingMessage
+              : null),
       hasCompleteSnapshot: complete,
       isStale: completeSnapshot ? false : state.isStale || !complete,
     );
@@ -546,6 +553,13 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     return item;
   }
 
+  String? _progressionWarning(Response<Map<String, dynamic>> response) {
+    final status = response.data?['progression_status'];
+    return status != null && status != 'confirmed'
+        ? collectionProgressionPendingMessage
+        : null;
+  }
+
   CollectionItemEntity _findItem(String id) {
     final item = state.items.where((item) => item.id == id).firstOrNull;
     if (item == null) {
@@ -564,7 +578,10 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
             .addToCollection(CollectionItemModel.fromEntity(item).toJson());
         _requireActive();
         final created = _confirmedItem(response, item, creating: true);
-        await _commitItems(_dedupe([...state.items, created]));
+        await _commitItems(
+          _dedupe([...state.items, created]),
+          progressionWarning: _progressionWarning(response),
+        );
       });
 
   Future<void> removeFromCollection(String id) => _mutate(() async {
@@ -591,11 +608,14 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
                 (!updated.watchStateKnown ||
                     updated.watchlist != changes['watchlist'])) ||
             (changes.containsKey('isFavorite') &&
-                updated.isFavorite != changes['isFavorite'])) {
+                updated.isFavorite != changes['isFavorite']) ||
+            (changes.containsKey('rewatchCount') &&
+                updated.rewatchCount != changes['rewatchCount'])) {
           throw StateError('Modification non confirmée.');
         }
         await _commitItems(
           state.items.map((item) => item.id == id ? updated : item).toList(),
+          progressionWarning: _progressionWarning(response),
         );
       });
 
@@ -618,7 +638,9 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
         }
         return {
           'isRewatched': true,
-          'rewatchCount': (item.rewatchCount ?? 0) + 1,
+          'rewatchCount': item.hasPendingRewatch
+              ? item.rewatchPendingIndex!
+              : (item.rewatchCount ?? 0) + 1,
         };
       });
 

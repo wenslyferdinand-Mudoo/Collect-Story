@@ -146,9 +146,12 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              _isEdit
-                  ? '«${widget.content.title}» mis à jour ! 🎉'
-                  : '«${widget.content.title}» ajouté à ta collection ! 🎉',
+              ref.read(collectionProvider).error ==
+                  collectionProgressionPendingMessage
+                  ? collectionProgressionPendingMessage
+                  : _isEdit
+                      ? '«${widget.content.title}» mis à jour ! 🎉'
+                      : '«${widget.content.title}» ajouté à ta collection ! 🎉',
             ),
             backgroundColor: context.palette.primary,
             behavior: SnackBarBehavior.floating,
