@@ -399,3 +399,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Compte changé, autre UID, progression préservée | VALIDÉ tests synthétiques |
 | Suite backend / Flutter | 135/135 backend démo ; 126/126 Flutter ; analyse 0 erreur/avertissement |
 | Catalogue quiz, CI, appareil et production | NON VÉRIFIÉ / lot suivant |
+
+### 2027-01-02 — Lot Z : catalogue et résultat des quiz
+| Contrôle | Statut |
+|---|---|
+| Collision ID/type et UID attendu des API | Défauts reproduits puis corrigés |
+| Historique isolé, compte changé et soumission tardive | VALIDÉ tests synthétiques / widget |
+| Liste blanche questions, correction après soumission, rejeu immuable | VALIDÉ tests backend |
+| Suite backend / Flutter | 136/136 backend démo ; 130/130 Flutter ; analyse 0 erreur/avertissement |
+| Seeds historiques, charge, CI, appareil et production | NON VÉRIFIÉ |

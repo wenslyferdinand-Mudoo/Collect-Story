@@ -53,7 +53,7 @@ async def get_available_quizzes(current_user: dict = Depends(get_current_firebas
             "estimated_minutes": data.get("estimated_minutes"),
             "tmdb_id": data.get("tmdb_id"),
         })
-    return {"quizzes": quizzes}
+    return {"userId": current_user["id"], "quizzes": quizzes}
 
 
 @router.get("/history")
@@ -77,7 +77,7 @@ async def get_quiz_history(current_user: dict = Depends(get_current_firebase_use
             "max_combo": data.get("maxCombo", 0),
             "completed_at": data.get("completedAt"),
         })
-    return {"attempts": attempts}
+    return {"userId": current_user["id"], "attempts": attempts}
 
 
 @router.get("/{quiz_id}")
@@ -86,15 +86,27 @@ async def get_quiz(quiz_id: str, current_user: dict = Depends(get_current_fireba
     if not snapshot.exists:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
     data = snapshot.to_dict() or {}
+    raw_questions = data.get("questions")
+    if not isinstance(raw_questions, list) or not 1 <= len(raw_questions) <= 100:
+        raise HTTPException(status_code=422, detail="Quiz is unavailable")
     questions = []
-    for question in data.get("questions", []):
-        if isinstance(question, dict):
-            questions.append({
-                key: value
-                for key, value in question.items()
-                if key != "correct_answer"
-            })
+    for question in raw_questions:
+        if not isinstance(question, dict):
+            raise HTTPException(status_code=422, detail="Quiz is unavailable")
+        options = question.get("options")
+        answer = question.get("correct_answer")
+        if (not isinstance(question.get("question"), str)
+                or not question["question"].strip()
+                or not isinstance(options, list) or not options
+                or not all(isinstance(option, str) and option.strip() for option in options)
+                or type(answer) is not int or not 0 <= answer < len(options)):
+            raise HTTPException(status_code=422, detail="Quiz is unavailable")
+        questions.append({
+            key: question[key] for key in ("id", "question", "options", "type", "difficulty")
+            if key == "options" or isinstance(question.get(key), str)
+        })
     return {
+        "userId": current_user["id"],
         "id": snapshot.id,
         "title": data.get("title"),
         "description": data.get("description"),
@@ -134,4 +146,4 @@ async def submit_quiz(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Quiz not found")
-    return {**result, "time_taken": submission.time_taken}
+    return {**result, "userId": current_user["id"], "time_taken": submission.time_taken}

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../data/services/gamification_engine.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../providers/quiz_catalog_provider.dart';
 
@@ -19,9 +19,11 @@ class QuizScreen extends ConsumerStatefulWidget {
     super.key,
     required this.contentId,
     this.quiz,
+    this.contentType,
   });
 
   final String contentId;
+  final String? contentType;
 
   /// Catalog entry forwarded by the hub (skips the lookup).
   final Map<String, dynamic>? quiz;
@@ -31,7 +33,12 @@ class QuizScreen extends ConsumerStatefulWidget {
 }
 
 class _QuizScreenState extends ConsumerState<QuizScreen> {
-  final GamificationEngine _gamification = GamificationEngine();
+  String? _owner;
+  bool _invalidated = false;
+  int _loadEpoch = 0;
+  bool get _active => mounted && !_invalidated && _owner != null &&
+      ref.read(authProvider).user?.id == _owner;
+
   Timer? _ticker;
 
   bool _isLoading = true;
@@ -48,6 +55,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   @override
   void initState() {
     super.initState();
+    _owner = ref.read(authProvider).user?.id;
     _loadQuiz();
   }
 
@@ -58,50 +66,69 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   Future<void> _loadQuiz() async {
+    if (!_active) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Compte modifié. Rouvrez le quiz.';
+      });
+      return;
+    }
+    final epoch = ++_loadEpoch;
+    _ticker?.cancel();
     setState(() {
       _isLoading = true;
       _errorMessage = null;
       _result = null;
+      _quizId = null;
+      _questions = [];
+      _answers = [];
     });
     try {
-      // Prefer the catalog entry forwarded by the hub, else look the quiz up
-      // by content_id / TMDB id.
       var meta = widget.quiz;
       if (meta == null) {
-        final catalog = await ref.read(quizCatalogProvider.future);
-        meta = catalog.quizForContent(
+        final catalog = await ref.read(quizCatalogProvider.notifier).load();
+        if (!_active || epoch != _loadEpoch) return;
+        meta = catalog?.quizForContent(
           widget.contentId,
+          contentType: widget.contentType,
           tmdbId: int.tryParse(widget.contentId),
         );
-        if (meta == null) {
-          for (final q in catalog.quizzes) {
-            if (q['content_id'] == 'default') {
-              meta = q;
-              break;
-            }
-          }
-        }
       }
-      if (meta == null) {
-        throw StateError('Aucun quiz disponible pour ce contenu.');
+      if (meta == null || (widget.quiz != null && meta['content_id'] != widget.contentId) ||
+          (widget.contentType != null &&
+           canonicalQuizType(meta['content_type']) != canonicalQuizType(widget.contentType))) {
+        throw StateError('Quiz indisponible.');
+      }
+      final quizId = meta['id'];
+      if (quizId is! String || quizId.isEmpty) {
+        throw StateError('Quiz indisponible.');
       }
 
-      final quizId = meta['id']?.toString();
-      if (quizId == null || quizId.isEmpty) {
-        throw StateError('Identifiant de quiz invalide.');
+      final response = await ref.read(quizApiProvider(_owner!)).getQuizDetails(quizId);
+      if (!_active || epoch != _loadEpoch) return;
+      final details = response.data;
+      if (response.statusCode != 200 || details == null ||
+          details['userId'] != _owner || details['id'] != quizId ||
+          details['content_id'] != meta['content_id'] ||
+          canonicalQuizType(details['content_type']) != canonicalQuizType(meta['content_type'])) {
+        throw StateError('Quiz non confirmé.');
       }
-
-      final details = await _gamification.getQuizDetails(quizId);
       final rawQuestions = details['questions'];
-      if (rawQuestions is! List || rawQuestions.isEmpty) {
-        throw StateError('Ce quiz ne contient aucune question.');
+      if (rawQuestions is! List || rawQuestions.isEmpty ||
+          rawQuestions.length > 100 || details['total_questions'] != rawQuestions.length) {
+        throw StateError('Quiz indisponible.');
       }
-      final questions = rawQuestions
-          .whereType<Map<dynamic, dynamic>>()
-          .map(Map<String, dynamic>.from)
-          .toList(growable: false);
+      final questions = <Map<String, dynamic>>[];
+      for (final raw in rawQuestions) {
+        if (raw is! Map || raw['question'] is! String ||
+            (raw['question'] as String).trim().isEmpty ||
+            raw['options'] is! List || (raw['options'] as List).isEmpty ||
+            (raw['options'] as List).any((option) => option is! String || option.trim().isEmpty)) {
+          throw StateError('Quiz indisponible.');
+        }
+        questions.add(Map<String, dynamic>.from(raw));
+      }
 
-      if (!mounted) return;
       setState(() {
         _quizId = quizId;
         _quizTitle = details['title']?.toString() ?? 'Quiz';
@@ -111,21 +138,21 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         _elapsedSeconds = 0;
         _isLoading = false;
       });
-      _ticker?.cancel();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() => _elapsedSeconds++);
+        if (_active) setState(() => _elapsedSeconds++);
       });
-    } catch (error) {
-      if (!mounted) return;
+    } catch (_) {
+      if (!_active || epoch != _loadEpoch) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = error.toString();
+        _errorMessage = 'Impossible de charger ce quiz.';
       });
     }
   }
 
   Future<void> _nextOrSubmit() async {
-    if (_answers[_currentQuestion] == null || _isSubmitting) return;
+    if (!_active || _answers.isEmpty ||
+        _answers[_currentQuestion] == null || _isSubmitting) return;
     if (_currentQuestion < _questions.length - 1) {
       setState(() => _currentQuestion++);
       return;
@@ -135,28 +162,60 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   Future<void> _submitQuiz() async {
     final quizId = _quizId;
-    if (quizId == null || _answers.any((answer) => answer == null)) return;
+    if (!_active || _isSubmitting || quizId == null ||
+        _answers.isEmpty || _answers.any((answer) => answer == null)) return;
 
     setState(() => _isSubmitting = true);
     try {
-      final result = await _gamification.onQuizCompleted(
+      final response = await ref.read(quizApiProvider(_owner!)).submitQuiz(
         quizId: quizId,
-        answers: _answers.cast<int>(),
-        timeTaken: _elapsedSeconds,
+        answers: List<int>.from(_answers.cast<int>()),
+        timeTaken: _elapsedSeconds.clamp(0, 86400),
       );
+      if (!_active) return;
+      final result = response.data;
+      if (response.statusCode != 200 || result == null ||
+          result['userId'] != _owner || result['quiz_id'] != quizId ||
+          result['score'] is! int || (result['score'] as int) < 0 ||
+          (result['score'] as int) > 100 || result['total_questions'] is! int ||
+          result['correct_answers'] is! int || result['xp_earned'] is! int ||
+          (result['correct_answers'] as int) < 0 ||
+          (result['correct_answers'] as int) > (result['total_questions'] as int) ||
+          (result['total_questions'] as int) <= 0 ||
+          (result['xp_earned'] as int) < 0 ||
+          result['already_completed'] is! bool) {
+        throw StateError('Résultat non confirmé.');
+      }
+      if (result['already_completed'] == false) {
+        final corrections = result['question_results'];
+        if (result['total_questions'] != _questions.length ||
+            corrections is! List || corrections.length != _questions.length) {
+          throw StateError('Correction non confirmée.');
+        }
+        for (var i = 0; i < corrections.length; i++) {
+          final correction = corrections[i];
+          if (correction is! Map || correction['index'] != i ||
+              correction['correct'] is! bool || correction['correct_answer'] is! int ||
+              (correction['correct_answer'] as int) < 0 ||
+              (correction['correct_answer'] as int) >= (_questions[i]['options'] as List).length ||
+              correction['correct'] != (_answers[i] == correction['correct_answer'])) {
+            throw StateError('Correction non confirmée.');
+          }
+        }
+      }
       _ticker?.cancel();
-      ref.read(gamificationProvider.notifier).refresh();
-      ref.read(quizCatalogProvider.notifier).refresh();
-      if (!mounted) return;
+      unawaited(ref.read(gamificationProvider.notifier).refresh());
+      unawaited(ref.read(quizCatalogProvider.notifier).refresh());
       setState(() {
         _result = result;
         _isSubmitting = false;
       });
-    } catch (error) {
-      if (!mounted) return;
+    } catch (_) {
+      if (!_active) return;
+      _ticker?.cancel();
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Impossible de valider le quiz : $error';
+        _errorMessage = 'Impossible de confirmer le résultat du quiz.';
       });
     }
   }
@@ -170,6 +229,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authProvider.select((auth) => auth.user?.id), (_, owner) {
+      if (owner != _owner && !_invalidated) {
+        _invalidated = true;
+        _ticker?.cancel();
+        setState(() {
+          _isLoading = false;
+          _isSubmitting = false;
+          _errorMessage = 'Compte modifié. Rouvrez le quiz.';
+          _quizTitle = 'Quiz';
+          _quizId = null;
+          _result = null;
+          _questions = [];
+          _answers = [];
+        });
+      }
+    });
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
@@ -198,7 +273,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: _loadQuiz,
+                onPressed: _invalidated ? null : _loadQuiz,
                 child: const Text('Réessayer'),
               ),
             ],
@@ -450,6 +525,7 @@ class _QuizResultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final previous = result['already_completed'] == true;
     final score = (result['score'] as num?)?.toInt() ?? 0;
     final correct = (result['correct_answers'] as num?)?.toInt() ?? 0;
     final total = (result['total_questions'] as num?)?.toInt() ??
@@ -494,6 +570,8 @@ class _QuizResultView extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
               ),
+              if (previous)
+                const Text('Résultat enregistré précédemment. Aucun XP supplémentaire.'),
               const SizedBox(height: 16),
               SizedBox(
                 width: 136,
@@ -533,7 +611,7 @@ class _QuizResultView extends StatelessWidget {
               Row(
                 children: [
                   _Kpi(label: 'Réponses', value: '$correct/$total'),
-                  _Kpi(
+                  if (!previous) _Kpi(
                       label: 'Temps',
                       value: _QuizScreenState._formatDuration(timeTaken)),
                   _Kpi(label: 'Série max', value: 'x$maxCombo'),
@@ -563,7 +641,7 @@ class _QuizResultView extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '+$xpEarned XP',
+                    previous ? '$xpEarned XP déjà acquis' : '+$xpEarned XP',
                     style: TextStyle(
                       color: context.palette.accentGold,
                       fontSize: 16,
@@ -606,6 +684,7 @@ class _QuizResultView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
+        if (!previous) ...[
         Text(
           'Correction détaillée',
           style: TextStyle(
@@ -638,7 +717,7 @@ class _QuizResultView extends StatelessWidget {
                       correctIndex < options.length
                   ? options[correctIndex]
                   : '';
-              final explanation = q['explanation']?.toString() ?? '';
+              final explanation = qResult['explanation'] is String ? qResult['explanation'] as String : '';
               final statusColor =
                   isCorrect ? context.palette.accentGreen : context.palette.primary;
 
@@ -744,6 +823,7 @@ class _QuizResultView extends StatelessWidget {
             }),
           ),
         ),
+        ],
         const SizedBox(height: 18),
         Row(
           children: [

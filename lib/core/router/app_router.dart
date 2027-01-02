@@ -243,7 +243,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final quiz = state.extra is Map<String, dynamic>
               ? state.extra as Map<String, dynamic>
               : null;
-          return QuizScreen(contentId: contentId, quiz: quiz);
+          return QuizScreen(contentId: contentId, quiz: quiz, contentType: state.uri.queryParameters['type']);
         },
       ),
 

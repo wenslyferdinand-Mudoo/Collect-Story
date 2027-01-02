@@ -136,7 +136,7 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
     client = FakeClient()
     client.collection("quizzes").document("quiz-1").set({
         "questions": [
-            {"options": ["a", "b"], "correct_answer": 1},
+            {"options": ["a", "b"], "correct_answer": 1, "explanation": "Synthetic explanation"},
             {"options": ["c", "d"], "correct_answer": 0},
         ]
     })
@@ -149,6 +149,9 @@ def test_quiz_score_is_recomputed_and_completion_is_idempotent(monkeypatch):
     assert result["score"] == 100
     assert result["correct_answers"] == 2
     assert repeated["score"] == 100
+    assert result["already_completed"] is False
+    assert result["question_results"][0]["explanation"] == "Synthetic explanation"
+    assert repeated["already_completed"] is True
     event = client.collection("users").document("alice").collection("xpHistory").document(
         gamification.event_document_id("quiz_completion", "quiz-1"),
     ).get().to_dict()

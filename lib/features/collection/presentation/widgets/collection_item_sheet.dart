@@ -234,26 +234,49 @@ class _ActionRow extends StatelessWidget {
 
 /// « Lancer le Quiz » — affiche un SnackBar si aucun quiz n'existe pour
 /// ce contenu.
-class _QuizActionRow extends ConsumerWidget {
+class _QuizActionRow extends ConsumerStatefulWidget {
   const _QuizActionRow({required this.item});
 
   final CollectionItemEntity item;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_QuizActionRow> createState() => _QuizActionRowState();
+}
+
+class _QuizActionRowState extends ConsumerState<_QuizActionRow> {
+  bool _opening = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     return _ActionRow(
       icon: Icons.quiz_outlined,
-      title: 'Lancer le Quiz',
+      title: _opening ? 'Chargement du quiz…' : 'Lancer le Quiz',
       accent: context.palette.primary,
-      onTap: () {
-        Navigator.of(context).pop();
-        final catalog = ref.read(quizCatalogProvider).valueOrNull;
-        final quiz = catalog?.quizForContent(
+      onTap: () async {
+        if (_opening) return;
+        setState(() => _opening = true);
+        final route = ModalRoute.of(context);
+        final router = GoRouter.of(context);
+        final messenger = ScaffoldMessenger.of(context);
+        final catalog = await ref.read(quizCatalogProvider.notifier).load();
+        if (!context.mounted || route?.isCurrent != true) return;
+        setState(() => _opening = false);
+        if (catalog == null) {
+          messenger.showSnackBar(const SnackBar(
+            content: Text('Catalogue des quiz indisponible. Réessayez.'),
+            behavior: SnackBarBehavior.floating,
+          ));
+          return;
+        }
+        final quiz = catalog.quizForContent(
           item.contentId,
+          contentType: item.contentType,
           tmdbId: int.tryParse(item.contentId),
         );
+        Navigator.of(context).pop();
         if (quiz == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             const SnackBar(
               content: Text('Aucun quiz disponible pour ce contenu.'),
               behavior: SnackBarBehavior.floating,
@@ -261,8 +284,8 @@ class _QuizActionRow extends ConsumerWidget {
           );
           return;
         }
-        context.push(
-          '/quiz/${quiz['content_id'] ?? item.contentId}',
+        router.push(
+          '/quiz/${Uri.encodeComponent(quiz['content_id']?.toString() ?? item.contentId)}?type=${Uri.encodeQueryComponent(item.contentType)}',
           extra: quiz,
         );
       },

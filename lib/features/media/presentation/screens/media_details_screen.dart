@@ -576,13 +576,14 @@ class _QuizEntry extends ConsumerWidget {
     final catalogAsync = ref.watch(quizCatalogProvider);
     final quiz = catalogAsync.valueOrNull?.quizForContent(
       media.id,
+      contentType: media.type,
       tmdbId: int.tryParse(media.id),
     );
     if (quiz == null) return const SizedBox.shrink();
 
     return GestureDetector(
       onTap: () => context.push(
-        '/quiz/${quiz['content_id'] ?? media.id}',
+        '/quiz/${Uri.encodeComponent(quiz['content_id']?.toString() ?? media.id)}?type=${Uri.encodeQueryComponent(media.type)}',
         extra: quiz,
       ),
       child: Container(

@@ -78,7 +78,11 @@ def _score_quiz(quiz: dict, answers: list[int]) -> dict:
             max_combo = max(max_combo, combo)
         else:
             combo = 0
-        question_results.append({"index": index, "correct": is_correct, "correct_answer": expected})
+        correction = {"index": index, "correct": is_correct, "correct_answer": expected}
+        explanation = question.get("explanation")
+        if isinstance(explanation, str) and explanation.strip():
+            correction["explanation"] = explanation
+        question_results.append(correction)
     total = len(questions)
     return {
         "score": round(correct * 100 / total),
@@ -476,6 +480,7 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     badges = check_and_unlock_badges(uid)
     result = {
         "quiz_id": quiz_id,
+        "already_completed": not first_completion,
         "score": stored.get("score"),
         "correct_answers": stored.get("correctAnswers"),
         "total_questions": stored.get("totalQuestions"),

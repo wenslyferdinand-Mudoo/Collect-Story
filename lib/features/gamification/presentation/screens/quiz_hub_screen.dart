@@ -166,7 +166,7 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                         bestScore:
                             catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
                         onTap: () => context.push(
-                          '/quiz/${quiz['content_id']}',
+                          '/quiz/${Uri.encodeComponent(quiz['content_id'].toString())}?type=${Uri.encodeQueryComponent(quiz['content_type'].toString())}',
                           extra: quiz,
                         ),
                       ),
