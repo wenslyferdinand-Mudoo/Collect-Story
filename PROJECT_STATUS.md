@@ -702,3 +702,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 218/218 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Appareil, APK, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BH : export privé
+| Contrôle | Statut |
+|---|---|
+| Export partiel et partage sans confirmation | Défauts reproduits/corrigés |
+| UID, annulation, confidentialité et snapshot stale | VALIDÉ widgets et JSON synthétiques |
+| Flutter | 224/224 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Partage natif réel, appareil, APK, CI/production | NON VÉRIFIÉ |

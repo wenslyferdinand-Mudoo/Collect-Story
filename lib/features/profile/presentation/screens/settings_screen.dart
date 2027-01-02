@@ -13,6 +13,7 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../discovery/presentation/providers/search_history_provider.dart';
 import '../../../premium/presentation/providers/premium_provider.dart';
+import '../models/collection_backup.dart';
 import 'sub/language_settings_screen.dart';
 import 'sub/notifications_settings_screen.dart';
 import 'sub/privacy_settings_screen.dart';
@@ -106,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsTile(
             icon: Icons.download_outlined,
             title: 'Exporter la sauvegarde (JSON)',
-            subtitle: 'Collection, progression et préférences',
+            subtitle: 'Collection complète et préférences',
             onTap: () => _shareBackup(context, ref),
           ),
           _SettingsTile(
@@ -534,66 +535,94 @@ Future<void> _confirmDeleteAccount(
 
 // ─── Backup (parité Kotlin onExportJson / share backup) ───────────────────
 
-String _buildBackupJson(WidgetRef ref) {
-  final user = ref.read(authProvider).user;
-  final items = ref.read(collectionProvider).items;
-  final theme = ref.read(themeModeProvider).name;
-  final language = ref.read(languageProvider);
-  final payload = {
-    'app': 'collect-story',
-    'version': AppConstants.version,
-    'exportedAt': DateTime.now().toIso8601String(),
-    'user': {'email': user?.email, 'displayName': user?.displayName},
-    'preferences': {'themeMode': theme, 'language': language},
-    'collection': [
-      for (final i in items)
-        {
-          'contentId': i.contentId,
-          'contentType': i.contentType,
-          'title': i.title,
-          'posterPath': i.posterPath,
-          'rating': i.rating,
-          'memoryTag': i.memoryTag,
-          'review': i.review,
-          'recommendations': i.recommendations,
-          'isFavorite': i.isFavorite,
-          'watchlist': i.watchStateKnown ? i.watchlist : null,
-          'isRewatched': i.isRewatched,
-          'rewatchCount': i.rewatchCount,
-          'quizCompleted': i.quizCompleted,
-          'quizScore': i.quizScore,
-          'addedAt': i.addedAt?.toIso8601String(),
-          'watchedDate': i.watchedDate?.toIso8601String(),
-        },
-    ],
-  };
-  return const JsonEncoder.withIndent('  ').convert(payload);
-}
-
-Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
-  try {
-    final json = _buildBackupJson(ref);
-    final stamp =
-        DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+/// Native sharing is invoked only after the owner confirms the private file.
+final backupShareProvider =
+    Provider<Future<bool> Function(String, String)>((ref) {
+  return (json, filename) async {
     final file = XFile.fromData(
       utf8.encode(json),
-      name: 'collect-story-backup-$stamp.json',
+      name: filename,
       mimeType: 'application/json',
     );
     final result = await SharePlus.instance.share(
-      ShareParams(files: [file], subject: 'Sauvegarde Collect Story'),
+      ShareParams(
+        files: [file],
+        fileNameOverrides: [filename],
+        subject: 'Sauvegarde Collect Story',
+      ),
     );
-    if (context.mounted && result.status == ShareResultStatus.success) {
+    return result.status == ShareResultStatus.success;
+  };
+});
+
+Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
+  final expectedUid = ref.read(authProvider).user?.id;
+  try {
+    validateCollectionBackup(
+      expectedUid: expectedUid,
+      user: ref.read(authProvider).user,
+      collection: ref.read(collectionProvider),
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Exporter une copie privée ?'),
+        content: const Text(
+          'Le fichier JSON contient votre adresse e-mail, vos titres et vos '
+          'notes privées. Conservez-le dans un emplacement sûr. '
+          'Il représente la dernière collection complète disponible, '
+          'qui peut être ancienne hors ligne. Il n’inclut pas '
+          'le registre officiel des XP et de la progression.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Exporter'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || confirmed != true) {
+      return;
+    }
+
+    final now = DateTime.now().toUtc();
+    final json = buildCollectionBackupJson(
+      expectedUid: expectedUid,
+      user: ref.read(authProvider).user,
+      collection: ref.read(collectionProvider),
+      theme: ref.read(themeModeProvider).name,
+      language: ref.read(languageProvider),
+      now: now,
+    );
+    final stamp = now.toIso8601String().replaceAll(':', '-').split('.').first;
+    final shared = await ref.read(backupShareProvider)(
+      json,
+      'collect-story-backup-${stamp}Z.json',
+    );
+    if (context.mounted &&
+        ref.read(authProvider).user?.id == expectedUid &&
+        shared) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Sauvegarde JSON exportée avec succès.'),
         ),
       );
     }
-  } catch (e) {
+  } on CollectionBackupException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Échec de l\'export : $e')),
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Échec de l’export. Réessayez.')),
       );
     }
   }
