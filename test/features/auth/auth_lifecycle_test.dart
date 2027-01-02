@@ -187,6 +187,39 @@ void main() {
     await _flush();
   });
 
+  test('the confirmed server local-day boundary overrides the foreground cooldown', () async {
+    final repo = _Repo();
+    final game = _ControlledGamification();
+    var now = DateTime.utc(2027, 1, 2, 4, 59, 50);
+    final auth = AuthNotifier(repo, gamification: game, activityClock: () => now);
+    addTearDown(auth.dispose);
+    repo.auth.add(_user('b'));
+    await _flush();
+    game.pending[0].complete({
+      'userId': 'b',
+      'next_activity_check_at': '2027-01-02T05:00:00+00:00',
+    });
+    await _flush();
+    now = now.add(const Duration(seconds: 20));
+    auth
+      ..setAppForeground(false)
+      ..setAppForeground(true);
+    expect(game.called, ['b', 'b']);
+    game.pending[1].complete(null);
+    await _flush();
+    auth
+      ..setAppForeground(false)
+      ..setAppForeground(true);
+    expect(game.called, hasLength(2));
+    now = now.add(const Duration(seconds: 31));
+    auth
+      ..setAppForeground(false)
+      ..setAppForeground(true);
+    expect(game.called, hasLength(3));
+    game.pending[2].complete(null);
+    await _flush();
+  });
+
   test('late activity acknowledgement cannot throttle a new account', () async {
     final repo = _Repo();
     final game = _ControlledGamification();
@@ -220,6 +253,10 @@ void main() {
     expect(await engine.onAppOpened(_user('b')), isNull);
     api.data = {'userId': 'b', 'current_streak': 1, 'counted_today': false};
     expect(await engine.onAppOpened(_user('b')), api.data);
+    api.data = {'userId': 'b', 'new_streak': 1, 'counted_today': true};
+    expect(await engine.onAppOpened(_user('b')), api.data);
+    api.data = {'userId': 'b', 'current_streak': 2, 'new_streak': 1, 'counted_today': true};
+    expect(await engine.onAppOpened(_user('b')), isNull);
   });
 
   test('dispose cancels both authentication and profile subscriptions',

@@ -368,6 +368,7 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
     same_local_day = gamification.record_activity("alice")
     assert same_local_day["countedToday"] is True
     assert same_local_day["currentStreak"] == 4
+    assert same_local_day["nextActivityCheckAt"] == "2026-12-12T05:00:00+00:00"
 
     clock["now"] = datetime(2026, 12, 12, 5, 30, tzinfo=timezone.utc)
     monkeypatch.setattr(gamification.firestore, "SERVER_TIMESTAMP", clock["now"])
@@ -375,6 +376,7 @@ def test_streak_uses_iana_timezone_and_counts_once_per_local_day(monkeypatch):
     assert next_local_day["countedToday"] is False
     assert next_local_day["currentStreak"] == 5
     assert next_local_day["longestStreak"] == 6
+    assert next_local_day["nextActivityCheckAt"] == "2026-12-13T05:00:00+00:00"
 
 
 @pytest.mark.asyncio

@@ -9,7 +9,7 @@ from app.core.firebase import get_firestore_client
 from app.services.gamification_service import GamificationService
 from app.services.authoritative_gamification import (
     badge_progress,
-    check_and_unlock_badges,
+    evaluate_badges_after_commit,
     complete_verified_quiz,
     get_xp_history,
     record_activity as record_user_activity,
@@ -79,15 +79,18 @@ async def get_my_streak(current_user: dict = Depends(get_current_firebase_user))
 @router.post("/record-activity")
 async def record_activity(current_user: dict = Depends(get_current_firebase_user)):
     streak = await run_in_threadpool(record_user_activity, current_user["id"])
-    badges = await run_in_threadpool(check_and_unlock_badges, current_user["id"])
+    badges, badge_status = await run_in_threadpool(evaluate_badges_after_commit, current_user["id"])
     return {
         **streak,
         "userId": current_user["id"],
         "previous_streak": streak["previousStreak"],
         "new_streak": streak["currentStreak"],
+        "current_streak": streak["currentStreak"],
         "longest_streak": streak["longestStreak"],
         "counted_today": streak["countedToday"],
+        "next_activity_check_at": streak["nextActivityCheckAt"],
         "new_badges": badges,
+        "badge_status": badge_status,
     }
 
 

@@ -115,3 +115,23 @@ def test_first_verified_reward_creates_complete_profile(qa):
     assert saved["isPremium"] is False
     assert saved["currentStreak"] == 0
     assert http.get("/progression/stats").status_code == 200
+
+
+def test_action_streak_confirmed_even_if_legacy_badges_need_review(qa):
+    ref, http, _ = qa
+    ref.set({"id": ref.id, "totalXp": 0, "currentLevel": 1,
+             "badges": {"legacy": True}, "preferences": {"timezone": "UTC"}})
+    response = http.post("/progression/record-activity")
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["current_streak"] == 1
+    assert data["badge_status"] == "reconciliation_required"
+    assert data["new_badges"] == []
+    assert data["next_activity_check_at"].endswith("+00:00")
+    saved = ref.get().to_dict()
+    assert saved["currentStreak"] == 1
+    assert saved["badges"] == {"legacy": True}
+    retry = http.post("/progression/record-activity")
+    assert retry.status_code == 200
+    assert retry.json()["counted_today"] is True
+    assert ref.get().to_dict() == saved

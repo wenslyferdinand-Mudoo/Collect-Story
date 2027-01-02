@@ -3,7 +3,7 @@
 Only backend code calls these functions. Client-supplied XP amounts, scores and
 badge identifiers are deliberately not accepted by the HTTP API.
 """
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 import logging
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -354,6 +354,9 @@ def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
     if timezone_changed:
         preferences = {**preferences, "timezone": timezone_name}
     today = now.astimezone(user_tz).date()
+    next_activity_check = datetime.combine(
+        today + timedelta(days=1), time.min, tzinfo=user_tz,
+    ).astimezone(timezone.utc).isoformat()
     last = data.get("lastActivityDate")
     if hasattr(last, "to_datetime"):
         last = last.to_datetime()
@@ -385,6 +388,7 @@ def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
                 "newStreak": previous_streak,
                 "longestStreak": longest,
                 "countedToday": True,
+                "nextActivityCheckAt": next_activity_check,
             }
         current = checked_counter_sum(previous_streak, 1) if difference == 1 else 1
     else:
@@ -403,6 +407,7 @@ def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
         "newStreak": current,
         "longestStreak": longest,
         "countedToday": False,
+        "nextActivityCheckAt": next_activity_check,
     }
 
 
@@ -542,6 +547,23 @@ def get_xp_history(uid: str, limit: int = 50):
     return [{"id": doc.id, **(doc.to_dict() or {})} for doc in query.stream()]
 
 
+def evaluate_badges_after_commit(uid: str) -> tuple[list, str]:
+    """Keep a committed activity/result distinct from secondary badge evaluation."""
+    badge_status = "confirmed"
+    try:
+        badges = check_and_unlock_badges(uid)
+    except ProfileProgressionConflict:
+        badge_status, badges = "reconciliation_required", []
+        logger.warning("badge_reconciliation_required")
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            # In particular, never turn a deletion lock into a success.
+            raise
+        badge_status, badges = "retry_pending", []
+        logger.warning("badge_retry_pending")
+    return badges, badge_status
+
+
 def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
     """Persist the first verified result and its reward in one transaction."""
     if (not quiz_id or "/" in quiz_id or len(quiz_id) > 128
@@ -552,18 +574,7 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         return None
     stored = event["quizResult"]
     first_completion = not event.get("alreadyCompleted")
-    badge_status = "confirmed"
-    try:
-        badges = check_and_unlock_badges(uid)
-    except ProfileProgressionConflict:
-        badge_status, badges = "reconciliation_required", []
-        logger.warning("quiz_badge_reconciliation_required")
-    except HTTPException as exc:
-        if exc.status_code != 503:
-            # In particular, never turn a deletion lock into a success.
-            raise
-        badge_status, badges = "retry_pending", []
-        logger.warning("quiz_badge_retry_pending")
+    badges, badge_status = evaluate_badges_after_commit(uid)
     result = {
         "quiz_id": quiz_id,
         "already_completed": not first_completion,

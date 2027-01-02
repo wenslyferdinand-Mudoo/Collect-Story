@@ -22,9 +22,12 @@ class GamificationEngine {
     try {
       final response = await _api.recordActivity();
       final data = response.data;
+      final streak = data?['current_streak'] ?? data?['new_streak'];
       if (response.statusCode != 200 || data == null ||
-          data['userId'] != user.id || data['current_streak'] is! int ||
-          (data['current_streak'] as int) < 0 || data['counted_today'] is! bool) {
+          data['userId'] != user.id || streak is! int || streak < 0 ||
+          (data.containsKey('current_streak') && data.containsKey('new_streak') &&
+              data['current_streak'] != data['new_streak']) ||
+          data['counted_today'] is! bool) {
         return null;
       }
       return data;

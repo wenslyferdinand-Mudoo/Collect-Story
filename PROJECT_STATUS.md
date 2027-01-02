@@ -922,3 +922,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 257/257, analyse CI0, 198 infos historiques |
 | Backend/règles | 310/310 et 25/25 précédentes |
 | Frontière du jour, appareil, CI et production | PARTIELLEMENT VALIDÉ / NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CD : frontière du jour et statut badges/streak
+| Contrôle | Statut |
+|---|---|
+| Repos masquant minuit local, réponse après streak et badges, alias | Défauts reproduits/corrigés |
+| Horloge IANA serveur, transition locale et backoff | VALIDÉ émulateur/synthétique |
+| Backend | 311/311 ; CLI0, lint0 |
+| Flutter | 258/258 ; analyse CI0, 198 infos historiques |
+| Règles | 25/25 précédentes |
+| Appareil, jour local réel, CI/production | NON VÉRIFIÉ |

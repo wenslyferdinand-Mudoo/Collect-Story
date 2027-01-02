@@ -101,6 +101,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Object? _activityInFlight;
   DateTime? _lastActivityAttempt;
   DateTime? _lastActivityConfirmed;
+  DateTime? _nextActivityCheckAt;
 
   StreamSubscription<UserEntity?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _firestoreSub;
@@ -210,6 +211,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _activityInFlight = null;
     _lastActivityAttempt = null;
     _lastActivityConfirmed = null;
+    _nextActivityCheckAt = null;
   }
 
   void setAppForeground(bool foreground) {
@@ -236,9 +238,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _activityOwner = user.id;
     }
     final now = _activityClock();
+    final boundary = _nextActivityCheckAt;
+    final crossedBoundary = boundary != null && !now.isBefore(boundary);
+    final attemptedAfterBoundary = crossedBoundary &&
+        _lastActivityAttempt != null && !_lastActivityAttempt!.isBefore(boundary);
     if (_activityInFlight != null ||
-        _recentActivity(now, _lastActivityAttempt, const Duration(seconds: 30)) ||
-        _recentActivity(now, _lastActivityConfirmed, const Duration(minutes: 15))) {
+        ((!crossedBoundary || attemptedAfterBoundary) &&
+            _recentActivity(now, _lastActivityAttempt, const Duration(seconds: 30))) ||
+        (!crossedBoundary &&
+            _recentActivity(now, _lastActivityConfirmed, const Duration(minutes: 15)))) {
       return;
     }
     final token = Object();
@@ -251,6 +259,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (identical(_activityInFlight, token) && _ownsProfile(epoch, user.id) &&
           confirmation != null) {
         _lastActivityConfirmed = _activityClock();
+        // The server knows the IANA local day. A boundary that happened during
+        // the current request is still useful, but a stale/malformed value
+        // must not disable ordinary throttling.
+        final rawBoundary = confirmation['next_activity_check_at'];
+        final next = rawBoundary is String ? DateTime.tryParse(rawBoundary) : null;
+        _nextActivityCheckAt = next != null && next.isUtc &&
+                next.isAfter(now) && next.difference(now) <= const Duration(hours: 48)
+            ? next
+            : null;
       }
     } catch (_) {
       _logger.w('[Auth] activity notification unavailable');
