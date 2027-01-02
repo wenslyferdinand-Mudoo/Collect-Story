@@ -600,3 +600,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Parcours quiz/résultat clair et sombre 320×640 dp | VALIDÉ widgets |
 | Flutter | 174/174 ; analyse zéro erreur/avertissement |
 | Appareil, APK et CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AV : collection
+| Contrôle | Statut |
+|---|---|
+| Durée inventée, genres fictifs, overflow catégories | Défauts reproduits/corrigés |
+| Durée catalogue films renseignée, note inconnue et filtres | VALIDÉ widgets |
+| Recherche, bascule cartes, écran compact dans deux thèmes | VALIDÉ widgets |
+| Flutter | 177/177 ; analyse zéro erreur/avertissement |
+| Appareil, APK, CI | NON VÉRIFIÉ |

@@ -159,9 +159,9 @@ class _RowAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: Icon(icon, size: 19, color: color),
       onPressed: onPressed,
     );
@@ -196,7 +196,7 @@ class CollectionItemCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 132,
+        width: MediaQuery.textScalerOf(context).scale(16) > 20 ? 208 : 132,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -209,9 +209,10 @@ class CollectionItemCard extends StatelessWidget {
                     right: 2,
                     child: IconButton.filled(
                       tooltip: 'Favori',
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                       style: IconButton.styleFrom(
                         backgroundColor: const Color(0x99000000),
+                        minimumSize: const Size(48, 48),
                       ),
                       icon: Icon(
                         item.isFavorite
@@ -230,9 +231,10 @@ class CollectionItemCard extends StatelessWidget {
                     left: 2,
                     child: IconButton.filled(
                       tooltip: 'Actions',
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                       style: IconButton.styleFrom(
                         backgroundColor: const Color(0x99000000),
+                        minimumSize: const Size(48, 48),
                       ),
                       icon: const Icon(
                         Icons.more_vert,
@@ -248,7 +250,7 @@ class CollectionItemCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               itemTitle(item),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: context.palette.textPrimary,
