@@ -535,3 +535,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | 320 dp, texte x2 clair et sombre, actions sémantiques | VALIDÉ widgets locaux |
 | Erreur inconnue et lien externe invalide | VALIDÉ tests locaux |
 | Suite Flutter / appareil / CI | 157/157 ; analyse zéro erreur/avertissement ; appareil et CI NON VÉRIFIÉS |
+
+### 2027-01-02 — Lot AN4 : progression adaptative
+| Contrôle | Statut |
+|---|---|
+| 320 dp, texte x2, cinq sections, clair/sombre | VALIDÉ widgets locaux |
+| Épisodes et récompenses fictifs | Défauts corrigés |
+| Suite Flutter | 161/161 ; analyse zéro erreur/avertissement |
+| Appareil et CI | NON VÉRIFIÉ |

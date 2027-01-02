@@ -176,10 +176,11 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       ),
       _LineCard(values: i.monthlyCounts),
       const SizedBox(height: 16),
-      const _SectionTitle('Objectifs du mois', actionLabel: 'Voir tout'),
+      const _SectionTitle('Objectifs personnels', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
       SizedBox(
-        height: 108,
+        height:
+            108 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: i.activeGoals.length,
@@ -248,31 +249,24 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 16),
       _QuizStudioCard(insights: i),
       const SizedBox(height: 16),
-      Row(
+      _AdaptivePair(
         children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SectionTitle(
-                  'Évolution mensuelle',
-                  actionLabel: 'Année ${DateTime.now().year}',
-                ),
-                _LineCard(values: i.monthlyCounts),
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SectionTitle(
+                'Évolution mensuelle',
+                actionLabel: 'Année ${DateTime.now().year}',
+              ),
+              _LineCard(values: i.monthlyCounts),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _SectionTitle('Titres par catégorie'),
-                _DonutLegendCard(data: i.categoryPercents),
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SectionTitle('Titres par catégorie'),
+              _DonutLegendCard(data: i.categoryPercents),
+            ],
           ),
         ],
       ),
@@ -280,7 +274,8 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const _SectionTitle('Répartition par année', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
       SizedBox(
-        height: 90,
+        height:
+            90 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: i.byYear.length,
@@ -290,13 +285,10 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      Row(
-        children: [
-          Expanded(child: _BarsCard(title: 'Genres', data: i.topGenres)),
-          const SizedBox(width: 10),
-          Expanded(child: _BarsCard(title: 'Origines', data: i.topOrigins)),
-        ],
-      ),
+      _AdaptivePair(children: [
+        _BarsCard(title: 'Genres', data: i.topGenres),
+        _BarsCard(title: 'Origines', data: i.topOrigins),
+      ],),
       const SizedBox(height: 16),
       const _SectionTitle('Heatmap activité', actionLabel: '12 semaines'),
       _HeatmapCard(weeks: i.activityHeatmap),
@@ -348,6 +340,10 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       };
     }).toList();
 
+    final recent = i.unlockedBadges
+        .where((badge) => badge.unlockedAt != null)
+        .toList()
+      ..sort((a, b) => b.unlockedAt!.compareTo(a.unlockedAt!));
     return [
       _SectionTitle(
         'Aperçu des badges',
@@ -359,18 +355,22 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 16),
       const _SectionTitle('Badges récents', actionLabel: 'Voir tout'),
       const SizedBox(height: 10),
-      SizedBox(
-        height: 154,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: math.min(8, i.badges.length),
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (_, index) => _BadgeTile(
-            badge: i.badges[index],
-            unlocked: i.unlockedBadges.any((b) => b.id == i.badges[index].id),
+      if (recent.isEmpty)
+        _GlassCard(child: Text('Aucun succès daté confirmé.'))
+      else
+        SizedBox(
+          height: 154 *
+              math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: math.min(8, recent.length),
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, index) => _BadgeTile(
+              badge: recent[index],
+              unlocked: true,
+            ),
           ),
         ),
-      ),
       const SizedBox(height: 12),
       _BadgesFilterChips(
         value: _badgeFilter,
@@ -424,9 +424,9 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
       const SizedBox(height: 10),
       _ActivityTimeGrid(insights: i),
       const SizedBox(height: 14),
-      const _SectionTitle('Séries en cours', actionLabel: 'Voir tout'),
+      const _SectionTitle('Séries archivées'),
       const SizedBox(height: 10),
-      _OngoingSeriesRow(items: i.ongoingSeries),
+      _ArchivedSeriesRow(items: i.archivedSeries),
     ];
   }
 }
@@ -457,44 +457,42 @@ class _ProgressionTabs extends StatelessWidget {
             ? Border.all(color: context.palette.border, width: 0.75)
             : null,
       ),
-      child: Row(
-        children: tabs
-            .map(
-              (tab) => Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => onChanged(tab.$1),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: tab.$1 == value
-                          ? context.palette.ctaContainer
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        tab.$2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final tab in tabs)
+            Semantics(
+              button: true,
+              selected: tab.$1 == value,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => onChanged(tab.$1),
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  constraints:
+                      const BoxConstraints(minHeight: 48, minWidth: 48),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: tab.$1 == value
+                        ? context.palette.ctaContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(tab.$2,
+                      style: TextStyle(
                           color: tab.$1 == value
                               ? context.palette.ctaContent
                               : context.palette.textSecondary,
-                          fontWeight: tab.$1 == value
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          fontSize: 11,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,),),
                 ),
               ),
-            )
-            .toList(growable: false),
+            ),
+        ],
       ),
     );
   }
@@ -508,36 +506,33 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final label = actionLabel;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
-        Expanded(
-          child: Text(
-            title,
+        Text(title,
             style: TextStyle(
-              color: context.palette.textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-              height: 1.15,
-            ),
-          ),
-        ),
-        if (actionLabel != null)
-          GestureDetector(
-            onTap: onAction,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Text(
-                actionLabel!,
-                style: TextStyle(
-                  color: context.palette.primary,
+                color: context.palette.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                height: 1.15,),),
+        if (label != null && onAction != null)
+          TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(label),),
+        if (label != null &&
+            onAction == null &&
+            !label.toLowerCase().startsWith('voir '))
+          Text(label,
+              style: TextStyle(
+                  color: context.palette.textSecondary,
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
-                  height: 1.2,
-                ),
-              ),
-            ),
-          ),
+                  height: 1.2,),),
       ],
     );
   }
@@ -606,29 +601,12 @@ class _IdentityHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            insights.username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.palette.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.verified,
-                          color: context.palette.primary,
-                          size: 13,
-                        ),
-                      ],
-                    ),
+                    Text(insights.username,
+                        style: TextStyle(
+                            color: context.palette.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            height: 1.15,),),
                     const SizedBox(height: 1),
                     Text(
                       'Niveau ${insights.currentLevel}',
@@ -642,34 +620,31 @@ class _IdentityHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              XpPill(xp: insights.totalXp),
             ],
           ),
           const SizedBox(height: 9),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 4,
-                    value: insights.levelProgress,
-                    backgroundColor: context.palette.surfaceVariant,
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(context.palette.primary),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Prochain : $nextXp XP',
-                style: TextStyle(
-                  color: context.palette.textTertiary,
-                  fontSize: 10,
-                  height: 1.1,
-                ),
-              ),
+              XpPill(xp: insights.totalXp),
+              Text('Prochain : $nextXp XP',
+                  style: TextStyle(
+                      color: context.palette.textTertiary, fontSize: 11,),),
             ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              minHeight: 4,
+              value: insights.levelProgress,
+              backgroundColor: context.palette.surfaceVariant,
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(context.palette.primary),
+            ),
           ),
         ],
       ),
@@ -677,14 +652,52 @@ class _IdentityHeader extends StatelessWidget {
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.iconColor,
-  });
+class _AdaptivePair extends StatelessWidget {
+  const _AdaptivePair({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final large = MediaQuery.textScalerOf(context).scale(12) > 16;
+        if (large || constraints.maxWidth < 340) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [children[0], const SizedBox(height: 10), children[1]],);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: children[0]),
+          const SizedBox(width: 10),
+          Expanded(child: children[1]),
+        ],);
+      },);
+}
 
+class _MetricGrid extends StatelessWidget {
+  const _MetricGrid({required this.maxColumns, required this.children});
+  final int maxColumns;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+      final minWidth = 76 * math.max(1, scale);
+      final columns = ((constraints.maxWidth + 8) / (minWidth + 8))
+          .floor()
+          .clamp(1, maxColumns);
+      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final child in children) SizedBox(width: width, child: child),
+      ],);
+    },);
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard(
+      {required this.label,
+      required this.value,
+      required this.icon,
+      this.iconColor,});
   final String label;
   final String value;
   final IconData icon;
@@ -692,48 +705,30 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = this.iconColor ?? context.palette.primary;
     return _GlassCard(
       padding: const EdgeInsets.all(9),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxHeight < 88;
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: compact ? 13 : 15, color: iconColor),
-              SizedBox(height: compact ? 3 : 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: TextStyle(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 76),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: iconColor ?? context.palette.primary),
+            const SizedBox(height: 4),
+            Text(value,
+                style: TextStyle(
                     color: context.palette.textPrimary,
                     fontWeight: FontWeight.w700,
-                    fontSize: compact ? 15 : 18,
-                    height: 1.05,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              SizedBox(height: compact ? 1 : 2),
-              Text(
-                label,
+                    fontSize: 18,
+                    height: 1.1,),),
+            const SizedBox(height: 3),
+            Text(label,
                 style: TextStyle(
-                  color: context.palette.textTertiary,
-                  fontSize: compact ? 9 : 10,
-                  height: 1.1,
-                ),
-                maxLines: compact ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          );
-        },
+                    color: context.palette.textTertiary,
+                    fontSize: 11,
+                    height: 1.15,),),
+          ],
+        ),
       ),
     );
   }
@@ -745,17 +740,11 @@ class _OverviewStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.05,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
-          label: 'Films vus',
+          label: 'Films archivés',
           value: '${insights.movies}',
           icon: Icons.movie_creation_outlined,
         ),
@@ -812,14 +801,8 @@ class _StatisticsTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      crossAxisCount: 5,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 0.88,
+    return _MetricGrid(
+      maxColumns: 5,
       children: [
         _MetricCard(
           label: 'Durée films',
@@ -861,14 +844,8 @@ class _GoalsTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'En cours',
@@ -883,13 +860,14 @@ class _GoalsTopGrid extends StatelessWidget {
           iconColor: context.palette.statGreen,
         ),
         _MetricCard(
-          label: 'Récompenses',
-          value: '${insights.completedGoals.length}',
+          label: 'À confirmer',
+          value:
+              '${insights.activeGoals.where((goal) => !goal.isVerified).length}',
           icon: Icons.emoji_events_outlined,
           iconColor: context.palette.statBlue,
         ),
         _MetricCard(
-          label: 'XP gagnés',
+          label: 'XP total',
           value: insights.totalXpText,
           icon: Icons.star_border,
           iconColor: context.palette.accentGold,
@@ -905,14 +883,8 @@ class _BadgesTopGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'Obtenus',
@@ -949,14 +921,8 @@ class _ActivityTimeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.25,
+    return _MetricGrid(
+      maxColumns: 4,
       children: [
         _MetricCard(
           label: 'Total',
@@ -1218,7 +1184,8 @@ class _YearCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 96,
+      width: math.min(MediaQuery.sizeOf(context).width - 32,
+          96 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1300,7 +1267,14 @@ class _BarsCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                     child: LinearProgressIndicator(
                       minHeight: 6,
-                      value: (entry.value / 100).clamp(0.0, 1.0),
+                      value: (entry.value /
+                              math.max(
+                                  1,
+                                  data.fold<double>(
+                                      0,
+                                      (max, entry) =>
+                                          math.max(max, entry.value),),))
+                          .clamp(0.0, 1.0),
                       backgroundColor: context.palette.surfaceVariant,
                       valueColor: AlwaysStoppedAnimation<Color>(
                         context.palette.primary,
@@ -1426,7 +1400,8 @@ class _GoalMiniCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 230,
+      width: math.min(MediaQuery.sizeOf(context).width - 32,
+          230 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1619,7 +1594,8 @@ class _RewardShopRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 138,
+      height:
+          138 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _items.length,
@@ -1627,7 +1603,11 @@ class _RewardShopRow extends StatelessWidget {
         itemBuilder: (_, index) {
           final item = _items[index];
           return Container(
-            width: 150,
+            width: math.min(
+                MediaQuery.sizeOf(context).width - 32,
+                150 *
+                    math.max(
+                        1, MediaQuery.textScalerOf(context).scale(12) / 12,),),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: context.palette.surface,
@@ -1693,7 +1673,8 @@ class _BadgeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 130,
+      width: math.min(MediaQuery.sizeOf(context).width - 32,
+          130 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: context.palette.surface,
@@ -1751,7 +1732,7 @@ class _BadgesFilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 38,
+      height: 48 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: chips.length,
@@ -1852,10 +1833,11 @@ class _BadgeProgressCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
+          Flexible(
+              child: Text(
             progress == null ? 'Non confirmé' : '${(progress! * 100).round()}%',
-            style: TextStyle(color: context.palette.textTertiary),
-          ),
+            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
+          ),),
         ],
       ),
     );
@@ -2006,13 +1988,12 @@ class _ActivityCard extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(_timeAgo(event.date),
+                    style: TextStyle(
+                        color: context.palette.textTertiary, fontSize: 11,),),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            _timeAgo(event.date),
-            style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
           ),
         ],
       ),
@@ -2020,8 +2001,8 @@ class _ActivityCard extends StatelessWidget {
   }
 }
 
-class _OngoingSeriesRow extends StatelessWidget {
-  const _OngoingSeriesRow({required this.items});
+class _ArchivedSeriesRow extends StatelessWidget {
+  const _ArchivedSeriesRow({required this.items});
   final List<CollectionItemEntity> items;
 
   @override
@@ -2029,24 +2010,28 @@ class _OngoingSeriesRow extends StatelessWidget {
     if (items.isEmpty) {
       return _GlassCard(
         child: Text(
-          'Aucune série en cours pour le moment.',
+          'Aucune série archivée pour le moment.',
           style: TextStyle(color: context.palette.textSecondary),
         ),
       );
     }
 
     return SizedBox(
-      height: 122,
+      height:
+          122 * math.max(1, MediaQuery.textScalerOf(context).scale(12) / 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
           final item = items[index];
-          final progress = ((item.content?.episodeCount ?? 24) % 16 + 4) / 20;
 
           return Container(
-            width: 186,
+            width: math.min(
+                MediaQuery.sizeOf(context).width - 32,
+                186 *
+                    math.max(
+                        1, MediaQuery.textScalerOf(context).scale(12) / 12,),),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: context.palette.surface,
@@ -2094,7 +2079,9 @@ class _OngoingSeriesRow extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'S${item.content?.seasonCount ?? 1} · Épisode ${item.content?.episodeCount ?? '--'}',
+                            item.content?.episodeCount != null
+                                ? '${item.content!.episodeCount} épisodes au catalogue'
+                                : 'Épisodes non renseignés',
                             style: TextStyle(
                               color: context.palette.textSecondary,
                               fontSize: 10,
@@ -2106,19 +2093,8 @@ class _OngoingSeriesRow extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 5,
-                    backgroundColor: context.palette.surfaceVariant,
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(context.palette.primary),
-                  ),
-                ),
-                const SizedBox(height: 6),
                 Text(
-                  '${(progress * 100).round()}%',
+                  'Progression non renseignée',
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: context.palette.textTertiary,

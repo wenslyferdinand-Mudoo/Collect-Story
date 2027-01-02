@@ -153,7 +153,7 @@ class ProgressionInsights {
     required this.cinephileArchetype,
     required this.cinephileSubtitle,
     required this.recentActivities,
-    required this.ongoingSeries,
+    required this.archivedSeries,
     required this.monthRuntimeMinutes,
     required this.weekRuntimeMinutes,
     required this.todayRuntimeMinutes,
@@ -221,7 +221,7 @@ class ProgressionInsights {
   final String cinephileSubtitle;
 
   final List<ActivityEvent> recentActivities;
-  final List<CollectionItemEntity> ongoingSeries;
+  final List<CollectionItemEntity> archivedSeries;
 
   final int monthRuntimeMinutes;
   final int weekRuntimeMinutes;
@@ -683,9 +683,11 @@ class ProgressionInsights {
       unlockedBadges: unlockedBadges,
       badgeProgress: gamificationState.badgeProgress,
       inProgressBadges: allBadges
-          .where((b) =>
-              !unlockedBadges.any((u) => u.id == b.id) &&
-              (gamificationState.badgeProgress[b.id]?.current ?? 0) > 0,)
+          .where(
+            (b) =>
+                !unlockedBadges.any((u) => u.id == b.id) &&
+                (gamificationState.badgeProgress[b.id]?.current ?? 0) > 0,
+          )
           .toList(growable: false),
       quizHistoryConfirmed: quizHistoryConfirmed,
       availableQuizCount: availableQuizCount,
@@ -696,10 +698,10 @@ class ProgressionInsights {
       cinephileArchetype: archetype.$1,
       cinephileSubtitle: archetype.$2,
       recentActivities: recentActivities,
-      ongoingSeries: normalizedItems
+      archivedSeries: normalizedItems
           .where((i) {
             final type = _normalizeType(i.contentType);
-            return type == 'series' && !i.isRewatched;
+            return type == 'series';
           })
           .take(8)
           .toList(growable: false),
