@@ -400,10 +400,6 @@ class DioClient {
 
       case DioExceptionType.badResponse:
         final statusCode = error.response?.statusCode;
-        final data = error.response?.data;
-        final message = data is Map
-            ? (data['detail'] ?? data['error'] ?? 'Unknown error').toString()
-            : 'Unknown error';
 
         switch (statusCode) {
           case 400:
@@ -431,7 +427,7 @@ class DioClient {
               'Server error. Please try again later.',
             );
           default:
-            throw ServerException('HTTP Error $statusCode: $message');
+            throw ServerException('HTTP Error $statusCode. Please try again later.');
         }
 
       case DioExceptionType.cancel:
@@ -441,7 +437,7 @@ class DioClient {
         throw const NetworkException('No internet connection.');
 
       case DioExceptionType.unknown:
-        throw ServerException('Unexpected error: ${error.message}');
+        throw const ServerException('Unexpected backend error. Please try again.');
     }
   }
 }

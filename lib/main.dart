@@ -35,15 +35,15 @@ void main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     logger.i('[main] Firebase initialized with build-time options');
-  } catch (e) {
+  } catch (_) {
     logger.w(
-      '[main] Build-time Firebase options unavailable ($e), retrying with native config',
+      '[main] Build-time Firebase options unavailable; retrying native config',
     );
     try {
       await Firebase.initializeApp();
       logger.i('[main] ✅ Firebase initialized with native config');
-    } catch (e2) {
-      logger.e('[main] ❌ Firebase initialization failed: $e2');
+    } catch (_) {
+      logger.e('[main] Firebase initialization failed');
       // Continue — app will run without Firebase features
     }
   }
@@ -88,9 +88,9 @@ void main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
-    logger.i('[main] ✅ hasSeenOnboarding=$hasSeenOnboarding');
-  } catch (e) {
-    logger.w('[main] Could not read hasSeenOnboarding: $e');
+    logger.i('[main] Onboarding preference loaded');
+  } catch (_) {
+    logger.w('[main] Could not read onboarding preference');
   }
 
   logger.i('[main] ✅ runApp starting');

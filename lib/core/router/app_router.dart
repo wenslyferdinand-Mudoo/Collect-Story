@@ -68,7 +68,7 @@ class _RouterNotifier extends ChangeNotifier {
     final isRegister = path == AppConstants.routeRegister;
     final isAuthRoute = isLogin || isRegister;
 
-    _logger.d('[Router] redirect path=$path '
+    _logger.d('[Router] redirect evaluated '
         'auth=${auth.status} splash=$splashCompleted onboarded=$hasSeenOnboarding');
 
     // ── Phase 1: Wait for Firebase first event AND splash animation ─────────

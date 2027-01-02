@@ -246,7 +246,7 @@ class AniListRemoteSourceImpl implements AniListRemoteSource {
       case 503:
         return const ServerException('AniList service unavailable');
       default:
-        return ServerException('$message: ${e.message}');
+        return ServerException(message);
     }
   }
 }

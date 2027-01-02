@@ -10,8 +10,8 @@ class PermissionService {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       await _requestNotificationPermission();
-    } catch (e) {
-      if (kDebugMode) print('PermissionService.requestStartupPermissions: $e');
+    } catch (_) {
+      if (kDebugMode) print('Startup permission request failed');
     }
   }
 

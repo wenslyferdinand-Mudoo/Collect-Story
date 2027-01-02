@@ -51,13 +51,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
           .map((doc) => CollectionItemModel.fromJson(doc.data()))
           .toList();
 
-      _logger.i('Fetched ${items.length} collection items');
+      _logger.i('Fetched collection items');
       return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to fetch collection'));
-    } catch (e) {
-      _logger.e('Error fetching collection: $e');
+    } catch (_) {
+      _logger.e('Error fetching collection');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -84,13 +84,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
       final item = CollectionItemModel.fromJson(doc.data()!);
       return Right(item);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to fetch collection item'),
       );
-    } catch (e) {
-      _logger.e('Error fetching collection item: $e');
+    } catch (_) {
+      _logger.e('Error fetching collection item');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -133,13 +133,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
       final response = await _api.addToCollection(model.toJson());
       final saved = CollectionItemModel.fromJson(response.data ?? model.toJson());
-      _logger.i('Added item through backend: $id');
+      _logger.i('Added item through backend');
       return Right(saved);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to add to collection'));
-    } catch (e) {
-      _logger.e('Error adding to collection: $e');
+    } catch (_) {
+      _logger.e('Error adding to collection');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -184,15 +184,15 @@ class CollectionRepositoryImpl implements CollectionRepository {
       final response = await _api.updateCollection(id, updates);
       final model = CollectionItemModel.fromJson(response.data ?? updates);
 
-      _logger.i('Updated collection item: $id');
+      _logger.i('Updated collection item');
       return Right(model);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to update collection item'),
       );
-    } catch (e) {
-      _logger.e('Error updating collection item: $e');
+    } catch (_) {
+      _logger.e('Error updating collection item');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -213,15 +213,15 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
       await _api.removeFromCollection(collectionItemId);
 
-      _logger.i('Removed item from collection: $collectionItemId');
+      _logger.i('Removed item from collection');
       return const Right(null);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to remove from collection'),
       );
-    } catch (e) {
-      _logger.e('Error removing from collection: $e');
+    } catch (_) {
+      _logger.e('Error removing from collection');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -261,13 +261,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
         'isFavorite': !currentFavorite,
       });
 
-      _logger.i('Toggled favorite for item: $collectionItemId');
+      _logger.i('Toggled collection favorite');
       return Right(item);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to toggle favorite'));
-    } catch (e) {
-      _logger.e('Error toggling favorite: $e');
+    } catch (_) {
+      _logger.e('Error toggling favorite');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -293,13 +293,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
           .map((doc) => CollectionItemModel.fromJson(doc.data()))
           .toList();
 
-      _logger.i('Fetched ${items.length} favorites');
+      _logger.i('Fetched favorites');
       return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to fetch favorites'));
-    } catch (e) {
-      _logger.e('Error fetching favorites: $e');
+    } catch (_) {
+      _logger.e('Error fetching favorites');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -356,15 +356,15 @@ class CollectionRepositoryImpl implements CollectionRepository {
         'favorites': favorites,
       };
 
-      _logger.i('Collection stats: $stats');
+      _logger.i('Collection statistics loaded');
       return Right(stats);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to fetch collection stats'),
       );
-    } catch (e) {
-      _logger.e('Error fetching collection stats: $e');
+    } catch (_) {
+      _logger.e('Error fetching collection stats');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -397,13 +397,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
       }).toList();
 
       return Right(timeline);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to fetch timeline data'),
       );
-    } catch (e) {
-      _logger.e('Error fetching timeline data: $e');
+    } catch (_) {
+      _logger.e('Error fetching timeline data');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -438,13 +438,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
           )
           .toList();
 
-      _logger.i('Found ${items.length} items matching "$query"');
+      _logger.i('Collection search completed');
       return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to search collection'));
-    } catch (e) {
-      _logger.e('Error searching collection: $e');
+    } catch (_) {
+      _logger.e('Error searching collection');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -475,13 +475,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
           .toList();
 
       return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to fetch collection by type'),
       );
-    } catch (e) {
-      _logger.e('Error fetching collection by type: $e');
+    } catch (_) {
+      _logger.e('Error fetching collection by type');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -510,13 +510,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
           .toList();
 
       return Right(items);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to fetch by memory tag'),
       );
-    } catch (e) {
-      _logger.e('Error fetching by memory tag: $e');
+    } catch (_) {
+      _logger.e('Error fetching by memory tag');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -540,11 +540,11 @@ class CollectionRepositoryImpl implements CollectionRepository {
       final doc = await _getCollectionRef(userId).doc(id).get();
 
       return Right(doc.exists);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to check collection'));
-    } catch (e) {
-      _logger.e('Error checking collection: $e');
+    } catch (_) {
+      _logger.e('Error checking collection');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -579,11 +579,11 @@ class CollectionRepositoryImpl implements CollectionRepository {
       }
 
       return Right(timeline);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(ServerFailure(message: 'Failed to fetch timeline'));
-    } catch (e) {
-      _logger.e('Error fetching timeline: $e');
+    } catch (_) {
+      _logger.e('Error fetching timeline');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );
@@ -621,13 +621,13 @@ class CollectionRepositoryImpl implements CollectionRepository {
 
       final snapshot = await _getCollectionRef(userId).count().get();
       return Right(snapshot.count ?? 0);
-    } on FirebaseException catch (e) {
-      _logger.e('Firestore Error: ${e.code} - ${e.message}');
+    } on FirebaseException {
+      _logger.e('Firestore collection operation failed');
       return const Left(
         ServerFailure(message: 'Failed to get collection count'),
       );
-    } catch (e) {
-      _logger.e('Error getting collection count: $e');
+    } catch (_) {
+      _logger.e('Error getting collection count');
       return const Left(
         UnknownFailure(message: 'An unexpected error occurred'),
       );

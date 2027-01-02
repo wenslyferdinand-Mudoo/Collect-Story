@@ -49,7 +49,7 @@ class FirestoreUserService {
           'displayName': firebaseUser.displayName,
         if (firebaseUser.photoURL != null) 'photoUrl': firebaseUser.photoURL,
       });
-      _logger.d('[Firestore] users/${firebaseUser.uid} touched');
+      _logger.d('[Firestore] Owner profile touched');
       return;
     }
 
@@ -75,12 +75,12 @@ class FirestoreUserService {
       'isPremium': false,
       'preferences': <String, dynamic>{'timezone': 'UTC'},
     });
-    _logger.i('[Firestore] users/${firebaseUser.uid} created');
+    _logger.i('[Firestore] Owner profile created');
   }
 
   Future<void> updateUserDoc(String uid, Map<String, dynamic> patch) async {
     if (patch.isEmpty) return;
     await _users.doc(uid).set(patch, SetOptions(merge: true));
-    _logger.d('[Firestore] users/$uid profile patched: ${patch.keys.toList()}');
+    _logger.d('[Firestore] Owner profile patched');
   }
 }

@@ -804,3 +804,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 244/244, analyse zéro erreur/avertissement |
 | Règles | 25/25 précédentes, inchangées |
 | Appareil, application native, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BR : confidentialité des journaux client
+| Contrôle | Statut |
+|---|---|
+| UID, exception SDK et message serveur exposés | Défauts reproduits/corrigés |
+| Profil, gamification et Dio | VALIDÉ avec journal/SDK/transport simulés |
+| Routeur/init et adaptateurs legacy | Audit statique et non-régression |
+| Flutter | 247/247 ; analyse zéro erreur/avertissement |
+| Backend/règles | 237/237 et 25/25 précédents |
+| Logs système appareil, APK, CI/production | NON VÉRIFIÉ |
