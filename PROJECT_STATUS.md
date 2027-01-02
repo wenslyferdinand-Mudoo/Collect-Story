@@ -251,3 +251,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Requête Firebase liée au propriétaire, Firebase absent | VALIDÉ en test Dio, 0 réseau |
 | Suite Flutter | 40/40 VALIDÉS ; analyse 0 erreur/0 avertissement |
 | Auth/Firestore physiques, cache recherche, stockage chiffré | NON VÉRIFIÉ / à traiter |
+
+### 2027-01-01 — Lot K : confidentialité de l'historique de recherche
+| Contrôle | Statut |
+|---|---|
+| Historique global inter-compte | Reproduit, corrigé en tests simulés |
+| Effacement ciblé et ordre des opérations | VALIDÉ, historique legacy préservé |
+| Compte absent / changement de compte | VALIDÉ, aucune écriture tardive |
+| Suite Flutter | 45/45 VALIDÉS, analyse 0 erreur/0 avertissement |
+| Recette sur appareil et stockage physique | NON VÉRIFIÉ |

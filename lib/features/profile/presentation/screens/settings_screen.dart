@@ -30,10 +30,9 @@ class SettingsScreen extends ConsumerWidget {
       if (notifState.badgeUnlocked) 'Badges',
       if (notifState.recommendations) 'Recommandations',
     ];
-    final notifSummary =
-        !notifState.pushEnabled || enabledNotifs.isEmpty
-            ? 'Désactivées'
-            : enabledNotifs.join(' • ');
+    final notifSummary = !notifState.pushEnabled || enabledNotifs.isEmpty
+        ? 'Désactivées'
+        : enabledNotifs.join(' • ');
 
     return Scaffold(
       backgroundColor: context.palette.background,
@@ -257,7 +256,8 @@ class _SettingsTile extends StatelessWidget {
           color: (iconColor ?? context.palette.primary).withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(icon, size: 20, color: iconColor ?? context.palette.primary),
+        child:
+            Icon(icon, size: 20, color: iconColor ?? context.palette.primary),
       ),
       title: Text(
         title,
@@ -474,7 +474,10 @@ Future<void> _confirmDeleteAccount(
           decoration: const InputDecoration(labelText: 'Mot de passe actuel'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, passwordController.text),
             child: const Text('Continuer'),
@@ -484,7 +487,8 @@ Future<void> _confirmDeleteAccount(
     );
     passwordController.dispose();
     if (password == null || password.isEmpty || !context.mounted) return;
-    ok = await ref.read(authProvider.notifier).deleteAccount(password: password);
+    ok =
+        await ref.read(authProvider.notifier).deleteAccount(password: password);
     if (!context.mounted) return;
   }
 
@@ -494,8 +498,10 @@ Future<void> _confirmDeleteAccount(
     );
     context.go(AppConstants.routeLogin);
   } else {
-    final message = ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final message =
+        ref.read(authProvider).error ?? 'La suppression du compte a échoué.';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -540,11 +546,8 @@ String _buildBackupJson(WidgetRef ref) {
 Future<void> _shareBackup(BuildContext context, WidgetRef ref) async {
   try {
     final json = _buildBackupJson(ref);
-    final stamp = DateTime.now()
-        .toIso8601String()
-        .replaceAll(':', '-')
-        .split('.')
-        .first;
+    final stamp =
+        DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
     final file = XFile.fromData(
       utf8.encode(json),
       name: 'collect-story-backup-$stamp.json',
@@ -623,6 +626,7 @@ Future<void> _confirmClearSearchHistory(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final history = ref.read(searchHistoryProvider.notifier);
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -650,11 +654,20 @@ Future<void> _confirmClearSearchHistory(
       ],
     ),
   );
-  if (confirmed == true) {
-    ref.read(searchHistoryProvider.notifier).clear();
-    if (context.mounted) {
+  if (confirmed == true &&
+      context.mounted &&
+      history.mounted &&
+      identical(history, ref.read(searchHistoryProvider.notifier))) {
+    final cleared = await history.clear();
+    if (context.mounted && history.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Historique de recherche effacé.')),
+        SnackBar(
+          content: Text(
+            cleared
+                ? 'Historique de recherche effacé.'
+                : 'Effacement impossible. Réessayez.',
+          ),
+        ),
       );
     }
   }
@@ -670,8 +683,11 @@ class _VersionTile extends StatelessWidget {
       leading: SizedBox(
         width: 36,
         height: 36,
-        child:
-            Icon(Icons.info_outline, color: context.palette.textTertiary, size: 20),
+        child: Icon(
+          Icons.info_outline,
+          color: context.palette.textTertiary,
+          size: 20,
+        ),
       ),
       title: Text(
         'Collect Story',

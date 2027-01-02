@@ -118,7 +118,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
             ),
             subtitle: Text(
               'Affiche un badge « PRIVÉ » et masque ton activité lors des partages',
-              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.privateProfile,
             onChanged: n.setPrivateProfile,
@@ -130,7 +131,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
             ),
             subtitle: Text(
               'Préférence locale (aucune télémétrie envoyée hors de l\'appareil)',
-              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.analytics,
             onChanged: n.setAnalytics,
@@ -142,7 +144,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
             ),
             subtitle: Text(
               'Envoyer automatiquement les crashs (Crashlytics)',
-              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.crashReports,
             onChanged: n.setCrashReports,
@@ -154,7 +157,8 @@ class PrivacySettingsScreen extends ConsumerWidget {
             ),
             subtitle: Text(
               'Utilise ton historique pour personnaliser les suggestions',
-              style: TextStyle(color: context.palette.textTertiary, fontSize: 12),
+              style:
+                  TextStyle(color: context.palette.textTertiary, fontSize: 12),
             ),
             value: s.personalization,
             onChanged: n.setPersonalization,
@@ -235,6 +239,15 @@ class PrivacySettingsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    final history = ref.read(searchHistoryProvider.notifier);
+    final loaded = await history.ready;
+    if (!context.mounted || !history.mounted) return;
+    if (!loaded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Historique indisponible. Réessayez.')),
+      );
+      return;
+    }
     final historyCount = ref.read(searchHistoryProvider).length;
     if (historyCount == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -272,11 +285,20 @@ class PrivacySettingsScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed ?? false) {
-      ref.read(searchHistoryProvider.notifier).clear();
-      if (context.mounted) {
+    if ((confirmed ?? false) &&
+        context.mounted &&
+        history.mounted &&
+        identical(history, ref.read(searchHistoryProvider.notifier))) {
+      final cleared = await history.clear();
+      if (context.mounted && history.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Historique de recherche effacé.')),
+          SnackBar(
+            content: Text(
+              cleared
+                  ? 'Historique de recherche effacé.'
+                  : 'Effacement impossible. Réessayez.',
+            ),
+          ),
         );
       }
     }
