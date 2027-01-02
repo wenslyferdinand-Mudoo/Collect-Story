@@ -44,16 +44,39 @@ def initialize_firebase():
         _initialize_firebase_locked()
 
 
+def _require_firebase_configuration():
+    project = settings.FIREBASE_PROJECT_ID
+    database = settings.FIRESTORE_DATABASE_ID
+    if not project or project.strip() != project or not database or database.strip() != database:
+        raise RuntimeError("Firebase binding configuration invalid")
+    if settings.is_production:
+        if (project.startswith("demo-")
+                or "FIRESTORE_DATABASE_ID" not in settings.model_fields_set
+                or any(os.environ.get(name) for name in (
+                    "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST",
+                ))):
+            raise RuntimeError("Firebase production binding configuration invalid")
+
+
+def _require_firebase_project(app):
+    expected = settings.FIREBASE_PROJECT_ID
+    if app.project_id != expected or getattr(app.credential, "project_id", None) != expected:
+        raise RuntimeError("Firebase project binding mismatch")
+
+
 def _initialize_firebase_locked():
+    _require_firebase_configuration()
     try:
-        # Check if already initialized
-        firebase_admin.get_app()
+        # Reuse only an app bound to the intended authentication project.
+        app = firebase_admin.get_app()
     except ValueError:
         # Not initialized, proceed with initialization
         cred = None
 
         # Try credentials path first
-        if settings.FIREBASE_CREDENTIALS_PATH and os.path.exists(settings.FIREBASE_CREDENTIALS_PATH):
+        if settings.FIREBASE_CREDENTIALS_PATH:
+            if not os.path.isfile(settings.FIREBASE_CREDENTIALS_PATH):
+                raise RuntimeError("Configured Firebase credential file unavailable")
             cred = credentials.Certificate(settings.FIREBASE_CREDENTIALS_PATH)
         else:
             # Use environment variables
@@ -66,31 +89,30 @@ def _initialize_firebase_locked():
             }
             cred = credentials.Certificate(service_account_info)
 
-        firebase_admin.initialize_app(cred, {
+        if cred.project_id != settings.FIREBASE_PROJECT_ID:
+            raise RuntimeError("Firebase credential project binding mismatch")
+        app = firebase_admin.initialize_app(cred, {
             'projectId': settings.FIREBASE_PROJECT_ID,
         })
+    _require_firebase_project(app)
 
 
 def is_firebase_initialized() -> bool:
-    """Return True if the Firebase Admin SDK has a default app registered.
-
-    Used by the readiness probe so the orchestrator can stop routing traffic
-    if the SDK failed to start (e.g. invalid service account credentials).
-    """
+    """Return True only for a default Admin app with the intended binding."""
     try:
-        firebase_admin.get_app()
+        _require_firebase_configuration()
+        _require_firebase_project(firebase_admin.get_app())
         return True
-    except ValueError:
+    except (ValueError, RuntimeError):
         return False
 
 
 def get_firestore_client():
     """Get Firestore client bound to the configured database.
 
-    The production database is the named Enterprise database `default`;
-    `(default)` does not exist in this project. Preserve explicit project
-    and database binding with the google-cloud-firestore client and the
-    Firebase app's service-account credentials.
+    The candidate uses the named database `default` locally. Production
+    requires an explicit owner-approved database; the authentication and
+    Firestore project must match the configured Admin credentials.
     """
     initialize_firebase()
     from google.cloud import firestore as google_firestore

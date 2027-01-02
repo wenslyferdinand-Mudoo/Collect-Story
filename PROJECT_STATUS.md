@@ -885,3 +885,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 251/251 ; analyse CI0, 198 infos historiques |
 | Règles | 25/25 précédentes |
 | Résultats réseau indéterminés, appareil, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BZ : liaison Firebase Admin
+| Contrôle | Statut |
+|---|---|
+| Projet/certificat incohérents, émulateur production, base implicite | Défauts reproduits/corrigés |
+| Refus avant vérification jeton et initialisation | VALIDÉ tests synthétiques |
+| Backend | 304/304 ; CLI0, lint0 |
+| Flutter/règles | 251/251 et 25/25 précédents |
+| Projet/base canonique propriétaire, règles réelles, appareil/CI/production | NON VÉRIFIÉ |

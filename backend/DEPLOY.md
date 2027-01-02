@@ -105,3 +105,16 @@ Do not run a public server or production deployment on the basis of this guide.
 - [ ] Obtain explicit deployment approval and verify costs; no automatic purchase.
 
 No command to create keys or deploy infrastructure is part of this QA guide.
+
+
+### Firebase binding gate (production)
+
+Before any release, document the single owner-approved Firebase project and
+database for Flutter, Android Native and FastAPI. Explicitly set
+`FIRESTORE_DATABASE_ID` (do not rely on the local candidate default).
+Admin credentials, registered Firebase app and `FIREBASE_PROJECT_ID` must refer
+to the same project. A configured credential file must exist; a missing file
+does not silently switch credentials. Production rejects both
+`FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`, as well as demo
+project IDs. Readiness does not report an initialized Firebase binding when
+these checks fail. These gates do not migrate data or deploy rules.
