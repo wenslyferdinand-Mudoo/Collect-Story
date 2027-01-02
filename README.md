@@ -110,6 +110,12 @@ Le mode simulation est le mode par défaut. Le script compare `users/{uid}`, `us
 - Android Studio / VS Code
 - Firebase CLI (pour le déploiement)
 
+#### Recette locale Firestore (sans projet réel)
+- Node.js 24.24.0 ; Java Temurin 25 (uniquement pour l'émulateur, distinct de la chaîne Android).
+- À la racine : `npm ci --ignore-scripts --no-audit --no-fund`, puis `npm audit --audit-level=high`.
+- `npx --no-install firebase emulators:exec --project demo-collect-story-rules --only firestore "node --test --test-timeout=15000 tests/firestore.rules.test.js"`.
+- Les trois paquets de recette sont fixés par le lock. Les tests utilisent exclusivement le projet fictif `demo-` et ne déploient aucune règle. Les alertes modérées résiduelles sont documentées dans [le rapport d'audit des dépendances](docs/security/DEPENDENCY_AUDIT_2027-01-02.md).
+
 ### Installation
 
 1. **Cloner le projet**

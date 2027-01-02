@@ -751,3 +751,14 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Règles Firestore exactes | 25/25 reproduites, CLI0 |
 | Flutter | 233/233 précédent, code inchangé |
 | CI réelle, Docker, APK, appareil, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BM : réduction des alertes dépendances QA
+| Contrôle | Statut |
+|---|---|
+| OSV sur Python96 et Pub203 | VALIDÉ scan, 0 correspondance sur périmètre |
+| npm33 → 3 ; 1 critique et 11 élevées → 0 | VALIDÉ audit des deux locks |
+| 3 modérées glob/minimatch QA | Risque résiduel documenté |
+| Node24 / Java25 / Firebase CLI16 avec nouveau jar vérifié | VALIDÉ local |
+| Règles/backend | 25/25 et 225/225, CLI0 |
+| Flutter | 233/233 précédent, code inchangé |
+| Dépendances natives, Docker, CI réelle, production | NON VÉRIFIÉ |
