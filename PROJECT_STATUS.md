@@ -853,3 +853,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 286/286 ; CLI0, lint0 |
 | Flutter/règles | 250/250 et 25/25 précédents |
 | Reprise multi-transactions métier, CI/APK et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BW : atomicité du quiz
+| Contrôle | Statut |
+|---|---|
+| Quiz partiellement persisté après échec de streak | Défaut reproduit/corrigé |
+| Quiz, XP, streak et résultat ensemble ; replay autre jour | VALIDÉ émulateur Firestore démo |
+| Backend | 288/288 ; CLI0, lint0 |
+| Flutter/règles | 250/250 et 25/25 précédents |
+| Badges séparés, collection multi-transactions, CI/APK/production | NON VÉRIFIÉ |

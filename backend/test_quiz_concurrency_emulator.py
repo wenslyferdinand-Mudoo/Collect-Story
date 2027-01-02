@@ -1,6 +1,7 @@
 """Opt-in demo Firestore quiz idempotency and concurrency checks."""
 import os
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from threading import Barrier
 from uuid import uuid4
 
@@ -62,6 +63,7 @@ def test_conflicting_simultaneous_answers_have_one_immutable_result(demo, monkey
     event = user.collection("xpHistory").document(rewards.event_document_id("quiz_completion", quiz_id)).get()
     assert event.exists and event.to_dict()["awardedXp"] == saved["xpEarned"]
     assert user.get().to_dict().get("perfectQuizCount", 0) == int(saved["score"] == 100)
+    assert user.get().to_dict()["currentStreak"] == 1
 
 
 def test_historical_quiz_result_is_preserved(demo):
@@ -83,3 +85,38 @@ def test_orphan_legacy_award_does_not_invent_quiz_result(demo):
         rewards.complete_verified_quiz(uid, quiz_id, [1, 0])
     assert error.value.status_code == 409
     assert not results.collection("results").document(quiz_id).get().exists
+
+
+def test_first_quiz_and_streak_are_committed_together_or_not_at_all(demo):
+    uid, quiz_id, user, results = demo
+    user.set({"preferences": "legacy-unknown"}, merge=True)
+    before = user.get().to_dict()
+    event = user.collection("xpHistory").document(rewards.event_document_id("quiz_completion", quiz_id))
+    result_ref = results.collection("results").document(quiz_id)
+    with pytest.raises(HTTPException) as error:
+        rewards.complete_verified_quiz(uid, quiz_id, [1, 0])
+    assert error.value.status_code == 409
+    assert user.get().to_dict() == before
+    assert not event.get().exists
+    assert not result_ref.get().exists
+    # Explicit synthetic repair, not automatic migration.
+    user.set({"preferences": {"timezone": "UTC"}}, merge=True)
+    first = rewards.complete_verified_quiz(uid, quiz_id, [1, 0])
+    saved = user.get().to_dict()
+    assert first["already_completed"] is False
+    assert saved["currentStreak"] == 1
+    assert event.get().exists and result_ref.get().exists
+    retry = rewards.complete_verified_quiz(uid, quiz_id, [0, 1])
+    assert retry["already_completed"] is True
+    assert retry["score"] == first["score"]
+    assert user.get().to_dict() == saved
+
+
+def test_repeating_old_quiz_does_not_count_new_activity(demo):
+    uid, quiz_id, user, _ = demo
+    rewards.complete_verified_quiz(uid, quiz_id, [1, 0])
+    user.set({"lastActivityDate": datetime.now(timezone.utc) - timedelta(days=2)}, merge=True)
+    before = user.get().to_dict()
+    repeat = rewards.complete_verified_quiz(uid, quiz_id, [0, 1])
+    assert repeat["already_completed"] is True
+    assert user.get().to_dict() == before

@@ -152,7 +152,8 @@ def award_verified_event(
     user_ref = client.collection("users").document(uid)
     event_id = event_document_id(source, source_id)
     event_ref = user_ref.collection("xpHistory").document(event_id)
-    today = datetime.now(timezone.utc).date().isoformat()
+    event_time = datetime.now(timezone.utc)
+    today = event_time.date().isoformat()
 
     @firestore.transactional
     def apply(transaction):
@@ -296,6 +297,10 @@ def award_verified_event(
             profile_update[resolved_increment] = checked_counter_sum(
                 profile_counter(user_data, resolved_increment, 0), 1,
             )
+        if quiz_result_ref is not None:
+            # Quiz completion, XP ledger and first activity share one transaction.
+            activity_update, _ = _activity_updates(user_data, event_time)
+            profile_update.update(activity_update)
         transaction.set(event_ref, event_data)
         transaction.set(user_ref, profile_update, merge=True)
         if marker:
@@ -318,6 +323,72 @@ def award_verified_event(
     return run_transaction(client, apply)
 
 
+def _activity_updates(data: dict, now: datetime) -> tuple[dict, dict]:
+    """Calculate streak and preserved preferences from the transaction snapshot."""
+    preferences = data.get("preferences", {})
+    if not isinstance(preferences, dict):
+        raise HTTPException(status_code=409, detail="Profile preferences require reconciliation")
+    timezone_name = preferences.get("timezone", "UTC")
+    try:
+        user_tz = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, TypeError, ValueError):
+        raise HTTPException(status_code=409, detail="Profile preferences require reconciliation") from None
+    timezone_changed = preferences.get("timezone") != timezone_name
+    if timezone_changed:
+        preferences = {**preferences, "timezone": timezone_name}
+    today = now.astimezone(user_tz).date()
+    last = data.get("lastActivityDate")
+    if hasattr(last, "to_datetime"):
+        last = last.to_datetime()
+    previous_streak = profile_counter(data, "currentStreak", 0)
+    longest = profile_counter(data, "longestStreak", 0)
+    if isinstance(last, str):
+        try:
+            last = datetime.fromisoformat(last)
+            if last.tzinfo is None:
+                raise ValueError("legacy date has no timezone")
+        except ValueError:
+            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation") from None
+    if last is not None and not isinstance(last, datetime):
+        raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+    if last is None and previous_streak:
+        raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+    if isinstance(last, datetime):
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        last_day = last.astimezone(user_tz).date()
+        difference = (today - last_day).days
+        if difference < 0:
+            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
+        if difference == 0:
+            update = {"preferences": preferences} if timezone_changed else {}
+            return update, {
+                "previousStreak": previous_streak,
+                "currentStreak": previous_streak,
+                "newStreak": previous_streak,
+                "longestStreak": longest,
+                "countedToday": True,
+            }
+        current = checked_counter_sum(previous_streak, 1) if difference == 1 else 1
+    else:
+        current = 1
+    longest = max(longest, current)
+    update = {
+        "currentStreak": current,
+        "longestStreak": longest,
+        "lastActivityDate": firestore.SERVER_TIMESTAMP,
+    }
+    if timezone_changed:
+        update["preferences"] = preferences
+    return update, {
+        "previousStreak": previous_streak,
+        "currentStreak": current,
+        "newStreak": current,
+        "longestStreak": longest,
+        "countedToday": False,
+    }
+
+
 def record_activity(uid: str):
     """Update streak once per local calendar day using the user's IANA timezone."""
     client = get_firestore_client()
@@ -327,72 +398,10 @@ def record_activity(uid: str):
     def apply(transaction):
         require_account_writable(client, transaction, uid)
         snapshot = user_ref.get(transaction=transaction)
-        data = snapshot.to_dict() or {}
-        preferences = data.get("preferences", {})
-        if not isinstance(preferences, dict):
-            raise HTTPException(status_code=409, detail="Profile preferences require reconciliation")
-        timezone_name = preferences.get("timezone", "UTC")
-        try:
-            user_tz = ZoneInfo(timezone_name)
-        except (ZoneInfoNotFoundError, TypeError, ValueError):
-            raise HTTPException(status_code=409, detail="Profile preferences require reconciliation") from None
-        timezone_changed = preferences.get("timezone") != timezone_name
-        if timezone_changed:
-            preferences = {**preferences, "timezone": timezone_name}
-        now = datetime.now(timezone.utc)
-        today = now.astimezone(user_tz).date()
-        last = data.get("lastActivityDate")
-        if hasattr(last, "to_datetime"):
-            last = last.to_datetime()
-        previous_streak = profile_counter(data, "currentStreak", 0)
-        longest = profile_counter(data, "longestStreak", 0)
-        if isinstance(last, str):
-            try:
-                last = datetime.fromisoformat(last)
-                if last.tzinfo is None:
-                    raise ValueError("legacy date has no timezone")
-            except ValueError:
-                raise HTTPException(status_code=409, detail="Profile activity requires reconciliation") from None
-        if last is not None and not isinstance(last, datetime):
-            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
-        if last is None and previous_streak:
-            raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
-        if isinstance(last, datetime):
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=timezone.utc)
-            last_day = last.astimezone(user_tz).date()
-            difference = (today - last_day).days
-            if difference < 0:
-                raise HTTPException(status_code=409, detail="Profile activity requires reconciliation")
-            if difference == 0:
-                if timezone_changed:
-                    transaction.set(user_ref, {"preferences": preferences}, merge=True)
-                return {
-                    "previousStreak": previous_streak,
-                    "currentStreak": previous_streak,
-                    "newStreak": previous_streak,
-                    "longestStreak": longest,
-                    "countedToday": True,
-                }
-            current = checked_counter_sum(previous_streak, 1) if difference == 1 else 1
-        else:
-            current = 1
-        longest = max(longest, current)
-        update = {
-            "currentStreak": current,
-            "longestStreak": longest,
-            "lastActivityDate": firestore.SERVER_TIMESTAMP,
-        }
-        if timezone_changed:
-            update["preferences"] = preferences
-        transaction.set(user_ref, update, merge=True)
-        return {
-            "previousStreak": previous_streak,
-            "currentStreak": current,
-            "newStreak": current,
-            "longestStreak": longest,
-            "countedToday": False,
-        }
+        update, result = _activity_updates(snapshot.to_dict() or {}, datetime.now(timezone.utc))
+        if update:
+            transaction.set(user_ref, update, merge=True)
+        return result
 
     return run_transaction(client, apply)
 
@@ -524,8 +533,6 @@ def complete_verified_quiz(uid: str, quiz_id: str, answers: list[int]):
         return None
     stored = event["quizResult"]
     first_completion = not event.get("alreadyCompleted")
-    if first_completion:
-        record_activity(uid)
     badges = check_and_unlock_badges(uid)
     result = {
         "quiz_id": quiz_id,
