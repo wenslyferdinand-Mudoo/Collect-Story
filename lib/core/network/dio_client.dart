@@ -9,10 +9,26 @@ import '../services/token_manager.dart';
 /// Dio client with authentication interceptors
 class DioClient {
   DioClient({TokenManager? tokenManager})
+      : this._(EnvConfig.backendOrigin, tokenManager);
+
+  @visibleForTesting
+  DioClient.forConfigurationTest({
+    required String configured,
+    required bool debugMode,
+    TokenManager? tokenManager,
+  }) : this._(
+          EnvConfig.resolveBackendOrigin(
+              configured: configured, debugMode: debugMode,),
+          tokenManager,
+        );
+
+  DioClient._(this._backendOrigin, TokenManager? tokenManager)
       : _tokenManager = tokenManager ?? TokenManager() {
     _dio = Dio(
       BaseOptions(
-        baseUrl: EnvConfig.fastApiBaseUrl,
+        baseUrl: _backendOrigin?.origin ?? '',
+        followRedirects: false,
+        maxRedirects: 0,
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(seconds: 30),
         headers: {
@@ -26,6 +42,7 @@ class DioClient {
   }
   late final Dio _dio;
   final TokenManager _tokenManager;
+  final Uri? _backendOrigin;
   static const _retryKey = 'collectStoryAuthRetried';
   static const expectedAccessTokenKey = 'collectStoryExpectedAccessToken';
   static const expectedFirebaseUidKey = 'collectStoryExpectedFirebaseUid';
@@ -42,21 +59,33 @@ class DioClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final uri = options.uri;
-          final backend = Uri.parse(options.baseUrl);
-          if (uri.scheme != backend.scheme ||
+          // Never trust the mutable BaseOptions or a caller's redirect policy
+          // as the origin authorization for a credential-bearing request.
+          final backend = _backendOrigin;
+          Uri? uri;
+          try {
+            uri = options.uri;
+          } catch (_) {
+            uri = null;
+          }
+          if (backend == null ||
+              uri == null ||
+              uri.userInfo.isNotEmpty ||
+              uri.scheme != backend.scheme ||
               uri.host != backend.host ||
               uri.port != backend.port) {
-            options.headers.remove('Authorization');
+            options.headers
+                .removeWhere((key, _) => key.toLowerCase() == 'authorization');
             return handler.reject(
               DioException(
                 requestOptions: options,
                 type: DioExceptionType.cancel,
-                message:
-                    'Refusing to send backend credentials to another origin.',
+                message: 'Backend origin is unavailable or unauthorized.',
               ),
             );
           }
+          options.followRedirects = false;
+          options.maxRedirects = 0;
           final path = uri.path;
           // The auth exchange and refresh carry credentials only in their body.
           if (_isAuthExchange(path)) {

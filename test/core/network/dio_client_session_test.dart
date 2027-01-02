@@ -76,6 +76,7 @@ class SessionAdapter implements HttpClientAdapter {
   final firstProtectedStarted = Completer<void>();
   Completer<void>? protectedBarrier;
   Object? lastAuthorization;
+  bool? lastFollowRedirects;
 
   static ResponseBody result(int status, Map<String, dynamic> body) {
     return ResponseBody.fromString(
@@ -93,6 +94,7 @@ class SessionAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    lastFollowRedirects = options.followRedirects;
     if (options.path == '/api/v1/auth/refresh') {
       refreshes++;
       if (!refreshStarted.isCompleted) refreshStarted.complete();
@@ -132,21 +134,30 @@ class SessionAdapter implements HttpClientAdapter {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('network diagnostics do not expose private path or payload marker', () async {
+  test('network diagnostics do not expose private path or payload marker',
+      () async {
     final output = <String>[];
-    await runZoned(() async {
-      final adapter = SessionAdapter()..rejectRetry = true;
-      final dio = DioClient(tokenManager: FakeTokens()).dio..httpClientAdapter = adapter;
-      await expectLater(dio.post('/private/SYNTHETIC_PRIVATE_ID', data: {'secret':'SYNTHETIC_BODY'}), throwsA(isA<DioException>()));
-    }, zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
-      output.add(line);
-    },),);
+    await runZoned(
+      () async {
+        final adapter = SessionAdapter()..rejectRetry = true;
+        final dio = DioClient(tokenManager: FakeTokens()).dio
+          ..httpClientAdapter = adapter;
+        await expectLater(
+            dio.post('/private/SYNTHETIC_PRIVATE_ID',
+                data: {'secret': 'SYNTHETIC_BODY'},),
+            throwsA(isA<DioException>()),);
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) {
+          output.add(line);
+        },
+      ),
+    );
     expect(output.join(' '), isNot(contains('SYNTHETIC_PRIVATE_ID')));
     expect(output.join(' '), isNot(contains('SYNTHETIC_BODY')));
     expect(output.join(' '), isNot(contains('old-access')));
     expect(output.join(' '), contains('401'));
   });
-
 
   test('owner-bound collection request fails closed when Firebase unavailable',
       () async {
@@ -364,5 +375,40 @@ void main() {
     expect(adapter.refreshes, 0);
     expect(adapter.protectedCalls, 1);
     expect(tokens.access, 'other-account');
+  });
+  test('mutating Dio baseURL cannot change the credential destination',
+      () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: FakeTokens()).dio
+      ..httpClientAdapter = adapter;
+    dio.options.baseUrl = 'https://synthetic.invalid';
+    await expectLater(dio.get('/api/v1/auth/me'), throwsA(isA<DioException>()));
+    expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
+  });
+
+  test(
+      'credential-bearing requests do not follow redirects even if caller requests it',
+      () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: FakeTokens()).dio
+      ..httpClientAdapter = adapter;
+    await dio.get('/api/v1/auth/me', options: Options(followRedirects: true));
+    expect(adapter.lastFollowRedirects, false);
+  });
+  test('missing release origin blocks auth exchange before any transport',
+      () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient.forConfigurationTest(
+            configured: '', debugMode: false, tokenManager: FakeTokens(),)
+        .dio
+      ..httpClientAdapter = adapter;
+    await expectLater(
+      dio.post('/api/v1/auth/firebase',
+          data: {'firebase_token': 'synthetic-token'},),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
   });
 }

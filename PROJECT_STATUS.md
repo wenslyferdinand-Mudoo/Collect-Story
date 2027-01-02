@@ -773,3 +773,14 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | CI lint + syntaxe | VALIDÉ localement |
 | Flutter/règles | 233/233 et 25/25 précédents, code inchangé |
 | Docker effectif, Windows/ARM, CI réelle, APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BO : destination réseau et docs sûres
+| Contrôle | Statut |
+|---|---|
+| Origine mutable et suivi redirects | Défauts reproduits/corrigés avec faux transport |
+| Release sans URL HTTPS explicite | Refus avant transport, VALIDÉ tests |
+| Debug local et alias émulateur/physique | VALIDÉ résolution |
+| Documentation et exemple de configuration | Réconciliés, pas de secrets |
+| Flutter | 238/238 ; analyse zéro erreur/avertissement |
+| Backend/règles | 232/232 et 25/25 précédents, logique inchangée |
+| Domaine réel, APK, appareil, navigateur/CI/production | NON VÉRIFIÉ |

@@ -73,8 +73,8 @@ class Settings(BaseSettings):
     FIREBASE_PRIVATE_KEY: str = Field(..., env="FIREBASE_PRIVATE_KEY")
     FIREBASE_CLIENT_EMAIL: str = Field(..., env="FIREBASE_CLIENT_EMAIL")
     FIREBASE_CREDENTIALS_PATH: Optional[str] = Field(default=None, env="FIREBASE_CREDENTIALS_PATH")
-    # The project has no `(default)` database; production uses the named
-    # Enterprise database `default`.
+    # Named database in this candidate; the canonical production project and
+    # database must be explicitly approved and aligned with both clients.
     FIRESTORE_DATABASE_ID: str = Field(default="default", env="FIRESTORE_DATABASE_ID")
 
     # ====================

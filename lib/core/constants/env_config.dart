@@ -12,15 +12,15 @@ class EnvConfig {
 
   static const String _fastApiBaseUrl = String.fromEnvironment(
     'FASTAPI_BASE_URL',
-    defaultValue: kDebugMode
-        ? 'http://localhost:8000'
-        : 'https://api.collectstory.app',
+    // There is no verified production backend by default. A release must
+    // explicitly supply its approved HTTPS origin.
+    defaultValue: kDebugMode ? 'http://localhost:8000' : '',
   );
 
   /// Firestore database ID used by all client Firestore instances.
   ///
-  /// The project does not have a `(default)` database; the production
-  /// database is the named Enterprise database `default`.
+  /// This candidate targets the named database `default`. The actual
+  /// production project/database and cross-client alignment are release gates.
   static const String firestoreDatabaseId = String.fromEnvironment(
     'FIRESTORE_DATABASE_ID',
     defaultValue: 'default',
@@ -94,22 +94,65 @@ class EnvConfig {
   /// the emulator's `10.0.2.2` host alias.
   static const bool _physicalDevice = bool.fromEnvironment('PHYSICAL_DEVICE');
 
-  static String get fastApiBaseUrl {
-    final base = _fastApiBaseUrl.trim();
-    if (kDebugMode && !kIsWeb && !_physicalDevice) {
+  /// Resolve only an explicitly configured origin, never a guessed host.
+  /// Cleartext is limited to local debug transports used by QA.
+  static Uri? resolveBackendOrigin({
+    required String configured,
+    required bool debugMode,
+    bool android = false,
+    bool physicalDevice = false,
+  }) {
+    try {
+      final uri = Uri.tryParse(configured.trim());
+      if (uri == null ||
+          !uri.hasAuthority ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          uri.hasFragment ||
+          (uri.path.isNotEmpty && uri.path != '/') ||
+          uri.port < 1 ||
+          uri.port > 65535) {
+        return null;
+      }
+      if (uri.scheme == 'https') {
+        return Uri.parse(uri.origin);
+      }
+      const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
+      if (!debugMode ||
+          uri.scheme != 'http' ||
+          !localHosts.contains(uri.host)) {
+        return null;
+      }
+      if (android &&
+          !physicalDevice &&
+          (uri.host == 'localhost' || uri.host == '127.0.0.1')) {
+        return Uri.parse(uri.replace(host: '10.0.2.2').origin);
+      }
+      return Uri.parse(uri.origin);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Uri? get backendOrigin {
+    var android = false;
+    if (!kIsWeb) {
       try {
-        if (Platform.isAndroid &&
-            (base.contains('localhost') || base.contains('127.0.0.1'))) {
-          return base
-              .replaceFirst('localhost', '10.0.2.2')
-              .replaceFirst('127.0.0.1', '10.0.2.2');
-        }
+        android = Platform.isAndroid;
       } catch (_) {
-        // Platform may be unavailable in some test environments.
+        // Platform may be unavailable in a test environment.
       }
     }
-    return base;
+    return resolveBackendOrigin(
+      configured: _fastApiBaseUrl,
+      debugMode: kDebugMode,
+      android: android,
+      physicalDevice: _physicalDevice,
+    );
   }
+
+  static String get fastApiBaseUrl => backendOrigin?.origin ?? '';
 
   static bool isFirebaseConfigured(String platform) {
     switch (platform) {
