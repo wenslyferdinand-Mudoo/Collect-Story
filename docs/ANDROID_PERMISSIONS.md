@@ -7,13 +7,21 @@ Ce manifeste est volontairement minimal. Les permissions doivent être justifié
 - INTERNET et ACCESS_NETWORK_STATE : réseau, Dio, Firebase et connectivity_plus.
 - ACCESS_NETWORK_STATE : permet à ConnectivityService, via connectivity_plus, de lire l'état de la connectivité. CHANGE_NETWORK_STATE n'est pas nécessaire à cette lecture et a été retirée.
 - Aucun accès à la bibliothèque d'images n'est actuellement démontré : image_picker et file_picker sont absents de pubspec.lock et aucun appel applicatif de sélection d'image n'a été identifié. READ_MEDIA_IMAGES est retirée ; toute future fonction d'import devra utiliser le sélecteur système (Photo Picker / Storage Access Framework) plutôt qu'un accès global.
-- POST_NOTIFICATIONS : demande explicite de permission de notification. Aucun appel de vibration ni fonctionnalité de maintien en éveil n'est actuellement identifié ; VIBRATE et WAKE_LOCK sont donc retirées du manifeste source et interdites par la CI.
+- Aucun appel de vibration ni fonctionnalité de maintien en éveil n'est actuellement identifié ; VIBRATE et WAKE_LOCK sont donc retirées du manifeste source et interdites par la CI.
 - FOREGROUND_SERVICE et FOREGROUND_SERVICE_DATA_SYNC sont retirées : aucun service applicatif de premier plan ni type dataSync n'est déclaré dans le code Android ou les dépendances Flutter déclarées.
 - USE_BIOMETRIC et USE_FINGERPRINT sont retirées : aucune intégration BiometricPrompt/local_auth n'est présente. flutter_secure_storage utilise le stockage chiffré Android/Keystore ; cela ne justifie pas à lui seul ces permissions.
 - android:allowBackup="false" : désactive les sauvegardes cloud et transferts de l'application afin d'éviter l'exfiltration de préférences ou de jetons par une sauvegarde Android.
 - CAMERA n'est pas requise actuellement : aucune fonctionnalité caméra active n'est livrée. La méthode morte de demande CAMERA a été retirée avec la permission.
 
 ## Permissions retirées
+
+POST_NOTIFICATIONS : aucun transport de notification ni rappel système n'est
+implémenté dans ce candidat. Les choix de notification sont des préférences
+locales, désactivées par défaut, et ne constituent pas un consentement OS.
+Aucun dialogue au démarrage ; la permission pourra être réintroduite
+uniquement avec une fonctionnalité vérifiée et un choix explicite.
+Le manifeste source et la liste de contrôle du manifeste fusionné la refusent.
+La validation finale du manifeste fusionné et la recette physique restent dues.
 
 NFC : aucune API NFC ni dépendance de lecture NFC.
 READ_EXTERNAL_STORAGE et WRITE_EXTERNAL_STORAGE : aucun appel actif ne demande l'accès général au stockage ; le stockage cloisonné et les sélecteurs système doivent être privilégiés.

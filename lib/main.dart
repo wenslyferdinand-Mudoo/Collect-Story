@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:collect_story/core/di/injection.dart';
-import 'package:collect_story/core/services/permission_service.dart';
 import 'package:collect_story/core/theme/app_theme.dart';
 import 'package:collect_story/presentation/app.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -104,6 +103,6 @@ void main() async {
     ),
   );
 
-  // Defer permission requests — NEVER block runApp with dialogs
-  unawaited(PermissionService.requestStartupPermissions());
+  // Startup never asks for unused permissions. Future delivery must make
+  // its request only after explicit consent in the corresponding flow.
 }

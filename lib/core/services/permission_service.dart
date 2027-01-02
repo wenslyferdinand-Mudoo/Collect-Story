@@ -1,38 +1,21 @@
-import 'dart:io';
+import 'package:permission_handler/permission_handler.dart' as permissions;
 
-import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
-
+/// Collect Story does not deliver notifications in this candidate. Local
+/// notification preferences are not permission to request OS access.
 class PermissionService {
   PermissionService._();
 
-  static Future<void> requestStartupPermissions() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
-    try {
-      await _requestNotificationPermission();
-    } catch (_) {
-      if (kDebugMode) print('Startup permission request failed');
-    }
-  }
+  /// Retained for compatibility. Startup must never open permission dialogs.
+  static Future<void> requestStartupPermissions() async {}
 
-  static Future<bool> requestNotificationPermission() async {
-    return _requestNotificationPermission();
-  }
+  /// Until a real delivery flow and its consent are implemented, do not ask
+  /// the OS for access or claim that notifications have been enabled.
+  static Future<bool> requestNotificationPermission() async => false;
 
-  static Future<bool> _requestNotificationPermission() async {
-    if (Platform.isAndroid) {
-      final status = await Permission.notification.request();
-      return status.isGranted;
-    }
-    return true;
-  }
+  static Future<bool> checkNotificationPermission() async => false;
 
-  static Future<bool> checkNotificationPermission() async {
-    return (await Permission.notification.status).isGranted;
-  }
-
+  /// Only for a future, explicitly user-triggered settings action.
   static Future<void> openAppSettings() async {
-    await openAppSettings();
+    await permissions.openAppSettings();
   }
-
 }

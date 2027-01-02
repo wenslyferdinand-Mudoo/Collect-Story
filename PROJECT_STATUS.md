@@ -814,3 +814,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 247/247 ; analyse zéro erreur/avertissement |
 | Backend/règles | 237/237 et 25/25 précédents |
 | Logs système appareil, APK, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BS : permissions minimales
+| Contrôle | Statut |
+|---|---|
+| Notification indisponible faussement autorisée, demande au démarrage | Défauts reproduits/corrigés |
+| Aucun appel OS non consenti, réglages appelés une fois | VALIDÉ canal simulé |
+| Déclaration Android inutile et gate CI | XML source et actionlint VALIDÉS |
+| Flutter | 250/250 ; analyse zéro erreur/avertissement |
+| Backend/règles | 237/237 et 25/25 précédents |
+| Manifest fusionné APK, appareil, CI/production | NON VÉRIFIÉ |
