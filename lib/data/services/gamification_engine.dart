@@ -21,7 +21,13 @@ class GamificationEngine {
   Future<Map<String, dynamic>?> onAppOpened(UserEntity user) async {
     try {
       final response = await _api.recordActivity();
-      return response.data;
+      final data = response.data;
+      if (response.statusCode != 200 || data == null ||
+          data['userId'] != user.id || data['current_streak'] is! int ||
+          (data['current_streak'] as int) < 0 || data['counted_today'] is! bool) {
+        return null;
+      }
+      return data;
     } catch (_) {
       _logger.w('[GamificationEngine] activity request failed');
       return null;

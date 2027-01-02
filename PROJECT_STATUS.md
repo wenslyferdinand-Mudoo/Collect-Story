@@ -913,3 +913,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 253/253, analyse CI0, 198 infos historiques |
 | Backend/règles | 310/310 et 25/25 précédents |
 | Appareil, concurrence réelle multi-clients, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CC : activité foreground
+| Contrôle | Statut |
+|---|---|
+| Échec traité comme activité définitive, reprise non raccordée | Défaut reproduit/corrigé |
+| Backoff, propriétaire, arrière-plan et réponses tardives | VALIDÉ Flutter |
+| Flutter | 257/257, analyse CI0, 198 infos historiques |
+| Backend/règles | 310/310 et 25/25 précédentes |
+| Frontière du jour, appareil, CI et production | PARTIELLEMENT VALIDÉ / NON VÉRIFIÉ |

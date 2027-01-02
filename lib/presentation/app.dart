@@ -7,6 +7,7 @@ import '../core/services/connectivity_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
 import '../core/widgets/gamification_listener.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
 import 'providers/collection_provider.dart';
 
 class CollectStoryApp extends ConsumerStatefulWidget {
@@ -36,8 +37,9 @@ class _CollectStoryAppState extends ConsumerState<CollectStoryApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    ref.read(collectionForegroundProvider.notifier).state =
-        state == AppLifecycleState.resumed;
+    final foreground = state == AppLifecycleState.resumed;
+    ref.read(collectionForegroundProvider.notifier).state = foreground;
+    ref.read(authProvider.notifier).setAppForeground(foreground);
   }
 
   @override

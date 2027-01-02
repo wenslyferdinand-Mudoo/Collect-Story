@@ -77,8 +77,12 @@ class AuthState {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(this._authRepository, {GamificationEngine? gamification})
-      : _gamificationOverride = gamification,
+  AuthNotifier(
+    this._authRepository, {
+    GamificationEngine? gamification,
+    DateTime Function()? activityClock,
+  })  : _gamificationOverride = gamification,
+        _activityClock = activityClock ?? DateTime.now,
         super(AuthState.initial()) {
     _logger.d('[Auth] Notifier created — waiting for Firebase first event');
     _bind();
@@ -88,9 +92,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final Logger _logger = Logger();
   final GamificationEngine? _gamificationOverride;
 
-  /// Tracks which UIDs have had their daily streak recorded during this
-  /// app session, so re-renders or hot reloads don't write multiple times.
-  final Set<String> _dailyStreakRecorded = <String>{};
+  // Only the server determines the local calendar day. Limit foreground
+  // retries without treating an unavailable acknowledgement as recorded.
+  final DateTime Function() _activityClock;
+  bool _appForeground = true;
+  int? _activityEligibleEpoch;
+  String? _activityOwner;
+  Object? _activityInFlight;
+  DateTime? _lastActivityAttempt;
+  DateTime? _lastActivityConfirmed;
 
   StreamSubscription<UserEntity?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _firestoreSub;
@@ -107,6 +117,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   void _invalidateProfile() {
     _profileEpoch++;
+    _activityEligibleEpoch = null;
     // Detach synchronously before an awaited cancellation. Overlapping
     // stream events must never share a cancellation or reinstall stale listeners.
     final subscription = _firestoreSub;
@@ -126,6 +137,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (!mounted) return;
         _invalidateProfile();
         if (user == null) {
+          _clearActivity();
           // Preserve the sign-in operation's initial null-event behavior.
           if (state.status != AuthStatus.loading) {
             state = AuthState.unauthenticated();
@@ -138,6 +150,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       onError: (Object error, StackTrace stack) {
         if (!mounted) return;
         _invalidateProfile();
+        _clearActivity();
         _logger.w('[Auth] auth state stream failed');
         state = AuthState.unauthenticated();
       },
@@ -155,20 +168,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     if (!_ownsProfile(epoch, user.id)) return;
 
-    if (_dailyStreakRecorded.add(user.id)) {
-      final gamification = _gamificationOverride ??
-          GamificationEngine(
-            api: BackendApiService(expectedFirebaseUid: user.id),
-          );
-      unawaited(
-        gamification.onAppOpened(user).then(
-          (_) {},
-          onError: (Object _) {
-            _logger.w('[Auth] activity notification unavailable');
-          },
-        ),
-      );
-    }
+    _activityEligibleEpoch = epoch;
+    unawaited(_recordForegroundActivity());
     if (!_ownsProfile(epoch, user.id)) return;
     try {
       _firestoreSub =
@@ -204,10 +205,65 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  void _clearActivity() {
+    _activityOwner = null;
+    _activityInFlight = null;
+    _lastActivityAttempt = null;
+    _lastActivityConfirmed = null;
+  }
+
+  void setAppForeground(bool foreground) {
+    if (_appForeground == foreground) return;
+    _appForeground = foreground;
+    if (foreground) unawaited(_recordForegroundActivity());
+  }
+
+  bool _recentActivity(DateTime now, DateTime? previous, Duration gap) {
+    if (previous == null) return false;
+    final elapsed = now.difference(previous);
+    return !elapsed.isNegative && elapsed < gap;
+  }
+
+  Future<void> _recordForegroundActivity() async {
+    final user = state.user;
+    final epoch = _profileEpoch;
+    if (!_appForeground || _deletionInProgress || user == null ||
+        _activityEligibleEpoch != epoch || !_ownsProfile(epoch, user.id)) {
+      return;
+    }
+    if (_activityOwner != user.id) {
+      _clearActivity();
+      _activityOwner = user.id;
+    }
+    final now = _activityClock();
+    if (_activityInFlight != null ||
+        _recentActivity(now, _lastActivityAttempt, const Duration(seconds: 30)) ||
+        _recentActivity(now, _lastActivityConfirmed, const Duration(minutes: 15))) {
+      return;
+    }
+    final token = Object();
+    _activityInFlight = token;
+    _lastActivityAttempt = now;
+    try {
+      final gamification = _gamificationOverride ??
+          GamificationEngine(api: BackendApiService(expectedFirebaseUid: user.id));
+      final confirmation = await gamification.onAppOpened(user);
+      if (identical(_activityInFlight, token) && _ownsProfile(epoch, user.id) &&
+          confirmation != null) {
+        _lastActivityConfirmed = _activityClock();
+      }
+    } catch (_) {
+      _logger.w('[Auth] activity notification unavailable');
+    } finally {
+      if (identical(_activityInFlight, token)) _activityInFlight = null;
+    }
+  }
+
   @override
   void dispose() {
     _operationEpoch++;
     _invalidateProfile();
+    _clearActivity();
     final subscription = _authSub;
     _authSub = null;
     if (subscription != null) {
