@@ -45,6 +45,8 @@ class _Api extends Fake implements BackendApiService {
   bool favorite = false;
   bool endless = false;
   int loads = 0;
+  List<Response<Map<String, dynamic>>>? scriptedPages;
+  Response<Map<String, dynamic>>? mutationResponse;
   final patches = <Map<String, dynamic>>[];
   Completer<Response<Map<String, dynamic>>>? delayedLoad;
   @override
@@ -53,16 +55,25 @@ class _Api extends Fake implements BackendApiService {
     String? startAfter,
   }) async {
     loads++;
+    final scripted = scriptedPages;
+    if (scripted != null) {
+      if (scripted.isEmpty) throw StateError('Unexpected collection page');
+      return scripted.removeAt(0);
+    }
     if (delayedLoad != null) return delayedLoad!.future;
     if (malformed) return _res({'ok': true});
     if (endless) {
-      return _page([
-        {
-          ..._item(),
-          'id': 'movie_$loads',
-          'contentId': '$loads',
-        }
-      ], more: true, cursor: 'movie_$loads',);
+      return _page(
+        [
+          {
+            ..._item(),
+            'id': 'movie_$loads',
+            'contentId': '$loads',
+          }
+        ],
+        more: true,
+        cursor: 'movie_$loads',
+      );
     }
     return _page([_item(favorite: favorite)], more: brokenPage);
   }
@@ -80,6 +91,7 @@ class _Api extends Fake implements BackendApiService {
   ) async {
     patches.add(patch);
     if (failMutation) throw StateError('offline');
+    if (mutationResponse != null) return mutationResponse!;
     if (patch['isFavorite'] is bool) favorite = patch['isFavorite'] as bool;
     return _res(_item(favorite: favorite));
   }
@@ -143,8 +155,12 @@ void main() {
       'bounded pagination never commits a partial snapshot or automatically retries it',
       () async {
     final data = _Api();
-    final limited = CollectionNotifier(data,
-        ownerId: 'a', gamification: _Stats(), maxLoadPages: 2,);
+    final limited = CollectionNotifier(
+      data,
+      ownerId: 'a',
+      gamification: _Stats(),
+      maxLoadPages: 2,
+    );
     addTearDown(limited.dispose);
     await limited.loadCollection();
     expect(limited.state.items.single.id, 'movie_42');
@@ -168,11 +184,13 @@ void main() {
       'poll waits for completion, backs off after failure, stops while paused and refreshes on resume',
       (tester) async {
     final data = _Api();
-    final lifecycle = CollectionNotifier(data,
-        ownerId: 'a',
-        gamification: _Stats(),
-        cacheEnabled: false,
-        syncInterval: const Duration(seconds: 1),);
+    final lifecycle = CollectionNotifier(
+      data,
+      ownerId: 'a',
+      gamification: _Stats(),
+      cacheEnabled: false,
+      syncInterval: const Duration(seconds: 1),
+    );
     addTearDown(lifecycle.dispose);
     await tester.pumpWidget(const SizedBox());
     await lifecycle.initialize();
@@ -204,6 +222,74 @@ void main() {
     lifecycle.setForeground(false);
     await tester.pump(const Duration(seconds: 10));
     expect(data.loads, 4);
+  });
+
+  final newItem = <String, dynamic>{
+    ..._item(),
+    'id': 'movie_43',
+    'contentId': '43',
+    'title': 'Other synthetic title',
+  };
+  final pages = <String, List<Response<Map<String, dynamic>>>>{
+    'wrong anchor': [
+      _page([newItem], more: true, cursor: 'not-the-last-document'),
+      _page([_item()]),
+    ],
+    'duplicate across pages': [
+      _page([newItem], more: true, cursor: 'movie_43'),
+      _page([newItem]),
+    ],
+    'terminal cursor not null': [
+      _page([newItem], cursor: 'movie_43'),
+    ],
+    'missing content ID': [
+      _page([
+        {...newItem}..remove('contentId'),
+      ]),
+    ],
+    'missing content type': [
+      _page([
+        {...newItem}..remove('contentType'),
+      ]),
+    ],
+    'oversized page': [
+      _page(List.generate(
+          101,
+          (i) => {
+                ...newItem,
+                'id': 'movie_${i + 100}',
+                'contentId': '${i + 100}',
+              },),),
+    ],
+  };
+  for (final entry in pages.entries) {
+    test('collection rejects ${entry.key} and keeps confirmed cache', () async {
+      await n.loadCollection();
+      expect(n.state.items.single.id, 'movie_42');
+      api.scriptedPages = List.of(entry.value);
+      await n.loadCollection();
+      expect(n.state.isStale, isTrue);
+      expect(n.state.error, isNotNull);
+      expect(n.state.items.single.id, 'movie_42');
+      expect((box.get('items_v2:a') as List).single['id'], 'movie_42');
+    });
+  }
+
+  test('title search includes saved collection metadata without full catalogue',
+      () async {
+    await n.loadCollection();
+    n.search('example');
+    expect(n.state.filteredItems.single.id, 'movie_42');
+  });
+
+  test('mutation cannot confirm a response with missing canonical type',
+      () async {
+    await n.loadCollection();
+    api.failMutation = false;
+    api.mutationResponse = _res(_item(favorite: true)..remove('contentType'));
+    await expectLater(n.toggleFavorite('movie_42'), throwsStateError);
+    expect(n.state.items.single.isFavorite, isFalse);
+    expect((box.get('items_v2:a') as List).single['isFavorite'], isFalse);
   });
 
   test('unconfirmed deletion and toggle preserve last verified cache',

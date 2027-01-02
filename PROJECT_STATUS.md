@@ -663,3 +663,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 218/218 ; CLI0 et lint fatal0 |
 | Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
 | Fournisseurs réels, appareil/CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BD : confirmation Flutter
+| Contrôle | Statut |
+|---|---|
+| Page incohérente / titre local ignoré / mutation type absent | Défauts reproduits/corrigés |
+| Cache intact, cursor ID réel et recherche locale | VALIDÉ 30 tests ciblés |
+| Flutter | 195/195 ; analyse zéro erreur/avertissement |
+| Backend/règles | 218/218 et 25/25 précédents, code inchangé |
+| Appareil/CI/APK | NON VÉRIFIÉ |

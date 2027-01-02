@@ -76,9 +76,10 @@ class CollectionState {
   List<CollectionItemEntity> get filteredItems {
     final type = selectedType;
     final tag = selectedMemoryTag;
-    final query = (searchQuery != null && searchQuery!.isNotEmpty)
-        ? searchQuery!.toLowerCase()
-        : null;
+    final normalizedQuery = searchQuery?.trim().toLowerCase();
+    final query = normalizedQuery == null || normalizedQuery.isEmpty
+        ? null
+        : normalizedQuery;
 
     // Fast-path: return items directly when no filters are active
     if (type == null && tag == null && query == null) {
@@ -102,11 +103,10 @@ class CollectionState {
         return false;
       }
 
-      if (query != null) {
-        final title = i.content?.title.toLowerCase();
-        if (title == null || !title.contains(query)) {
-          return false;
-        }
+      if (query != null &&
+          !i.title.toLowerCase().contains(query) &&
+          !(i.content?.title.toLowerCase().contains(query) ?? false)) {
+        return false;
       }
 
       return true;
@@ -289,8 +289,10 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     return operation;
   }
 
-  Future<void> _commitItems(List<CollectionItemEntity> items,
-      {bool completeSnapshot = false,}) async {
+  Future<void> _commitItems(
+    List<CollectionItemEntity> items, {
+    bool completeSnapshot = false,
+  }) async {
     _requireActive();
     final revision = ++_collectionRevision;
     state = state.copyWith(
@@ -307,12 +309,31 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   List<Map<String, dynamic>> _extractCollectionList(Map<String, dynamic> data) {
     final nested = data['collections'];
-    if (nested is! List || nested.any((item) => item is! Map)) {
+    if (nested is! List ||
+        nested.length > 100 ||
+        nested.any((item) => item is! Map)) {
       throw StateError('Unconfirmed collection page');
     }
     return nested
         .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
+        .toList(growable: false);
+  }
+
+  CollectionItemEntity _parseConfirmedItem(Map<String, dynamic> data) {
+    // Reject absent identity before DTO fallback values can turn an invalid
+    // row into a movie or make a partial update appear confirmed.
+    for (final key in ['id', 'userId', 'contentId', 'contentType']) {
+      final value = data[key];
+      if (value is! String || value.trim().isEmpty) {
+        throw StateError('Missing collection identity');
+      }
+    }
+    if ((data['id'] as String).contains('/')) {
+      throw StateError('Invalid collection identity');
+    }
+    final item = CollectionItemModel.fromJson(data);
+    _requireOwner(item);
+    return item;
   }
 
   List<CollectionItemEntity> _dedupe(List<CollectionItemEntity> items) {
@@ -370,6 +391,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       var hasMore = true;
       final allItems = <CollectionItemEntity>[];
       final seenCursors = <String>{};
+      final seenIds = <String>{};
       var pages = 0;
       while (hasMore && current()) {
         if (pages++ >= _maxLoadPages) {
@@ -385,11 +407,12 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           throw StateError('Unconfirmed collection page');
         }
         final pageItems = _extractCollectionList(data)
-            .map(CollectionItemModel.fromJson)
-            .toList();
+            .map(_parseConfirmedItem)
+            .toList(growable: false);
         for (final item in pageItems) {
-          _requireOwner(item);
-          if (item.id.isEmpty) throw StateError('Missing collection identity');
+          if (!seenIds.add(item.id)) {
+            throw StateError('Duplicate collection document in cursor pages');
+          }
         }
         allItems.addAll(pageItems);
         hasMore = data['has_more'] == true;
@@ -398,10 +421,13 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           if (nextCursor is! String ||
               nextCursor.isEmpty ||
               !seenCursors.add(nextCursor) ||
-              pageItems.isEmpty) {
+              pageItems.isEmpty ||
+              nextCursor != pageItems.last.id) {
             throw StateError('Incomplete collection pagination');
           }
           cursor = nextCursor;
+        } else if (nextCursor != null) {
+          throw StateError('Unexpected cursor for final collection page');
         }
       }
       if (!current()) return;
@@ -457,8 +483,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     if (response.statusCode != 200 || data == null) {
       throw StateError('Modification non confirmée');
     }
-    final item = CollectionItemModel.fromJson(data);
-    _requireOwner(item);
+    final item = _parseConfirmedItem(data);
     final type = _canonicalType(expected.contentType);
     if (item.id.isEmpty ||
         (!creating && item.id != expected.id) ||
@@ -518,11 +543,12 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   Future<void> markForLater(String id) =>
       _updateConfirmed(id, (item) => {'watchlist': true});
   Future<void> markWatched(String id, DateTime? watchedAt) => _updateConfirmed(
-      id,
-      (item) => {
-            'watchlist': false,
-            'watchedDate': watchedAt?.toIso8601String(),
-          },);
+        id,
+        (item) => {
+          'watchlist': false,
+          'watchedDate': watchedAt?.toIso8601String(),
+        },
+      );
   Future<void> logRewatch(String id) => _updateConfirmed(id, (item) {
         if (item.watchlist) {
           throw StateError('Le titre doit déjà avoir été regardé.');
