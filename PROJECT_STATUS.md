@@ -1014,3 +1014,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Contrat OpenAPI | 6/68 opérations JSON 2xx typées ; 62 à poursuivre |
 | Flutter et règles | Identiques au parent validé : 292/292 et 25/25 |
 | APK, CI distante, Firebase réel, Kotlin et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CN : signature réelle CI fermée par défaut
+| Contrôle | Statut |
+|---|---|
+| Déclenchement automatique secrets réels PR/push | Défaut confirmé et corrigé ; aucune exposition constatée |
+| Signature réelle uniquement main + workflow_dispatch + opt-in explicite | Test statique 1/1 |
+| Syntaxe workflow / lint test | actionlint0, flake8 ciblé0 |
+| Tests applicatifs | Identiques au parent CM : 314 backend, 292 Flutter, 25 règles |
+| CI distante du candidat, APK réel et production | NON VÉRIFIÉ |

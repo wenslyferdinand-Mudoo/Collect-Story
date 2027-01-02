@@ -5,6 +5,13 @@ on:
     branches: [main, master, develop, fix/lot-c-docker-android-20261212]
   pull_request:
     branches: [main, master, develop]
+  workflow_dispatch:
+    inputs:
+      authorize_real_release_artifacts:
+        description: "Build real signed APK/AAB and upload to public workflow artifacts"
+        required: true
+        default: false
+        type: boolean
 
 # Cancel previous runs of the same branch when a new commit is pushed.
 concurrency:
@@ -562,6 +569,8 @@ jobs:
           retention-days: 14
       - name: Check real Android release secrets
         id: release_secrets
+        # Signing and publication of real artifacts are never automatic.
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_real_release_artifacts }}
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
