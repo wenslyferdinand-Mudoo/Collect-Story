@@ -6,7 +6,7 @@ Tracks every time a user watches or reads a piece of content.
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.firebase import get_db_service
@@ -62,18 +62,26 @@ class ViewingHistoryUpdate(BaseModel):
 
 @router.get("/")
 def get_viewing_history(
-    content_id: Optional[str] = None,
-    content_type: Optional[str] = None,
+    response: Response,
+    content_id: Optional[str] = Query(default=None, min_length=1, max_length=128),
+    content_type: Optional[str] = Query(default=None, min_length=1, max_length=20),
     limit: int = Query(default=100, ge=1, le=100),
+    start_after: Optional[str] = Query(default=None, min_length=1, max_length=128),
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
-    return db.get_viewing_history(
+    page = db.get_viewing_history(
         current_user["id"],
         content_id=content_id,
         content_type=content_type,
         limit=limit,
+        start_after=start_after,
     )
+    # Preserve the legacy JSON array, convey pagination separately.
+    response.headers["X-History-Has-More"] = "true" if page["has_more"] else "false"
+    if page["next_cursor"] is not None:
+        response.headers["X-History-Next-Cursor"] = page["next_cursor"]
+    return page["entries"]
 
 
 @router.post("/")

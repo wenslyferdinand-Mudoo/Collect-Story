@@ -126,7 +126,7 @@ async def test_viewing_history_limit_http_boundaries(monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: {"id": "alice"}
     seen = []
     monkeypatch.setattr(viewing_history, "get_db_service", lambda: type("DB", (), {
-        "get_viewing_history": lambda self, uid, **kwargs: seen.append(kwargs) or []
+        "get_viewing_history": lambda self, uid, **kwargs: seen.append(kwargs) or {"entries": [], "has_more": False, "next_cursor": None}
     })())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get("/history/", params={"limit": 1})).status_code == 200

@@ -359,7 +359,7 @@ def setup_middleware(app: FastAPI):
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["X-RateLimit-Limit", "X-RateLimit-Burst", "X-RateLimit-Remaining",
-                        "X-Process-Time", "X-Request-Id"],
+                        "X-Process-Time", "X-Request-Id", "X-History-Has-More", "X-History-Next-Cursor"],
     )
     if settings.is_production:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["collectstory.app", "*.collectstory.app"])

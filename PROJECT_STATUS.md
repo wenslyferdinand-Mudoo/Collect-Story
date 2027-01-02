@@ -568,3 +568,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Profil 320 dp texte x2 clair/sombre | VALIDÉ widgets |
 | Suite backend / Flutter | 184/184 démo ; 168/168 Flutter ; analyse 0 erreur/avertissement |
 | Publication profil, appareil, CI | NON VÉRIFIÉ / non activé |
+
+### 2027-01-02 — Lot AR : historique et pagination réelle
+| Contrôle | Statut |
+|---|---|
+| GET historique échouait (orderBy SDK incorrect) | Défaut reproduit/corrigé vrai Firestore démo |
+| Curseur owner/contenu, limite, compatibilité et état partiel | VALIDÉ tests |
+| Suite backend / Flutter | 185/185 démo ; 172/172 Flutter ; analyse 0 erreur/avertissement |
+| Index Enterprise réel, charge, appareil, CI | NON VÉRIFIÉ, plan local seulement |

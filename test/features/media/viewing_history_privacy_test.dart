@@ -20,10 +20,16 @@ Map<String, dynamic> _entry(String id, {String uid = 'a'}) => {
       'viewingDate': '2027-01-01',
     };
 
-Response<List<dynamic>> _page(List<dynamic> rows) => Response(
+Response<List<dynamic>> _page(List<dynamic> rows,
+        {String? cursor, bool? hasMore,}) =>
+    Response(
       requestOptions: RequestOptions(path: '/history'),
       statusCode: 200,
       data: rows,
+      headers: Headers.fromMap({
+        if (hasMore != null) 'x-history-has-more': [hasMore ? 'true' : 'false'],
+        if (cursor != null) 'x-history-next-cursor': [cursor],
+      }),
     );
 
 class _Repo extends Fake implements AuthRepositoryImpl {
@@ -84,12 +90,15 @@ class _Api extends Fake implements BackendApiService {
   }
 
   final reads = <Completer<Response<List<dynamic>>>>[];
+  final cursors = <String?>[];
   @override
   Future<Response<List<dynamic>>> getViewingHistory({
     String? contentId,
     String? contentType,
     int limit = 100,
+    String? startAfter,
   }) {
+    cursors.add(startAfter);
     final request = Completer<Response<List<dynamic>>>();
     reads.add(request);
     return request.future;
@@ -97,6 +106,78 @@ class _Api extends Fake implements BackendApiService {
 }
 
 void main() {
+  test(
+      'history loads next owner-bound page on demand without replacing existing rows',
+      () async {
+    final api = _Api();
+    final n = ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a');
+    addTearDown(n.dispose);
+    api.reads[0].complete(_page(List.generate(100, (i) => _entry('entry-$i')),
+        hasMore: true, cursor: 'entry-99',),);
+    await Future<void>.delayed(Duration.zero);
+    expect(n.state.entries.length, 100);
+    expect(n.state.truncated, isTrue);
+    final more = n.loadMore();
+    expect(api.cursors.last, 'entry-99');
+    api.reads[1].complete(_page([_entry('older')], hasMore: false));
+    await more;
+    expect(n.state.entries.length, 101);
+    expect(n.state.truncated, isFalse);
+    expect(n.state.nextCursor, isNull);
+  });
+
+  test('malformed next page never clears current owner data', () async {
+    final api = _Api();
+    final n = ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a');
+    addTearDown(n.dispose);
+    api.reads[0].complete(_page(List.generate(100, (i) => _entry('entry-$i')),
+        hasMore: true, cursor: 'entry-99',),);
+    await Future<void>.delayed(Duration.zero);
+    final more = n.loadMore();
+    api.reads[1]
+        .complete(_page([_entry('private-other', uid: 'b')], hasMore: false));
+    await more;
+    expect(n.state.entries.length, 100);
+    expect(n.state.entries.any((e) => e.id == 'private-other'), isFalse);
+    expect(n.state.error, isNotNull);
+    expect(n.state.nextCursor, 'entry-99');
+  });
+
+  test('changing accounts while loading another page never reveals old history',
+      () async {
+    final a = _Api(), b = _Api();
+    final auth = _Auth();
+    final container = ProviderContainer(overrides: [
+      authProvider.overrideWith((ref) => auth),
+      viewingHistoryApiProvider('a').overrideWith((ref) => a),
+      viewingHistoryApiProvider('b').overrideWith((ref) => b),
+    ],);
+    addTearDown(container.dispose);
+    final provider = viewingHistoryProvider('42:movie');
+    final old = container.read(provider.notifier);
+    a.reads[0].complete(_page(List.generate(100, (i) => _entry('entry-$i')),
+        hasMore: true, cursor: 'entry-99',),);
+    await Future<void>.delayed(Duration.zero);
+    final more = old.loadMore();
+    auth.select('b');
+    expect(container.read(provider).entries, isEmpty);
+    b.reads[0].complete(_page([_entry('private-b', uid: 'b')], hasMore: false));
+    a.reads[1].complete(_page([_entry('late-private-a')], hasMore: false));
+    await more;
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(provider).entries.single.id, 'private-b');
+  });
+
+  test('legacy full page is explicitly incomplete', () async {
+    final api = _Api();
+    final n = ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a');
+    addTearDown(n.dispose);
+    api.reads[0].complete(_page(List.generate(100, (i) => _entry('entry-$i'))));
+    await Future<void>.delayed(Duration.zero);
+    expect(n.state.truncated, isTrue);
+    expect(n.state.canLoadMore, isFalse);
+  });
+
   test('history GET and all writes carry the expected account UID', () async {
     final dio = Dio();
     final resolved = <RequestOptions>[];
@@ -262,10 +343,13 @@ void main() {
       () async {
     final api = _Api();
     final provider = viewingHistoryProvider('42:movie');
-    final container = ProviderContainer(overrides: [
-      provider.overrideWith(
-          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),),
-    ],);
+    final container = ProviderContainer(
+      overrides: [
+        provider.overrideWith(
+          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),
+        ),
+      ],
+    );
     addTearDown(container.dispose);
     final n = container.read(provider.notifier);
     api.reads[0].complete(_page([]));

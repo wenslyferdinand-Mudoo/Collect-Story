@@ -303,24 +303,45 @@ class FirestoreService:
 
     # Viewing History
     def get_viewing_history(
-        self,
-        user_id: str,
-        content_id: Optional[str] = None,
-        content_type: Optional[str] = None,
-        limit: int = 100,
-    ) -> list:
-        """Get user's viewing history, optionally filtered by content."""
-        query = self.db.collection("viewingHistory").where("userId", "==", user_id)
+        self, user_id: str, content_id: Optional[str] = None,
+        content_type: Optional[str] = None, limit: int = 100,
+        start_after: Optional[str] = None,
+    ) -> dict:
+        """Read one stable page, using a cursor scoped to owner and title."""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        collection = self.db.collection("viewingHistory")
+        query = collection.where(filter=FieldFilter("userId", "==", user_id))
         if content_id is not None:
-            query = query.where("contentId", "==", content_id)
+            query = query.where(filter=FieldFilter("contentId", "==", content_id))
+        types = ("tv", "series") if content_type in ("tv", "series") else (content_type,)
         if content_type is not None:
-            query = query.where("contentType", "==", content_type)
-        docs = (
-            query.orderBy("viewedAt", direction=firestore.Query.DESCENDING)
-            .limit(limit)
-            .stream()
+            query = query.where(filter=FieldFilter(
+                "contentType", "in" if len(types) > 1 else "==",
+                list(types) if len(types) > 1 else content_type,
+            ))
+        query = query.order_by("viewedAt", direction=firestore.Query.DESCENDING).order_by(
+            "__name__", direction=firestore.Query.DESCENDING,
         )
-        return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+        if start_after is not None:
+            if not 1 <= len(start_after) <= 128 or "/" in start_after:
+                raise HTTPException(status_code=422, detail="Invalid viewing history cursor")
+            cursor = collection.document(start_after).get()
+            data = cursor.to_dict() or {}
+            if (not cursor.exists or data.get("userId") != user_id
+                    or data.get("viewedAt") is None
+                    or (content_id is not None and data.get("contentId") != content_id)
+                    or (content_type is not None and data.get("contentType") not in types)):
+                raise HTTPException(status_code=422, detail="Invalid viewing history cursor")
+            query = query.start_after(cursor)
+        docs = list(query.limit(limit + 1).stream())
+        page = docs[:limit]
+        has_more = len(docs) > limit
+        return {
+            "entries": [{**(doc.to_dict() or {}), "id": doc.id} for doc in page],
+            "has_more": has_more,
+            "next_cursor": page[-1].id if has_more and page else None,
+        }
 
     def create_viewing_history(
         self, user_id: str, data: Dict[str, Any], client_request_id: Optional[str] = None,

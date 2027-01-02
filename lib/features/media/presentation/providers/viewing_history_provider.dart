@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,11 +14,16 @@ class ViewingHistoryState {
     this.entries = const [],
     this.isLoading = false,
     this.error,
+    this.nextCursor,
+    this.truncated = false,
   });
 
   final List<ViewingHistoryEntryModel> entries;
   final bool isLoading;
   final String? error;
+  final String? nextCursor;
+  final bool truncated;
+  bool get canLoadMore => nextCursor != null && entries.length < 500;
 
   ViewingHistoryState copyWith({
     List<ViewingHistoryEntryModel>? entries,
@@ -28,6 +34,8 @@ class ViewingHistoryState {
         entries: entries ?? this.entries,
         isLoading: isLoading ?? this.isLoading,
         error: error,
+        nextCursor: nextCursor,
+        truncated: truncated,
       );
 }
 
@@ -87,12 +95,51 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
   ) {
     final sorted = entries.toList()
       ..sort((a, b) {
-        if (a.createdAt == null && b.createdAt == null) return 0;
+        if (a.createdAt == null && b.createdAt == null) {
+          return b.id.compareTo(a.id);
+        }
         if (a.createdAt == null) return 1;
         if (b.createdAt == null) return -1;
-        return b.createdAt!.compareTo(a.createdAt!);
+        final date = b.createdAt!.compareTo(a.createdAt!);
+        return date == 0 ? b.id.compareTo(a.id) : date;
       });
-    return List.unmodifiable(sorted.take(100));
+    return List.unmodifiable(sorted.take(500));
+  }
+
+  // Older servers retain the list body but may omit pagination headers.
+  // A full-sized legacy page is explicitly incomplete, never an exact total.
+  ({List<ViewingHistoryEntryModel> entries, String? cursor, bool truncated})
+      _parsePage(Response<List<dynamic>> res, int limit, {String? previous}) {
+    if (res.statusCode != 200 || res.data == null || res.data!.length > limit) {
+      throw StateError('Historique non confirmé.');
+    }
+    final entries = res.data!.map((row) => _entry(row)).toList();
+    if (entries.map((item) => item.id).toSet().length != entries.length) {
+      throw StateError('Historique ambigu.');
+    }
+    final hasMore = res.headers.value('x-history-has-more');
+    final cursor = res.headers.value('x-history-next-cursor');
+    if (hasMore == null && previous == null && cursor == null) {
+      return (
+        entries: entries,
+        cursor: null,
+        truncated: entries.length == limit
+      );
+    }
+    if (hasMore == 'false' && cursor == null) {
+      return (entries: entries, cursor: null, truncated: false);
+    }
+    if (hasMore == 'true' &&
+        entries.length == limit &&
+        cursor != null &&
+        cursor.isNotEmpty &&
+        cursor.length <= 128 &&
+        !cursor.contains('/') &&
+        cursor != previous &&
+        cursor == entries.last.id) {
+      return (entries: entries, cursor: cursor, truncated: true);
+    }
+    throw StateError('Pagination historique non confirmée.');
   }
 
   Future<void> load() async {
@@ -105,19 +152,49 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
         contentType: _contentType,
       );
       if (!_active || epoch != _readEpoch) return;
-      if (res.statusCode != 200 || res.data == null) {
-        throw StateError('Historique non confirmé.');
-      }
-      final entries = res.data!.map((row) => _entry(row)).toList();
-      if (entries.map((item) => item.id).toSet().length != entries.length) {
-        throw StateError('Historique ambigu.');
-      }
-      _hasCompleteRead = true;
-      state = state.copyWith(entries: _ordered(entries), isLoading: false);
+      final page = _parsePage(res, 100);
+      _hasCompleteRead = !page.truncated;
+      state = ViewingHistoryState(
+          entries: _ordered(page.entries),
+          nextCursor: page.cursor,
+          truncated: page.truncated,);
     } catch (_) {
       if (_active && epoch == _readEpoch) {
         state =
             state.copyWith(isLoading: false, error: 'Historique indisponible.');
+      }
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (!_active || _mutating || state.isLoading || !state.canLoadMore) return;
+    final cursor = state.nextCursor!;
+    final epoch = ++_readEpoch;
+    final limit = math.min(100, 500 - state.entries.length);
+    state = state.copyWith(isLoading: true);
+    try {
+      final res = await _api.getViewingHistory(
+        contentId: _contentId,
+        contentType: _contentType,
+        limit: limit,
+        startAfter: cursor,
+      );
+      if (!_active || epoch != _readEpoch) return;
+      final page = _parsePage(res, limit, previous: cursor);
+      final existing = state.entries.map((row) => row.id).toSet();
+      if (page.entries.any((row) => existing.contains(row.id))) {
+        throw StateError('Historique ambigu.');
+      }
+      _hasCompleteRead = !page.truncated;
+      state = ViewingHistoryState(
+          entries: _ordered([...state.entries, ...page.entries]),
+          nextCursor: page.cursor,
+          truncated: page.truncated,);
+    } catch (_) {
+      if (_active && epoch == _readEpoch) {
+        state = state.copyWith(
+            isLoading: false,
+            error: 'Suite de l’historique indisponible. Réessayez.',);
       }
     }
   }
