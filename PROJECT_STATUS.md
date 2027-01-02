@@ -277,3 +277,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Confirmation serveur exacte et absence de nettoyage du compte suivant | VALIDÉ en tests simulés |
 | Suite Flutter | 56/56 VALIDÉS ; analyse 0 erreur / 0 avertissement |
 | Appareil physique, nettoyage local UID et concurrence SDK complète | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot N : stabilité initiale des sessions Flutter
+| Contrôle | Statut |
+|---|---|
+| Échange tardif après logout / nouveau login | Défaut reproduit puis corrigé ; stockage simulé |
+| UID et contrat token stricts, logout lié au jeton d'origine | VALIDÉ en tests locaux |
+| AuthNotifier : réponse périmée et nouveau compte | VALIDÉ en tests synthétiques |
+| Suite Flutter | 66/66 VALIDÉS ; analyse 0 erreur/0 avertissement |
+| Firebase et téléphone réels, crash disque, profil concurrent | NON VÉRIFIÉ |

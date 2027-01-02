@@ -95,6 +95,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   StreamSubscription<UserEntity?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _firestoreSub;
   int _profileEpoch = 0;
+  int _operationEpoch = 0;
   bool _deletionInProgress = false;
 
   bool _ownsProfile(int epoch, String uid) =>
@@ -204,6 +205,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   @override
   void dispose() {
+    _operationEpoch++;
     _invalidateProfile();
     final subscription = _authSub;
     _authSub = null;
@@ -215,8 +217,31 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   // ── Operations ─────────────────────────────────────────────────────────────
 
+  bool _operationCurrent(int epoch) => mounted && _operationEpoch == epoch;
+
+  void _finishLogin(int epoch, UserEntity user) {
+    if (!_operationCurrent(epoch)) return;
+    if (_authRepository.currentFirebaseUid != user.id) {
+      if (state.isLoading) state = AuthState.unauthenticated();
+      return;
+    }
+    if (state.isAuthenticated && state.user?.id == user.id) return;
+    state = AuthState.authenticated(user);
+  }
+
+  void _operationFailure(int epoch, String message) {
+    if (!_operationCurrent(epoch)) return;
+    // A competing Firebase event may already have installed a current account.
+    if (state.isAuthenticated &&
+        state.user?.id == _authRepository.currentFirebaseUid) {
+      return;
+    }
+    state = AuthState.error(message);
+  }
+
   Future<void> signInWithEmail(String email, String password) async {
-    _logger.i('[Auth] signInWithEmail: $email');
+    _logger.i('[Auth] signInWithEmail');
+    final epoch = ++_operationEpoch;
     _invalidateProfile();
     state = AuthState.loading();
     try {
@@ -227,16 +252,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
       result.fold(
         (failure) {
           _logger.e('[Auth] signIn failed: ${failure.message}');
-          state = AuthState.error(failure.message);
+          _operationFailure(epoch, failure.message);
         },
         (user) {
           _logger.i('[Auth] signIn success: ${user.id}');
-          state = AuthState.authenticated(user);
+          _finishLogin(epoch, user);
         },
       );
     } catch (e, st) {
       _logger.e('[Auth] signIn unexpected error: $e\n$st');
-      state = AuthState.error('Erreur de connexion (${e.runtimeType}): $e');
+      _operationFailure(epoch, 'Erreur de connexion (${e.runtimeType}).');
     }
   }
 
@@ -245,7 +270,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String password,
     String displayName,
   ) async {
-    _logger.i('[Auth] signUp: $email');
+    _logger.i('[Auth] signUp');
+    final epoch = ++_operationEpoch;
     _invalidateProfile();
     state = AuthState.loading();
     try {
@@ -257,21 +283,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
       result.fold(
         (failure) {
           _logger.e('[Auth] signUp failed: ${failure.message}');
-          state = AuthState.error(failure.message);
+          _operationFailure(epoch, failure.message);
         },
         (user) {
           _logger.i('[Auth] signUp success: ${user.id}');
-          state = AuthState.authenticated(user);
+          _finishLogin(epoch, user);
         },
       );
     } catch (e, st) {
       _logger.e('[Auth] signUp unexpected error: $e\n$st');
-      state = AuthState.error("Erreur d'inscription (${e.runtimeType}): $e");
+      _operationFailure(epoch, "Erreur d'inscription (${e.runtimeType}).");
     }
   }
 
   Future<void> signInWithGoogle() async {
     _logger.i('[Auth] signInWithGoogle');
+    final epoch = ++_operationEpoch;
     _invalidateProfile();
     state = AuthState.loading();
     try {
@@ -279,16 +306,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       result.fold(
         (failure) {
           _logger.e('[Auth] Google signIn failed: ${failure.message}');
-          state = AuthState.error(failure.message);
+          _operationFailure(epoch, failure.message);
         },
         (user) {
           _logger.i('[Auth] Google signIn success: ${user.id}');
-          state = AuthState.authenticated(user);
+          _finishLogin(epoch, user);
         },
       );
     } catch (e, st) {
       _logger.e('[Auth] Google signIn unexpected error: $e\n$st');
-      state = AuthState.error(
+      _operationFailure(
+        epoch,
         'Erreur Google Sign-In (${e.runtimeType}): $e. '
         'Si le problème persiste, vérifiez que le SHA-1 du keystore est '
         'enregistré dans Firebase Console.',
@@ -298,6 +326,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> signOut() async {
     _logger.i('[Auth] signOut');
+    final epoch = ++_operationEpoch;
     _invalidateProfile();
     state = AuthState.loading();
     try {
@@ -305,31 +334,40 @@ class AuthNotifier extends StateNotifier<AuthState> {
       result.fold(
         (failure) {
           _logger.e('[Auth] signOut failed: ${failure.message}');
-          state = AuthState.error(failure.message);
+          _operationFailure(epoch, failure.message);
         },
         (_) {
           _logger.i('[Auth] signOut success');
-          state = AuthState.unauthenticated();
+          if (_operationCurrent(epoch) &&
+              _authRepository.currentFirebaseUid == null) {
+            state = AuthState.unauthenticated();
+          }
         },
       );
     } catch (e, st) {
       _logger.e('[Auth] signOut unexpected error: $e\n$st');
-      state = AuthState.error('Erreur inattendue: $e');
+      _operationFailure(epoch, 'Erreur inattendue.');
     }
   }
 
   Future<void> resetPassword(String email) async {
-    _logger.i('[Auth] resetPassword: $email');
+    _logger.i('[Auth] resetPassword');
+    final epoch = ++_operationEpoch;
     final previous = state;
     state = AuthState.loading();
     try {
       final result = await _authRepository.sendPasswordResetEmail(email);
       result.fold(
-        (failure) => state = AuthState.error(failure.message),
-        (_) => state = previous, // Keep previous (most likely unauthenticated)
+        (failure) => _operationFailure(epoch, failure.message),
+        (_) {
+          if (_operationCurrent(epoch) &&
+              _authRepository.currentFirebaseUid == previous.user?.id) {
+            state = previous;
+          }
+        },
       );
     } catch (e) {
-      state = AuthState.error('Erreur inattendue: $e');
+      _operationFailure(epoch, 'Erreur inattendue.');
     }
   }
 
@@ -390,6 +428,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return false;
     }
     _deletionInProgress = true;
+    _operationEpoch++;
     _logger.w('[Auth] account deletion initiated');
     _invalidateProfile();
     state = AuthState.loading();

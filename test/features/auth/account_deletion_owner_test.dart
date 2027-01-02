@@ -50,6 +50,8 @@ class _Firestore extends Fake implements FirestoreUserService {
 }
 
 class _Tokens extends Fake implements TokenManager {
+  @override
+  int beginAuthAttempt() => 1;
   int clears = 0;
   String? refresh = 'synthetic-refresh-a';
   @override

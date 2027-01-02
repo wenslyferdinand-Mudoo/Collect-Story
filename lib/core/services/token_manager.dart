@@ -20,6 +20,56 @@ class TokenManager {
   // All TokenManager instances share the same secure-storage keys. Serialize
   // migrations and updates so a late network response cannot undo logout.
   static Future<void> _pending = Future<void>.value();
+  static int _authAttempt = 0;
+
+  /// In-memory fence shared by all repository instances. A new login or logout
+  /// immediately invalidates any older exchange response.
+  int beginAuthAttempt() => ++_authAttempt;
+  bool isAuthAttemptCurrent(int attempt) => attempt == _authAttempt;
+
+  Future<bool> saveTokensForAuthAttempt({
+    required int attempt,
+    required bool Function() ownerStillCurrent,
+    required String accessToken,
+    required String refreshToken,
+    required DateTime expiry,
+  }) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        if (!isAuthAttemptCurrent(attempt) || !ownerStillCurrent()) {
+          return false;
+        }
+        try {
+          await _storeTokens(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            expiry: expiry,
+          );
+        } catch (_) {
+          await _clearStoredTokens();
+          return false;
+        }
+        // A new auth action may have begun while secure storage was awaiting I/O.
+        // Within this serialized section, no later credential write can interleave.
+        if (!isAuthAttemptCurrent(attempt) || !ownerStillCurrent()) {
+          await _clearStoredTokens();
+          return false;
+        }
+        return true;
+      });
+
+  Future<bool> clearTokensForAuthAttempt({
+    required int attempt,
+    required bool Function() ownerStillCurrent,
+  }) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        if (!isAuthAttemptCurrent(attempt) || !ownerStillCurrent()) {
+          return false;
+        }
+        await _clearStoredTokens();
+        return isAuthAttemptCurrent(attempt) && ownerStillCurrent();
+      });
 
   Future<T> _serialized<T>(Future<T> Function() action) {
     final result = _pending.then((_) => action());
@@ -73,14 +123,15 @@ class TokenManager {
     required String accessToken,
     required String refreshToken,
     DateTime? expiry,
-  }) => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    await _storeTokens(
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-      expiry: expiry,
-    );
-  });
+  }) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        await _storeTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          expiry: expiry,
+        );
+      });
 
   /// Commit a rotation only if logout/new login has not changed storage.
   Future<bool> replaceTokensIfRefreshMatches({
@@ -88,37 +139,39 @@ class TokenManager {
     required String accessToken,
     required String refreshToken,
     DateTime? expiry,
-  }) => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    if (await _secureStorage.read(key: _refreshTokenKey) != expectedRefresh) {
-      return false;
-    }
-    await _storeTokens(
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-      expiry: expiry,
-    );
-    return true;
-  });
+  }) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        if (await _secureStorage.read(key: _refreshTokenKey) !=
+            expectedRefresh) {
+          return false;
+        }
+        await _storeTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          expiry: expiry,
+        );
+        return true;
+      });
 
   /// Get access token.
   Future<String?> getAccessToken() => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    return _secureStorage.read(key: _accessTokenKey);
-  });
+        await _migrateFromSharedPreferences();
+        return _secureStorage.read(key: _accessTokenKey);
+      });
 
   /// Get refresh token.
   Future<String?> getRefreshToken() => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    return _secureStorage.read(key: _refreshTokenKey);
-  });
+        await _migrateFromSharedPreferences();
+        return _secureStorage.read(key: _refreshTokenKey);
+      });
 
   /// Get token expiry.
   Future<DateTime?> getTokenExpiry() => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    final expiryStr = await _secureStorage.read(key: _tokenExpiryKey);
-    return expiryStr == null ? null : DateTime.tryParse(expiryStr);
-  });
+        await _migrateFromSharedPreferences();
+        final expiryStr = await _secureStorage.read(key: _tokenExpiryKey);
+        return expiryStr == null ? null : DateTime.tryParse(expiryStr);
+      });
 
   /// Check if token is expired
   Future<bool> isTokenExpired() async {
@@ -140,10 +193,13 @@ class TokenManager {
   }
 
   /// Clear all tokens (logout).
-  Future<void> clearTokens() => _serialized(() async {
-    await _migrateFromSharedPreferences();
-    await _clearStoredTokens();
-  });
+  Future<void> clearTokens() {
+    beginAuthAttempt();
+    return _serialized(() async {
+      await _migrateFromSharedPreferences();
+      await _clearStoredTokens();
+    });
+  }
 
   /// Do not clear a new login after a failed old refresh.
   Future<bool> clearTokensIfRefreshMatches(String expectedRefresh) =>

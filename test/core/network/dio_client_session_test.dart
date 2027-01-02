@@ -153,9 +153,37 @@ void main() {
     final dio = DioClient(tokenManager: FakeTokens()).dio
       ..httpClientAdapter = adapter;
     final api = BackendApiService(dio: dio);
-    await expectLater(api.deleteMyAccount(expectedFirebaseUid: 'qa-a'),
-        throwsA(isA<DioException>()));
+    await expectLater(
+      api.deleteMyAccount(expectedFirebaseUid: 'qa-a'),
+      throwsA(isA<DioException>()),
+    );
     expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
+  });
+
+  test('late owner-bound logout never sends a newer access token', () async {
+    final tokens = FakeTokens()..access = 'new-access';
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: tokens).dio
+      ..httpClientAdapter = adapter;
+    final api = BackendApiService(dio: dio);
+    await expectLater(
+      api.logout('old-refresh', expectedAccessToken: 'old-access'),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.protectedCalls, 0);
+    expect(adapter.refreshes, 0);
+  });
+  test('401 logout is never replayed under rotated credentials', () async {
+    final adapter = SessionAdapter();
+    final dio = DioClient(tokenManager: FakeTokens()).dio
+      ..httpClientAdapter = adapter;
+    final api = BackendApiService(dio: dio);
+    await expectLater(
+      api.logout('old-refresh', expectedAccessToken: 'old-access'),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.protectedCalls, 1);
     expect(adapter.refreshes, 0);
   });
 

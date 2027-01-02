@@ -69,4 +69,70 @@ void main() {
       expect(await first.getTokenExpiry(), expiry);
     },
   );
+  test('auth attempt fences stale initial token commit across managers',
+      () async {
+    final a = TokenManager();
+    final b = TokenManager();
+    final old = a.beginAuthAttempt();
+    final fresh = b.beginAuthAttempt();
+    final expiry = DateTime.utc(2027, 1, 2);
+    expect(
+      await b.saveTokensForAuthAttempt(
+        attempt: fresh,
+        ownerStillCurrent: () => true,
+        accessToken: 'new',
+        refreshToken: 'new-refresh',
+        expiry: expiry,
+      ),
+      isTrue,
+    );
+    expect(
+      await a.saveTokensForAuthAttempt(
+        attempt: old,
+        ownerStillCurrent: () => true,
+        accessToken: 'old',
+        refreshToken: 'old-refresh',
+        expiry: expiry,
+      ),
+      isFalse,
+    );
+    expect(await a.getRefreshToken(), 'new-refresh');
+    expect(
+      await a.clearTokensForAuthAttempt(
+        attempt: old,
+        ownerStillCurrent: () => true,
+      ),
+      isFalse,
+    );
+    expect(await a.getRefreshToken(), 'new-refresh');
+  });
+  test('clear invalidates a pending exchange and changed owner cannot save',
+      () async {
+    final a = TokenManager();
+    final attempt = a.beginAuthAttempt();
+    final expiry = DateTime.utc(2027, 1, 2);
+    await a.clearTokens();
+    expect(
+      await a.saveTokensForAuthAttempt(
+        attempt: attempt,
+        ownerStillCurrent: () => true,
+        accessToken: 'old',
+        refreshToken: 'old-refresh',
+        expiry: expiry,
+      ),
+      isFalse,
+    );
+    final active = a.beginAuthAttempt();
+    expect(
+      await a.saveTokensForAuthAttempt(
+        attempt: active,
+        ownerStillCurrent: () => false,
+        accessToken: 'wrong',
+        refreshToken: 'wrong-refresh',
+        expiry: expiry,
+      ),
+      isFalse,
+    );
+    expect(await a.getRefreshToken(), isNull);
+  });
 }

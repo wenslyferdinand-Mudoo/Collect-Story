@@ -1,0 +1,268 @@
+import 'dart:async';
+
+import 'package:collect_story/core/errors/failures.dart';
+import 'package:collect_story/core/services/token_manager.dart';
+import 'package:collect_story/data/datasources/remote/backend_api_service.dart';
+import 'package:collect_story/data/datasources/remote/firestore_user_service.dart';
+import 'package:collect_story/data/repositories/auth_repository_impl.dart';
+import 'package:collect_story/data/services/gamification_engine.dart';
+import 'package:collect_story/domain/entities/user_entity.dart';
+import 'package:collect_story/features/auth/presentation/providers/auth_provider.dart';
+import 'package:dartz/dartz.dart';
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Meta extends Fake implements UserMetadata {
+  @override
+  DateTime? get creationTime => DateTime.utc(2027);
+  @override
+  DateTime? get lastSignInTime => DateTime.utc(2027);
+}
+
+class _User extends Fake implements User {
+  _User(this.uid);
+  @override
+  final String uid;
+  @override
+  String? get email => 'qa@example.invalid';
+  @override
+  String? get displayName => 'Synthetic';
+  @override
+  String? get photoURL => null;
+  @override
+  UserMetadata get metadata => _Meta();
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async =>
+      'synthetic-$uid';
+}
+
+class _Credential extends Fake implements UserCredential {
+  _Credential(this.user);
+  @override
+  final User? user;
+}
+
+class _Firebase extends Fake implements FirebaseAuth {
+  @override
+  User? currentUser;
+  @override
+  Future<UserCredential> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    currentUser = _User(email);
+    return _Credential(currentUser);
+  }
+
+  @override
+  Future<void> signOut() async {
+    currentUser = null;
+  }
+}
+
+class _Google extends Fake implements GoogleSignIn {
+  @override
+  Future<GoogleSignInAccount?> signOut() async => null;
+}
+
+class _Firestore extends Fake implements FirestoreUserService {}
+
+class _Api extends Fake implements BackendApiService {
+  final started = Completer<void>();
+  final response = Completer<Response<Map<String, dynamic>>>();
+  final logoutStarted = Completer<void>();
+  final logoutBarrier = Completer<void>();
+  @override
+  Future<Response<void>> logout(
+    String refreshToken, {
+    required String expectedAccessToken,
+  }) async {
+    logoutStarted.complete();
+    await logoutBarrier.future;
+    return Response(
+      requestOptions: RequestOptions(path: '/api/v1/auth/logout'),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  Future<Response<Map<String, dynamic>>> loginWithFirebase(String token) {
+    started.complete();
+    return response.future;
+  }
+}
+
+Response<Map<String, dynamic>> _tokens(String uid) => Response(
+      requestOptions: RequestOptions(path: '/api/v1/auth/firebase'),
+      statusCode: 200,
+      data: {
+        'user_id': uid,
+        'token_type': 'bearer',
+        'access_token': 'fake-access-$uid',
+        'refresh_token': 'fake-refresh-$uid',
+        'expires_in': 1800,
+      },
+    );
+
+class _NotifierRepo extends Fake implements AuthRepositoryImpl {
+  String? uid;
+  final states = StreamController<UserEntity?>();
+  final login = Completer<Either<Failure, UserEntity>>();
+  @override
+  String? get currentFirebaseUid => uid;
+  @override
+  Stream<UserEntity?> get authStateChanges => states.stream;
+  @override
+  Future<bool> ensureCurrentUserDoc(String uid) async => false;
+  @override
+  Future<Either<Failure, UserEntity>> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) =>
+      login.future;
+  @override
+  Future<Either<Failure, void>> signOut() async {
+    uid = null;
+    states.add(null);
+    return const Right(null);
+  }
+}
+
+class _Game extends Fake implements GamificationEngine {}
+
+UserEntity _entity(String id) => UserEntity(
+      id: id,
+      email: 'qa@example.invalid',
+      createdAt: DateTime.utc(2027),
+    );
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+  test('late JWT exchange must not restore credentials after Firebase logout',
+      () async {
+    final firebase = _Firebase();
+    final api = _Api();
+    final tokens = TokenManager();
+    final repo = AuthRepositoryImpl(
+      firebaseAuth: firebase,
+      googleSignIn: _Google(),
+      backendApi: api,
+      tokenManager: tokens,
+      firestoreUserService: _Firestore(),
+    );
+    final pending =
+        repo.signInWithEmailAndPassword(email: 'a', password: 'synthetic');
+    await api.started.future;
+    await firebase.signOut();
+    await tokens.clearTokens();
+    api.response.complete(_tokens('a'));
+    final result = await pending;
+    expect(await tokens.getRefreshToken(), isNull);
+    expect(result.isLeft(), isTrue);
+  });
+  test('out-of-order initial exchanges cannot overwrite newer login', () async {
+    final firebase = _Firebase();
+    final apiA = _Api();
+    final apiB = _Api();
+    final tokens = TokenManager();
+    AuthRepositoryImpl repo(_Api api) => AuthRepositoryImpl(
+          firebaseAuth: firebase,
+          googleSignIn: _Google(),
+          backendApi: api,
+          tokenManager: TokenManager(),
+          firestoreUserService: _Firestore(),
+        );
+    final pendingA = repo(apiA)
+        .signInWithEmailAndPassword(email: 'a', password: 'synthetic');
+    await apiA.started.future;
+    final pendingB = repo(apiB)
+        .signInWithEmailAndPassword(email: 'b', password: 'synthetic');
+    await apiB.started.future;
+    apiB.response.complete(_tokens('b'));
+    expect((await pendingB).isRight(), isTrue);
+    apiA.response.complete(_tokens('a'));
+    expect((await pendingA).isLeft(), isTrue);
+    expect(await tokens.getRefreshToken(), 'fake-refresh-b');
+    expect(firebase.currentUser?.uid, 'b');
+  });
+  test('JWT response for different owner is invalid even if signed in',
+      () async {
+    final firebase = _Firebase();
+    final api = _Api();
+    final tokens = TokenManager();
+    final repo = AuthRepositoryImpl(
+      firebaseAuth: firebase,
+      googleSignIn: _Google(),
+      backendApi: api,
+      tokenManager: tokens,
+      firestoreUserService: _Firestore(),
+    );
+    final pending =
+        repo.signInWithEmailAndPassword(email: 'a', password: 'synthetic');
+    await api.started.future;
+    api.response.complete(_tokens('b'));
+    expect((await pending).isLeft(), isTrue);
+    expect(await tokens.getRefreshToken(), isNull);
+  });
+  test('late signout cannot clear or sign out newer Firebase login', () async {
+    final firebase = _Firebase()..currentUser = _User('a');
+    final apiA = _Api();
+    final apiB = _Api();
+    final tokens = TokenManager();
+    await tokens.saveTokens(
+      accessToken: 'fake-access-a',
+      refreshToken: 'fake-refresh-a',
+    );
+    AuthRepositoryImpl repo(_Api api) => AuthRepositoryImpl(
+          firebaseAuth: firebase,
+          googleSignIn: _Google(),
+          backendApi: api,
+          tokenManager: TokenManager(),
+          firestoreUserService: _Firestore(),
+        );
+    final logout = repo(apiA).signOut();
+    await apiA.logoutStarted.future;
+    final login = repo(apiB)
+        .signInWithEmailAndPassword(email: 'b', password: 'synthetic');
+    await apiB.started.future;
+    apiB.response.complete(_tokens('b'));
+    expect((await login).isRight(), isTrue);
+    apiA.logoutBarrier.complete();
+    expect((await logout).isLeft(), isTrue);
+    expect(firebase.currentUser?.uid, 'b');
+    expect(await tokens.getRefreshToken(), 'fake-refresh-b');
+  });
+  test('obsolete notifier login success does not resurrect signed-out state',
+      () async {
+    final repo = _NotifierRepo();
+    final notifier = AuthNotifier(repo, gamification: _Game());
+    addTearDown(notifier.dispose);
+    final login = notifier.signInWithEmail('a', 'qa');
+    await notifier.signOut();
+    repo.login.complete(Right(_entity('a')));
+    await login;
+    expect(notifier.state.isUnauthenticated, isTrue);
+  });
+  test('old notifier login failure preserves a newer Firebase account',
+      () async {
+    final repo = _NotifierRepo();
+    final notifier = AuthNotifier(repo, gamification: _Game());
+    addTearDown(notifier.dispose);
+    final login = notifier.signInWithEmail('a', 'qa');
+    repo.uid = 'b';
+    repo.states.add(_entity('b'));
+    await Future<void>.delayed(Duration.zero);
+    repo.login
+        .complete(const Left(AuthenticationFailure(message: 'superseded')));
+    await login;
+    expect(notifier.state.user?.id, 'b');
+    expect(notifier.state.isAuthenticated, isTrue);
+  });
+}

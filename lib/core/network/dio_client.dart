@@ -27,6 +27,7 @@ class DioClient {
   late final Dio _dio;
   final TokenManager _tokenManager;
   static const _retryKey = 'collectStoryAuthRetried';
+  static const expectedAccessTokenKey = 'collectStoryExpectedAccessToken';
   static const expectedFirebaseUidKey = 'collectStoryExpectedFirebaseUid';
   static const _firebaseUidKey = 'collectStoryFirebaseUid';
   Future<String?>? _refreshInFlight;
@@ -126,6 +127,16 @@ class DioClient {
           } else {
             try {
               final token = await _tokenManager.getAccessToken();
+              final expectedAccess = options.extra[expectedAccessTokenKey];
+              if (expectedAccess != null && expectedAccess != token) {
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.cancel,
+                    message: 'Authentication session changed.',
+                  ),
+                );
+              }
               if (options.extra[_retryKey] == true &&
                   options.headers['Authorization'] != 'Bearer $token') {
                 // Account changed since the retry was authorized: do not replay
@@ -208,6 +219,7 @@ class DioClient {
           if (error.response?.statusCode == 401 &&
               !_isAuthExchange(path) &&
               !_requiresFirebaseAuthentication(path) &&
+              request.extra[expectedAccessTokenKey] == null &&
               request.extra[_retryKey] != true) {
             final authorization = request.headers['Authorization'];
             if (authorization is String &&

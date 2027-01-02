@@ -40,6 +40,11 @@ class AuthRepositoryImpl implements AuthRepository {
   FirestoreUserService get firestoreUser => _firestoreUserService;
   String? get currentFirebaseUid => _firebaseAuth.currentUser?.uid;
 
+  bool _ownsAttempt(int attempt, String? uid) =>
+      _tokenManager.isAuthAttemptCurrent(attempt) && currentFirebaseUid == uid;
+  static const _changedAccount =
+      AuthenticationFailure(message: 'La session a changé. Réessayez.');
+
   /// Bootstrap only the exact Firebase identity represented by an auth event.
   Future<bool> ensureCurrentUserDoc(String uid) async {
     final user = _firebaseAuth.currentUser;
@@ -88,6 +93,7 @@ class AuthRepositoryImpl implements AuthRepository {
     required String email,
     required String password,
   }) async {
+    final attempt = _tokenManager.beginAuthAttempt();
     try {
       final credential = await _firebaseAuth.signInWithEmailAndPassword(
         email: email,
@@ -98,10 +104,10 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Left(AuthenticationFailure(message: 'Sign in failed'));
       }
 
-      _logger.i('User signed in: ${credential.user!.uid}');
-
-      // Exchange Firebase token for backend JWT
-      final backendResult = await _exchangeFirebaseTokenForJWT();
+      final user = credential.user!;
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      final backendResult = await _exchangeFirebaseTokenForJWT(user, attempt);
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
       if (backendResult.isLeft()) {
         return await backendResult.fold(
           (failure) async => Left(failure),
@@ -130,6 +136,7 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
     required String displayName,
   }) async {
+    final attempt = _tokenManager.beginAuthAttempt();
     try {
       final credential = await _firebaseAuth.createUserWithEmailAndPassword(
         email: email,
@@ -140,15 +147,15 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Left(AuthenticationFailure(message: 'Sign up failed'));
       }
 
-      // Update display name
-      await credential.user!.updateDisplayName(displayName);
-      await credential.user!.reload();
-
-      _logger.i('User created: ${credential.user!.uid}');
-
-      // Best-effort backend exchange (do not block registration on backend failure)
-      await _exchangeFirebaseTokenForJWT();
-
+      final user = credential.user!;
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      await user.updateDisplayName(displayName);
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      await user.reload();
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      // Preserve best-effort exchange for registration; never return a different UID.
+      await _exchangeFirebaseTokenForJWT(user, attempt);
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
       return Right(_mapFirebaseUserToEntity(_firebaseAuth.currentUser!));
     } on FirebaseAuthException catch (e) {
       _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
@@ -166,6 +173,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Either<Failure, UserEntity>> signInWithGoogle() async {
+    final attempt = _tokenManager.beginAuthAttempt();
     try {
       _logger.i('[Auth] Google Sign-In started');
 
@@ -174,6 +182,9 @@ class AuthRepositoryImpl implements AuthRepository {
         await _googleSignIn.signOut();
       } catch (_) {/* ignore */}
 
+      if (!_tokenManager.isAuthAttemptCurrent(attempt)) {
+        return const Left(_changedAccount);
+      }
       final googleUser = await _googleSignIn.signIn();
 
       if (googleUser == null) {
@@ -183,9 +194,12 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       }
 
-      _logger.i('[Auth] Google account selected: ${googleUser.email}');
+      _logger.i('[Auth] Google account selected');
 
       final googleAuth = await googleUser.authentication;
+      if (!_tokenManager.isAuthAttemptCurrent(attempt)) {
+        return const Left(_changedAccount);
+      }
 
       if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
         _logger.e(
@@ -193,7 +207,7 @@ class AuthRepositoryImpl implements AuthRepository {
           'SHA-1/SHA-256 fingerprint of the debug keystore is NOT registered '
           'in Firebase Console for package com.wensly.collectstory, OR the '
           'google-services.json was not regenerated after adding the SHA. '
-          'Email: ${googleUser.email}',
+          'Check the configured Google Sign-In client.',
         );
         return const Left(
           AuthenticationFailure(
@@ -204,9 +218,7 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       }
 
-      _logger.i(
-        '[Auth] Google tokens received (idToken length=${googleAuth.idToken!.length})',
-      );
+      _logger.i('[Auth] Google credentials received');
 
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
@@ -223,14 +235,11 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       }
 
-      _logger.i(
-        '[Auth] signInWithCredential success: uid=${userCredential.user!.uid}',
-      );
-
-      // Best-effort backend exchange (do not block Google login on backend failure)
-      await _exchangeFirebaseTokenForJWT();
-
-      return Right(_mapFirebaseUserToEntity(userCredential.user!));
+      final user = userCredential.user!;
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      await _exchangeFirebaseTokenForJWT(user, attempt);
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      return Right(_mapFirebaseUserToEntity(user));
     } on FirebaseAuthException catch (e) {
       _logger.e('[Auth] FirebaseAuthException: ${e.code} - ${e.message}');
       return Left(_mapFirebaseAuthError(e));
@@ -259,26 +268,37 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Either<Failure, void>> signOut() async {
+    final uid = currentFirebaseUid;
+    final attempt = _tokenManager.beginAuthAttempt();
     try {
-      // Best-effort backend revocation before clearing local state.
       try {
-        final refreshToken = await _tokenManager.getRefreshToken();
-        if (refreshToken != null && refreshToken.isNotEmpty) {
-          await _backendApi.logout(refreshToken);
+        final refresh = await _tokenManager.getRefreshToken();
+        final access = await _tokenManager.getAccessToken();
+        if (!_ownsAttempt(attempt, uid)) return const Left(_changedAccount);
+        if (refresh != null &&
+            refresh.isNotEmpty &&
+            access != null &&
+            access.isNotEmpty) {
+          await _backendApi.logout(refresh, expectedAccessToken: access);
         }
-      } catch (e) {
-        _logger.w('[Auth] Backend logout failed (ignored): $e');
+      } catch (_) {
+        _logger.w('[Auth] Backend logout unavailable');
       }
-
-      await _tokenManager.clearTokens();
-      await Future.wait([
-        _firebaseAuth.signOut(),
-        _googleSignIn.signOut(),
-      ]);
-      _logger.i('User signed out');
+      if (!_ownsAttempt(attempt, uid)) return const Left(_changedAccount);
+      final cleared = await _tokenManager.clearTokensForAuthAttempt(
+        attempt: attempt,
+        ownerStillCurrent: () => currentFirebaseUid == uid,
+      );
+      if (!cleared || !_ownsAttempt(attempt, uid)) {
+        return const Left(_changedAccount);
+      }
+      await Future.wait([_firebaseAuth.signOut(), _googleSignIn.signOut()]);
+      if (!_tokenManager.isAuthAttemptCurrent(attempt) ||
+          currentFirebaseUid != null) {
+        return const Left(_changedAccount);
+      }
       return const Right(null);
-    } catch (e) {
-      _logger.e('Error signing out: $e');
+    } catch (_) {
       return const Left(AuthenticationFailure(message: 'Failed to sign out'));
     }
   }
@@ -558,6 +578,7 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       }
       final uid = user.uid;
+      _tokenManager.beginAuthAttempt(); // Fence any outstanding login exchange.
 
       // Ensure the request uses the current Firebase ID token. The backend
       // checks auth_time and returns requires-recent-login when needed.
@@ -751,64 +772,61 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
-  /// Exchange Firebase ID token for backend JWT tokens
-  Future<Either<Failure, void>> _exchangeFirebaseTokenForJWT() async {
+  /// Exchange the exact authenticated Firebase identity for a backend session.
+  Future<Either<Failure, void>> _exchangeFirebaseTokenForJWT(
+    User user,
+    int attempt,
+  ) async {
     try {
-      final user = _firebaseAuth.currentUser;
-      if (user == null) {
-        return const Left(AuthenticationFailure(message: 'No user logged in'));
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      // A successful Firebase sign-in has a new authority; an old backend
+      // session from another login must never survive the new exchange.
+      final cleared = await _tokenManager.clearTokensForAuthAttempt(
+        attempt: attempt,
+        ownerStillCurrent: () => currentFirebaseUid == user.uid,
+      );
+      if (!cleared || !_ownsAttempt(attempt, user.uid)) {
+        return const Left(_changedAccount);
       }
-
-      // Get Firebase ID token
       final firebaseToken = await user.getIdToken(true);
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
       if (firebaseToken == null || firebaseToken.isEmpty) {
         return const Left(
           AuthenticationFailure(message: 'Failed to get Firebase token'),
         );
       }
-      _logger.d('Firebase token obtained for backend exchange');
-
-      // Exchange for backend JWT
       final response = await _backendApi.loginWithFirebase(firebaseToken);
-
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data!;
-        final accessToken = data['access_token'] as String?;
-        final refreshToken = data['refresh_token'] as String?;
-        final expiresIn = data['expires_in'] as int?;
-
-        if (accessToken == null || refreshToken == null) {
-          return const Left(
-            AuthenticationFailure(message: 'Invalid backend response'),
-          );
-        }
-
-        // Calculate expiry
-        final expiry = expiresIn != null
-            ? DateTime.now().add(Duration(seconds: expiresIn))
-            : DateTime.now().add(const Duration(hours: 1));
-
-        // Save tokens
-        await _tokenManager.saveTokens(
-          accessToken: accessToken,
-          refreshToken: refreshToken,
-          expiry: expiry,
-        );
-
-        _logger.i('Backend JWT tokens saved successfully');
-        return const Right(null);
-      } else {
-        _logger.e('Backend auth failed: ${response.statusCode}');
-        return Left(
-          AuthenticationFailure(
-            message: 'Backend authentication failed: ${response.statusCode}',
-          ),
+      if (!_ownsAttempt(attempt, user.uid)) return const Left(_changedAccount);
+      final data = response.data;
+      final access = data?['access_token'];
+      final refresh = data?['refresh_token'];
+      final expiresIn = data?['expires_in'];
+      if (response.statusCode != 200 ||
+          data?['user_id'] != user.uid ||
+          data?['token_type'] != 'bearer' ||
+          access is! String ||
+          access.isEmpty ||
+          refresh is! String ||
+          refresh.isEmpty ||
+          expiresIn is! int ||
+          expiresIn <= 0) {
+        return const Left(
+          AuthenticationFailure(message: 'Invalid backend response'),
         );
       }
-    } catch (e) {
-      _logger.e('Error exchanging Firebase token: $e');
-      return Left(
-        AuthenticationFailure(message: 'Backend connection failed: $e'),
+      final stored = await _tokenManager.saveTokensForAuthAttempt(
+        attempt: attempt,
+        ownerStillCurrent: () => currentFirebaseUid == user.uid,
+        accessToken: access,
+        refreshToken: refresh,
+        expiry: DateTime.now().add(Duration(seconds: expiresIn)),
+      );
+      return stored && _ownsAttempt(attempt, user.uid)
+          ? const Right(null)
+          : const Left(_changedAccount);
+    } catch (_) {
+      return const Left(
+        AuthenticationFailure(message: 'Backend connection failed'),
       );
     }
   }

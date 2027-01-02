@@ -55,9 +55,15 @@ class BackendApiService {
     );
   }
 
-  Future<Response<void>> logout(String refreshToken) async {
+  Future<Response<void>> logout(
+    String refreshToken, {
+    required String expectedAccessToken,
+  }) async {
     return _dio.post<void>(
       '/api/v1/auth/logout',
+      options: Options(
+        extra: {DioClient.expectedAccessTokenKey: expectedAccessToken},
+      ),
       data: {'refresh_token': refreshToken},
     );
   }
