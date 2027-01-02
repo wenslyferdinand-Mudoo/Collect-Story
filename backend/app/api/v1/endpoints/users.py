@@ -9,6 +9,7 @@ import math
 import logging
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from starlette.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from firebase_admin import auth as firebase_auth
@@ -24,12 +25,12 @@ logger = logging.getLogger(__name__)
 @router.get("/me")
 async def get_my_profile(current_user: dict = Depends(get_current_user)):
     """Get current user's profile"""
-    db = get_db_service()
-    user_data = db.get_user_doc(current_user["id"])
+    db = await run_in_threadpool(get_db_service)
+    user_data = await run_in_threadpool(db.get_user_doc, current_user["id"])
 
     if not user_data:
         # Create user doc if it doesn't exist
-        user_data = db.create_user_doc(current_user["id"], {
+        user_data = await run_in_threadpool(db.create_user_doc, current_user["id"], {
             "id": current_user["id"],
             "email": current_user.get("email"),
             "createdAt": "__server_timestamp__"
@@ -77,8 +78,8 @@ async def update_my_profile(
         update_data["preferences"] = preferences
 
     if update_data:
-        db = get_db_service()
-        db.update_user_doc(current_user["id"], update_data)
+        db = await run_in_threadpool(get_db_service)
+        await run_in_threadpool(db.update_user_doc, current_user["id"], update_data)
 
     return {"message": "Profile updated successfully"}
 
@@ -92,8 +93,8 @@ async def get_user_profile(user_id: str, current_user: dict = Depends(get_curren
     """
     if user_id != current_user.get("id"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    db = get_db_service()
-    user_data = db.get_user_doc(user_id)
+    db = await run_in_threadpool(get_db_service)
+    user_data = await run_in_threadpool(db.get_user_doc, user_id)
 
     if not user_data:
         raise HTTPException(

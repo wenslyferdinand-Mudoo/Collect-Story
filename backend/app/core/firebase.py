@@ -5,6 +5,7 @@ Server-side Firebase operations with Admin SDK
 
 import os
 import hashlib
+from threading import Lock
 from uuid import UUID
 from typing import Optional, Dict, Any
 
@@ -22,8 +23,16 @@ from app.core.config import settings
 # Firebase Initialization
 # ====================
 
+_firebase_init_lock = Lock()
+
+
 def initialize_firebase():
-    """Initialize Firebase Admin SDK"""
+    """Initialize Firebase Admin SDK exactly once under concurrent requests."""
+    with _firebase_init_lock:
+        _initialize_firebase_locked()
+
+
+def _initialize_firebase_locked():
     try:
         # Check if already initialized
         firebase_admin.get_app()
@@ -498,11 +507,14 @@ class FirestoreService:
 # ====================
 
 _db_service = None
+_db_service_lock = Lock()
 
 
 def get_db_service() -> FirestoreService:
     """Get Firestore service singleton"""
     global _db_service
     if _db_service is None:
-        _db_service = FirestoreService()
+        with _db_service_lock:
+            if _db_service is None:
+                _db_service = FirestoreService()
     return _db_service

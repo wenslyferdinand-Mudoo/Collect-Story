@@ -584,3 +584,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Verrou en transaction, six écrivains, retry | VALIDÉ tests Auth+Firestore isolés |
 | Suite backend / règles | 189/189 démo ; 25/25 règles démo |
 | Politique de purge 24h, TTL/coût et règles déployées | BLOQUÉ — approbation et validation |
+
+### 2027-01-02 — Lot AT : réactivité backend
+| Contrôle | Statut |
+|---|---|
+| SDK Firestore bloquant la boucle async | Défaut reproduit/corrigé |
+| Réactivité synthétique et initialisation concurrente | VALIDÉ tests |
+| Suite backend | 194/194 Auth+Firestore démo |
+| Débit, latence et charge réelle | NON VÉRIFIÉ |

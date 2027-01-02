@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Any, List, Optional, Literal
 import httpx
 from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_db_service
@@ -144,9 +145,9 @@ async def get_my_collections(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get a stable cursor page from the user's canonical collection."""
-    db = get_db_service()
+    db = await run_in_threadpool(get_db_service)
     try:
-        return db.get_user_collections(current_user["id"], limit=limit, start_after=start_after)
+        return await run_in_threadpool(db.get_user_collections, current_user["id"], limit=limit, start_after=start_after)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -155,7 +156,7 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
     """Verify catalog identity from trusted cache or the provider API."""
     if not content_id.isdigit() or int(content_id) <= 0:
         raise HTTPException(status_code=422, detail="Invalid contentId")
-    cached = db.get_cached_content(content_id, content_type)
+    cached = await run_in_threadpool(db.get_cached_content, content_id, content_type)
     if cached:
         cached_id = cached.get("id")
         if cached_id is not None and str(cached_id) == content_id:
@@ -176,7 +177,7 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
             raise HTTPException(status_code=422, detail="Comic is not present in the verified catalog cache")
         if not content or str(content.get("id")) != content_id:
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog")
-        db.cache_content(content_id, content_type, content)
+        await run_in_threadpool(db.cache_content, content_id, content_type, content)
         return content
     except HTTPException:
         raise
@@ -197,15 +198,15 @@ async def add_to_collection(
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Add an item to user's collection"""
-    db = get_db_service()
+    db = await run_in_threadpool(get_db_service)
     # Reject unknown IDs before any document, XP, counter, streak or badge write.
     await _verify_content_exists(item.content_type, item.content_id, db)
     item_id = f"{item.content_type}_{item.content_id}"
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if existing:
         # A retry may repair a missing reward, but never applies metadata or a
         # requested watch state that was not persisted. Use PUT to change state.
-        return {**existing, **_award_collection_progression(current_user["id"], item_id, existing)}
+        return {**existing, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, existing))}
 
     collection_data = {
         "contentId": item.content_id,
@@ -224,11 +225,11 @@ async def add_to_collection(
         "addedAt": "__server_timestamp__"
     }
 
-    result = db.create_collection(current_user["id"], collection_data)
+    result = await run_in_threadpool(db.create_collection, current_user["id"], collection_data)
 
     # The create helper can return a competing request's already-saved item.
     # Always use its actual state, not the incoming item's requested state.
-    return {**result, **_award_collection_progression(current_user["id"], item_id, result)}
+    return {**result, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result))}
 
 
 @router.get("/items/{item_id}")
@@ -237,8 +238,8 @@ async def get_collection_item(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Get a single collection item"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -254,8 +255,8 @@ async def update_collection_item(
     current_user: dict = Depends(get_current_firebase_user)
 ):
     """Update an item in the user's collection"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -282,13 +283,13 @@ async def update_collection_item(
         updates["posterPath"] = updates.pop("poster_url")
 
     try:
-        result = db.update_collection(current_user["id"], item_id, updates)
+        result = await run_in_threadpool(db.update_collection, current_user["id"], item_id, updates)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # The pending marker was written transactionally with the increment. A
     # retry can resume an interrupted award, but a watchlist never grants XP.
-    markers = _award_pending_rewatch(current_user["id"], item_id, result)
-    return {**result, **markers, **_award_collection_progression(current_user["id"], item_id, result)}
+    markers = await run_in_threadpool(_award_pending_rewatch, current_user["id"], item_id, result)
+    return {**result, **markers, **(await run_in_threadpool(_award_collection_progression, current_user["id"], item_id, result))}
 
 
 @router.delete("/items/{item_id}")
@@ -297,23 +298,27 @@ async def remove_from_collection(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     """Remove item from collection"""
-    db = get_db_service()
-    existing = db.get_collection_by_id(current_user["id"], item_id)
+    db = await run_in_threadpool(get_db_service)
+    existing = await run_in_threadpool(db.get_collection_by_id, current_user["id"], item_id)
     if not existing or existing.get("userId") != current_user["id"]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found"
         )
-    return db.delete_collection(current_user["id"], item_id)
+    return await run_in_threadpool(db.delete_collection, current_user["id"], item_id)
 
 
 @router.get("/stats")
 async def get_collection_stats(current_user: dict = Depends(get_current_firebase_user)):
     """Get collection statistics"""
+    return await run_in_threadpool(_calculate_collection_stats, current_user["id"])
+
+
+def _calculate_collection_stats(uid: str):
     db = get_db_service()
 
-    # Calculate stats
-    collections = db.get_all_user_collections(current_user["id"])
+    # Calculate stats in the worker that performs the synchronous read.
+    collections = db.get_all_user_collections(uid)
 
     stats: dict[str, Any] = {
         "total_items": len(collections),

@@ -2,6 +2,7 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_firestore_client
@@ -24,11 +25,15 @@ class QuizCompletionRequest(BaseModel):
     answers: List[int] = Field(..., min_length=1, max_length=100)
 
 
+def _read_profile(uid: str) -> dict:
+    snapshot = get_firestore_client().collection("users").document(uid).get()
+    return (snapshot.to_dict() or {}) if snapshot.exists else {}
+
+
 @router.get("/stats")
 async def get_my_gamification_stats(current_user: dict = Depends(get_current_firebase_user)):
     uid = current_user["id"]
-    snapshot = get_firestore_client().collection("users").document(uid).get()
-    stats = snapshot.to_dict() if snapshot.exists else {}
+    stats = await run_in_threadpool(_read_profile, uid)
     total_xp = int((stats or {}).get("totalXp", 0))
     current_level = int((stats or {}).get("currentLevel", level_for_xp(total_xp)))
     next_level_xp = xp_for_level(current_level + 1)
@@ -52,8 +57,7 @@ async def get_my_gamification_stats(current_user: dict = Depends(get_current_fir
 
 @router.get("/streak")
 async def get_my_streak(current_user: dict = Depends(get_current_firebase_user)):
-    snapshot = get_firestore_client().collection("users").document(current_user["id"]).get()
-    data = snapshot.to_dict() if snapshot.exists else {}
+    data = await run_in_threadpool(_read_profile, current_user["id"])
     data = data or {}
     current = int(data.get("currentStreak", 0))
     longest = int(data.get("longestStreak", 0))
@@ -71,8 +75,8 @@ async def get_my_streak(current_user: dict = Depends(get_current_firebase_user))
 
 @router.post("/record-activity")
 async def record_activity(current_user: dict = Depends(get_current_firebase_user)):
-    streak = record_user_activity(current_user["id"])
-    badges = check_and_unlock_badges(current_user["id"])
+    streak = await run_in_threadpool(record_user_activity, current_user["id"])
+    badges = await run_in_threadpool(check_and_unlock_badges, current_user["id"])
     return {
         **streak,
         "userId": current_user["id"],
@@ -89,7 +93,7 @@ async def read_xp_history(
     limit: int = Query(default=50, ge=1, le=100),
     current_user: dict = Depends(get_current_firebase_user),
 ):
-    return {"userId": current_user["id"], "events": get_xp_history(current_user["id"], limit)}
+    return {"userId": current_user["id"], "events": await run_in_threadpool(get_xp_history, current_user["id"], limit)}
 
 
 @router.get("/leaderboard")
@@ -107,8 +111,7 @@ async def get_available_badges(current_user: dict = Depends(get_current_firebase
 
 @router.get("/badges/my")
 async def get_my_badges(current_user: dict = Depends(get_current_firebase_user)):
-    snapshot = get_firestore_client().collection("users").document(current_user["id"]).get()
-    data = snapshot.to_dict() if snapshot.exists else {}
+    data = await run_in_threadpool(_read_profile, current_user["id"])
     return {"userId": current_user["id"], "badges": (data or {}).get("badges", [])}
 
 
@@ -119,7 +122,7 @@ async def complete_quiz(
     current_user: dict = Depends(get_current_firebase_user),
 ):
     try:
-        result = complete_verified_quiz(current_user["id"], quiz_id, body.answers)
+        result = await run_in_threadpool(complete_verified_quiz, current_user["id"], quiz_id, body.answers)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result is None:
