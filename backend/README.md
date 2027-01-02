@@ -52,6 +52,28 @@ SaaS backend for Collect Story gamified collection tracking app.
 - PostgreSQL 14+
 - Redis 7+
 
+### Reproducible Linux QA / Docker dependencies
+
+The approved dependency graph for Linux x86_64 uses Python **3.11.18** and
+`requirements-linux.lock`. For an isolated test environment:
+
+```bash
+python -m venv venv
+source venv/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r requirements-linux.lock
+python -m pip check
+```
+
+The lock contains all 96 direct/transitive versions and SHA-256 hashes.
+The CI and Dockerfile use it; unsupported wheels fail closed. The original
+`requirements.txt` remains the direct-dependency specification for a separately
+validated platform. Do not regenerate or upgrade the lock implicitly. Audit it
+with the isolated scanner and coverage gate described in the
+[dependency security report](../docs/security/DEPENDENCY_AUDIT_2027-01-02.md).
+A local Python 3.12.16 resolution was checked; Windows, ARM and an actual Docker
+build are not yet validated. No real Firebase project, credentials or deployment
+are needed for the demo-emulator tests.
+
 ### Setup
 
 ```bash

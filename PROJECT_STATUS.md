@@ -762,3 +762,14 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Règles/backend | 25/25 et 225/225, CLI0 |
 | Flutter | 233/233 précédent, code inchangé |
 | Dépendances natives, Docker, CI réelle, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BN : graphe Python reproductible
+| Contrôle | Statut |
+|---|---|
+| Lock 96 coordonnées, 2050 SHA256, aucun changement de versions | VALIDÉ install vierge Linux Python3.11.18 |
+| pip check et dry-run 3.12.16 | VALIDÉ |
+| Audit PyPI 96/96, 0 skip/alerte, gate sans exception | VALIDÉ rapport exact et 7 tests |
+| Backend | 232/232 Auth+Firestore démo, CLI0 |
+| CI lint + syntaxe | VALIDÉ localement |
+| Flutter/règles | 233/233 et 25/25 précédents, code inchangé |
+| Docker effectif, Windows/ARM, CI réelle, APK/production | NON VÉRIFIÉ |

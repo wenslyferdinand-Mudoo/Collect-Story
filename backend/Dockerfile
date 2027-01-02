@@ -1,15 +1,14 @@
-FROM python:3.11-slim AS builder
+FROM python:3.11.18-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS builder
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev python3-dev \
     && rm -rf /var/lib/apt/lists/*
-COPY backend/requirements.txt ./requirements.txt
+COPY backend/requirements-linux.lock ./requirements-linux.lock
 RUN python -m venv "$VIRTUAL_ENV" \
-    && "$VIRTUAL_ENV/bin/pip" install --no-cache-dir --upgrade pip \
-    && "$VIRTUAL_ENV/bin/pip" install --no-cache-dir -r requirements.txt
+    && "$VIRTUAL_ENV/bin/pip" install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-linux.lock
 
-FROM python:3.11-slim AS runtime
+FROM python:3.11.18-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS runtime
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONDONTWRITEBYTECODE=1
