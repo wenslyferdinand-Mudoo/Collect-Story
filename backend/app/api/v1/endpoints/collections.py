@@ -158,30 +158,45 @@ async def get_my_collections(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _verified_catalog_entry(content, content_id: str) -> bool:
+    return (isinstance(content, dict) and str(content.get("id")) == content_id
+            and content.get("isCatalogFallback") is not True
+            and content.get("is_catalog_fallback") is not True)
+
+
 async def _verify_content_exists(content_type: str, content_id: str, db) -> dict:
-    """Verify catalog identity from trusted cache or the provider API."""
-    if not content_id.isdigit() or int(content_id) <= 0:
+    """Verify a canonical catalog ID with a trusted cache or provider."""
+    if (not content_id.isascii() or not content_id.isdecimal()
+            or content_id.startswith("0")):
         raise HTTPException(status_code=422, detail="Invalid contentId")
-    cached = await run_in_threadpool(db.get_cached_content, content_id, content_type)
-    if cached:
-        cached_id = cached.get("id")
-        if cached_id is not None and str(cached_id) == content_id:
-            return cached
-        raise HTTPException(status_code=422, detail="Cached catalog identity does not match contentId")
+    try:
+        numeric_id = int(content_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid contentId") from exc
+    if not 1 <= numeric_id <= 2**63 - 1:
+        raise HTTPException(status_code=422, detail="Invalid contentId")
+    try:
+        cached = await run_in_threadpool(db.get_cached_content, content_id, content_type)
+    except Exception as exc:
+        # A storage outage cannot be turned into an external API request
+        # or a collection write. A malformed entry itself is a cache miss.
+        raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
+    if _verified_catalog_entry(cached, content_id):
+        return cached
     try:
         if content_type == "movie":
-            content = await tmdb_service.get_movie_details(int(content_id))
+            content = await tmdb_service.get_movie_details(numeric_id)
         elif content_type == "tv":
-            content = await tmdb_service.get_tv_details(int(content_id))
+            content = await tmdb_service.get_tv_details(numeric_id)
         elif content_type == "anime":
-            content = await anilist_service.get_anime_details(int(content_id))
+            content = await anilist_service.get_anime_details(numeric_id)
         elif content_type == "manga":
-            content = await anilist_service.get_manga_details(int(content_id))
+            content = await anilist_service.get_manga_details(numeric_id)
         else:
             # Comics have no verified external provider integration yet.
             # Only accept an existing trusted catalog cache entry.
             raise HTTPException(status_code=422, detail="Comic is not present in the verified catalog cache")
-        if not content or str(content.get("id")) != content_id:
+        if not _verified_catalog_entry(content, content_id):
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog")
         await run_in_threadpool(db.cache_content, content_id, content_type, content)
         return content
@@ -194,7 +209,6 @@ async def _verify_content_exists(content_type: str, content_id: str, db) -> dict
             raise HTTPException(status_code=422, detail="Content not found in the verified catalog") from exc
         raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
     except Exception as exc:
-        # Provider outages must not turn an unverified submission into a write.
         raise HTTPException(status_code=503, detail="Content catalog verification unavailable") from exc
 
 

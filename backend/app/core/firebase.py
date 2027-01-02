@@ -549,21 +549,37 @@ class FirestoreService:
 
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
-        """Get cached content from Firestore"""
+        """Read only a fresh, identity-matched catalog cache entry.
+
+        Malformed metadata is a cache miss, not a confirmed catalog result
+        and not an error that forces a client to retry the same corrupt data.
+        The existing entry is never edited or deleted by this read.
+        """
+        from datetime import datetime, timezone
+
         cache_key = f"{content_type}_{content_id}"
         doc = self.db.collection("contentCache").document(cache_key).get()
-        if doc.exists:
-            data = doc.to_dict()
-            # Check cache freshness using a real UTC clock, never the
-            # SERVER_TIMESTAMP sentinel (which is only valid in writes).
-            from datetime import datetime, timezone
-            cached_at = data.get("cachedAt")
-            ttl = int(data.get("ttl", 3600))
-            if cached_at and hasattr(cached_at, "timestamp"):
-                age = (datetime.now(timezone.utc) - cached_at).total_seconds()
-                if 0 <= age < ttl:
-                    return data.get("content")
-        return None
+        if not doc.exists:
+            return None
+        data = doc.to_dict() or {}
+        cached_at = data.get("cachedAt")
+        ttl = data.get("ttl", 3600)
+        if (type(ttl) is not int or ttl <= 0
+                or not isinstance(cached_at, datetime) or cached_at.utcoffset() is None):
+            return None
+        age = (datetime.now(timezone.utc) - cached_at).total_seconds()
+        if not 0 <= age < ttl:
+            return None
+        if "contentId" in data and str(data["contentId"]) != content_id:
+            return None
+        if "contentType" in data and data["contentType"] != content_type:
+            return None
+        content = data.get("content")
+        if (not isinstance(content, dict) or str(content.get("id")) != content_id
+                or content.get("isCatalogFallback") is True
+                or content.get("is_catalog_fallback") is True):
+            return None
+        return content
 
     def cache_content(self, content_id: str, content_type: str, content: Dict[str, Any], ttl: int = 3600):
         """Cache content in Firestore"""

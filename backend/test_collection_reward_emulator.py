@@ -1,7 +1,7 @@
 """Opt-in integration tests, restricted to a loopback Firestore demo emulator."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from uuid import uuid4
 
 import pytest
@@ -113,6 +113,27 @@ def test_firestore_saved_state_guards_against_stale_snapshot(emulator):
     outcome = collections._award_collection_progression(uid, "anime_42", saved)
     assert outcome["gamification"] is None
     assert user.get().to_dict()["totalXp"] == 0
+    assert list(user.collection("xpHistory").stream()) == []
+
+
+def test_stale_watched_snapshot_cannot_unlock_streak_badge_for_watchlist(emulator):
+    user, service = emulator
+    uid = user.id
+    user.set({
+        "currentStreak": 6,
+        "longestStreak": 6,
+        "lastActivityDate": datetime.now(timezone.utc) - timedelta(days=1),
+        "preferences": {"timezone": "UTC"},
+    }, merge=True)
+    saved = service.create_collection(uid, {
+        "contentType": "anime", "contentId": "42", "watchlist": False,
+    })
+    service.update_collection(uid, "anime_42", {"watchlist": True})
+    before = user.get().to_dict()
+    result = collections._award_collection_progression(uid, "anime_42", saved)
+    assert result["gamification"] is None
+    assert result["new_badges"] == []
+    assert user.get().to_dict() == before
     assert list(user.collection("xpHistory").stream()) == []
 
 

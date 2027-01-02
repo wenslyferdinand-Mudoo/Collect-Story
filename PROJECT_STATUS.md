@@ -653,3 +653,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 207/207 ; CLI0 et lint fatal0 |
 | Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
 | Appareil, CI, données historiques/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lots BB/BC : validation catalogue
+| Contrôle | Statut |
+|---|---|
+| Course À voir/streak/badge | Déjà protégée ; 1 test réel supplémentaire vert |
+| ID non canonique, cache invalide, panne stockage, fallback | Défauts reproduits/corrigés |
+| Cache réel TTL, identité, no external provider on storage failure | VALIDÉ tests démo/synthétiques |
+| Backend | 218/218 ; CLI0 et lint fatal0 |
+| Flutter/règles | 187/187 et 25/25 précédents, code inchangé |
+| Fournisseurs réels, appareil/CI/production | NON VÉRIFIÉ |
