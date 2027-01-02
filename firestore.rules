@@ -58,6 +58,11 @@ service cloud.firestore {
       // handled consistently; client-side root deletion is deliberately denied.
       allow delete: if false;
 
+      // Session rotation metadata is server-only, even for the account owner.
+      match /authSessions/{sessionId} {
+        allow read, write: if false;
+      }
+
       // XP history is private to its owner and can only be written by Admin SDK.
       match /xpHistory/{eventId} {
         allow read: if isOwner(uid);

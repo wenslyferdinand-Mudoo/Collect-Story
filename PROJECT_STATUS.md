@@ -183,3 +183,13 @@ Aucune modification de données réelles ni déploiement.
 | Contrôles HTTP réels dans ASGI, suite backend | 72 réussis, 5 sautés |
 | Persistance inter-processus des rotations, recette Flutter/Firebase Auth | NON VÉRIFIÉ / restant |
 Aucune donnée réelle modifiée. Les anciens jetons non ancrés requièrent un nouvel échange Firebase.
+
+### 2027-01-01 — Lot D2 : sessions persistantes
+| Contrôle | Statut |
+|---|---|
+| Rotation Firestore atomique, replay et logout | VALIDÉ en émulateur local |
+| Propriétaire/tiers/anonyme : session inaccessible | VALIDÉ : 10 tests de règles |
+| Suppression récursive de la session et refus en cas de panne | VALIDÉ sur données synthétiques |
+| Suite backend, tests Firestore opt-in | 76 réussis, 3 sautés |
+| Recette intégrée Flutter / Firebase Auth réel, purge et quotas | NON VÉRIFIÉ |
+Aucune règle déployée ni utilisation de Firebase réel.

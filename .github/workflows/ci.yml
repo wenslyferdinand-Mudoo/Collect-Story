@@ -109,10 +109,12 @@ jobs:
             echo 'FIREBASE_EMULATOR_KEY'
           } >> "$GITHUB_ENV"
 
-      - name: Run account deletion integration against Firebase emulators
+      - name: Run account deletion, collection rewards and persistent sessions against Firebase emulators
         env:
           ENV: testing
           RUN_FIREBASE_EMULATOR_INTEGRATION: "1"
+          RUN_AUTH_SESSION_EMULATOR: "1"
+          RUN_COLLECTION_REWARD_EMULATOR: "1"
           FIREBASE_PROJECT_ID: collect-story-rules-test
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
@@ -122,7 +124,7 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ci@ci.iam.gserviceaccount.com
           TMDB_API_KEY: ci-tmdb-key
           YOUTUBE_API_KEY: ci-youtube-key
-        run: npx --yes firebase-tools@13.29.2 emulators:exec --project collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py"
+        run: npx --yes firebase-tools@13.29.2 emulators:exec --project collect-story-rules-test --only auth,firestore "cd backend && pytest -q test_account_deletion_emulator.py test_collection_reward_emulator.py test_auth_sessions_emulator.py"
 
   # ────────────────────────────────────────────────────────────────────────
   # Flutter — analyse statique + tests

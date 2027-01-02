@@ -181,3 +181,21 @@ test('XP history is readable only by its owner and cannot be client-written', as
     awardedXp: 100000,
   }));
 });
+
+test('server session records cannot be read or mutated by any client', async () => {
+  const path = 'users/alice/authSessions/synthetic-session';
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), path), { refresh_hash: 'synthetic', revoked: false });
+  });
+  for (const db of [
+    env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore(),
+    env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore(),
+    env.unauthenticatedContext().firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(getDocs(collection(db, 'users/alice/authSessions')));
+    await assertFails(setDoc(doc(db, 'users/alice/authSessions/new'), { revoked: false }));
+    await assertFails(updateDoc(doc(db, path), { revoked: false }));
+    await assertFails(deleteDoc(doc(db, path)));
+  }
+});

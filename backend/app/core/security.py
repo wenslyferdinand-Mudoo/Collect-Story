@@ -6,7 +6,7 @@ JWT authentication, API key validation, and security utilities
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any, Set
+from typing import Optional, Dict, Any
 
 import jwt
 from fastapi import Depends, HTTPException, Security, status
@@ -28,28 +28,6 @@ internal_key_header = APIKeyHeader(name="X-Internal-Key", auto_error=False)
 # ====================
 # JWT Utilities
 # ====================
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Refresh token revocation list
-# ─────────────────────────────────────────────────────────────────────────────
-# In-memory list of revoked refresh-token JTIs (jwt id). Production deployments
-# should swap this for Redis (set with TTL = refresh expiry) so revocations
-# survive restarts and are shared across workers. The interface intentionally
-# stays a tiny set of free functions so the swap is a one-file change.
-
-_revoked_refresh_jtis: Set[str] = set()
-
-
-def revoke_refresh_jti(jti: str) -> None:
-    """Mark a refresh token's JTI as revoked. No-op if already revoked."""
-    if jti:
-        _revoked_refresh_jtis.add(jti)
-
-
-def is_refresh_jti_revoked(jti: str) -> bool:
-    """Check whether a refresh token has been revoked."""
-    return bool(jti) and jti in _revoked_refresh_jtis
-
 
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
     """Create JWT access token"""
@@ -89,11 +67,13 @@ def decode_token(token: str) -> Optional[Dict[str, Any]]:
     try:
         payload = jwt.decode(
             token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
-            options={"require": ["exp", "iat", "sub", "type", "jti", "firebase_iat"]},
+            options={"require": ["exp", "iat", "sub", "type", "jti", "firebase_iat", "sid"]},
         )
-        uid, jti = payload.get("sub"), payload.get("jti")
+        uid, jti, sid = payload.get("sub"), payload.get("jti"), payload.get("sid")
         if (not isinstance(uid, str) or not uid or len(uid) > 128 or "/" in uid
                 or not isinstance(jti, str) or not jti or len(jti) > 128
+                or not isinstance(sid, str) or len(sid) != 32
+                or any(ch not in "0123456789abcdef" for ch in sid)
                 or type(payload.get("firebase_iat")) is not int
                 or payload["firebase_iat"] < 0 or payload["firebase_iat"] > payload["iat"]):
             return None
@@ -190,12 +170,15 @@ async def get_current_user(
 
     # Then try custom JWT
     payload = decode_token(token)
-    if payload and verify_token_type(payload, "access") and await validate_firebase_session(payload):
+    from app.services.auth_sessions import active_session
+    if (payload and verify_token_type(payload, "access")
+            and await validate_firebase_session(payload) and await active_session(payload)):
         return {
             "id": payload.get("sub"),
             "email": payload.get("email"),
             "firebase_user": None,
-            "auth_provider": "jwt"
+            "auth_provider": "jwt",
+            "session_id": payload["sid"],
         }
 
     raise HTTPException(

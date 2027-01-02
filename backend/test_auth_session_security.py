@@ -69,7 +69,7 @@ async def test_signed_access_cannot_outlive_revoked_firebase_session(monkeypatch
     monkeypatch.setattr(firebase, "get_user_by_uid", AsyncMock(return_value={
         "uid": "alice", "disabled": False, "tokens_valid_after_timestamp": 101000,
     }))
-    token = security.create_access_token({"sub": "alice", "firebase_iat": 100})
+    token = security.create_access_token({"sub": "alice", "firebase_iat": 100, "sid": "a" * 32})
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
     with pytest.raises(HTTPException) as error:
         await security.get_current_user(credentials)
@@ -91,6 +91,20 @@ async def test_valid_exchange_refresh_and_access_preserve_original_anchor(monkey
     monkeypatch.setattr(endpoints, "get_user_by_uid", AsyncMock(return_value=account))
     monkeypatch.setattr(firebase, "get_user_by_uid", AsyncMock(return_value=account))
     monkeypatch.setattr(security, "verify_firebase_id_token", AsyncMock(return_value=None))
+    # Boundary fakes here; backend Firestore concurrency is exercised by the separate
+    # opt-in demo emulator integration tests.
+    sessions = {}
+    async def create(payload):
+        sessions[payload["sid"]] = payload["jti"]
+    async def rotate(previous, replacement):
+        if sessions.get(previous["sid"]) != previous["jti"]:
+            return False
+        sessions[previous["sid"]] = replacement["jti"]
+        return True
+    monkeypatch.setattr(endpoints, "create_session", create)
+    monkeypatch.setattr(endpoints, "rotate_session", rotate)
+    from app.services import auth_sessions
+    monkeypatch.setattr(auth_sessions, "active_session", AsyncMock(return_value=True))
     issued = await endpoints.authenticate_with_firebase(FirebaseAuthRequest(firebase_token="test"))
     assert issued.expires_in == settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
     assert security.decode_token(issued.access_token)["firebase_iat"] == 100
@@ -112,7 +126,7 @@ async def test_valid_exchange_refresh_and_access_preserve_original_anchor(monkey
 async def test_logout_refuses_another_accounts_refresh(monkeypatch):
     revoked = AsyncMock()
     monkeypatch.setattr(firebase, "revoke_refresh_tokens", revoked)
-    other = security.create_refresh_token({"sub": "bob", "firebase_iat": 100})
+    other = security.create_refresh_token({"sub": "bob", "firebase_iat": 100, "sid": "b" * 32})
     with pytest.raises(HTTPException) as error:
         await endpoints.logout(current_user={"id": "alice"}, refresh_request=RefreshTokenRequest(refresh_token=other))
     assert error.value.status_code == 403
