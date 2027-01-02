@@ -39,6 +39,14 @@ class AuthRepositoryImpl implements AuthRepository {
   /// Exposed so [AuthNotifier] can subscribe to live user-doc updates.
   FirestoreUserService get firestoreUser => _firestoreUserService;
 
+  /// Bootstrap only the exact Firebase identity represented by an auth event.
+  Future<bool> ensureCurrentUserDoc(String uid) async {
+    final user = _firebaseAuth.currentUser;
+    if (user == null || user.uid != uid) return false;
+    await _firestoreUserService.ensureUserDoc(user);
+    return _firebaseAuth.currentUser?.uid == uid;
+  }
+
   @override
   Future<bool> isSignedIn() async {
     try {
@@ -55,10 +63,7 @@ class AuthRepositoryImpl implements AuthRepository {
     return _firebaseAuth.authStateChanges().map((user) {
       if (user == null) return null;
       return _mapFirebaseUserToEntity(user);
-    }).handleError((error) {
-      _logger.e('authStateChanges stream error: $error');
-      return null; // Treat any Firebase error as "not authenticated"
-    });
+    }); // Propagate stream errors to AuthNotifier, which invalidates account state.
   }
 
   @override

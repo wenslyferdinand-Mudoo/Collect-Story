@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
 
+import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../../data/repositories/auth_repository_impl.dart';
 import '../../../../data/services/gamification_engine.dart';
 import '../../../../domain/entities/user_entity.dart';
@@ -76,103 +77,137 @@ class AuthState {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(this._authRepository) : super(AuthState.initial()) {
+  AuthNotifier(this._authRepository, {GamificationEngine? gamification})
+      : _gamificationOverride = gamification,
+        super(AuthState.initial()) {
     _logger.d('[Auth] Notifier created — waiting for Firebase first event');
     _bind();
   }
 
   final AuthRepositoryImpl _authRepository;
   final Logger _logger = Logger();
-  final GamificationEngine _gamification = GamificationEngine();
+  final GamificationEngine? _gamificationOverride;
 
   /// Tracks which UIDs have had their daily streak recorded during this
   /// app session, so re-renders or hot reloads don't write multiple times.
   final Set<String> _dailyStreakRecorded = <String>{};
 
-  /// Live subscription to the current user's Firestore document.
-  /// Recreated on every auth state change so the listener never targets
-  /// a stale uid.
+  StreamSubscription<UserEntity?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _firestoreSub;
+  int _profileEpoch = 0;
+
+  bool _ownsProfile(int epoch, String uid) =>
+      mounted &&
+      _profileEpoch == epoch &&
+      state.isAuthenticated &&
+      state.user?.id == uid;
+
+  void _invalidateProfile() {
+    _profileEpoch++;
+    // Detach synchronously before an awaited cancellation. Overlapping
+    // stream events must never share a cancellation or reinstall stale listeners.
+    final subscription = _firestoreSub;
+    _firestoreSub = null;
+    if (subscription != null) {
+      unawaited(
+        subscription.cancel().catchError((Object _) {
+          _logger.w('[Auth] profile subscription cancellation failed');
+        }),
+      );
+    }
+  }
 
   void _bind() {
-    _authRepository.authStateChanges.listen(
-      (user) async {
-        _logger.d('[Auth] authStateChanges fired: user=${user?.id}');
-        // Always tear down the previous Firestore listener before reacting.
-        await _firestoreSub?.cancel();
-        _firestoreSub = null;
-
-        if (user != null) {
-          // 1) Surface the auth-side entity immediately so the router can
-          //    redirect to /home without waiting for Firestore round-trips.
-          state = AuthState.authenticated(user);
-
-          // 2) Make sure the Firestore doc exists, then subscribe to live
-          //    updates and emit hydrated entities (XP, level, badges…).
-          try {
-            final fbUser = FirebaseAuth.instance.currentUser;
-            if (fbUser != null) {
-              await _authRepository.firestoreUser.ensureUserDoc(fbUser);
-            }
-          } catch (e) {
-            _logger.w('[Auth] ensureUserDoc failed: $e');
-          }
-
-          // 3) Daily streak: fire-and-forget, once per session per uid.
-          //    The Firestore live stream below will pick up the change.
-          if (!_dailyStreakRecorded.contains(user.id)) {
-            _dailyStreakRecorded.add(user.id);
-            unawaited(
-              _gamification.onAppOpened(user).then((result) {
-                if (result != null && result['countedToday'] == false) {
-                  _logger.i(
-                    '[Auth] server recorded activity; streak='
-                    '${result['currentStreak']}',
-                  );
-                }
-              }),
-            );
-          }
-          _firestoreSub =
-              _authRepository.firestoreUser.userDocStream(user.id).listen(
-            (data) {
-              if (!mounted) return;
-              if (state.user == null) return;
-              final hydrated = _authRepository.mergeWithFirestoreData(
-                state.user!,
-                data,
-              );
-              state = AuthState.authenticated(hydrated);
-              _logger.d(
-                '[Auth] hydrated user: xp=${hydrated.totalXp} '
-                'lvl=${hydrated.currentLevel}',
-              );
-            },
-            onError: (Object e) {
-              _logger.w('[Auth] Firestore user stream error: $e');
-            },
-          );
-        } else {
-          // Important: if we're currently `loading` (active sign-in)
-          // a `null` from Firebase's stream might briefly fire before the
-          // success event. Only switch to unauthenticated if we are NOT
-          // mid-operation. The success path explicitly sets authenticated.
+    _authSub = _authRepository.authStateChanges.listen(
+      (user) {
+        if (!mounted) return;
+        _invalidateProfile();
+        if (user == null) {
+          // Preserve the sign-in operation's initial null-event behavior.
           if (state.status != AuthStatus.loading) {
             state = AuthState.unauthenticated();
           }
+          return;
         }
+        state = AuthState.authenticated(user);
+        unawaited(_attachProfile(user, _profileEpoch));
       },
-      onError: (error, stack) {
-        _logger.e('[Auth] authStateChanges error: $error');
-        // Treat stream errors as unauthenticated so router can redirect.
+      onError: (Object error, StackTrace stack) {
+        if (!mounted) return;
+        _invalidateProfile();
+        _logger.w('[Auth] auth state stream failed');
         state = AuthState.unauthenticated();
       },
     );
   }
 
+  Future<void> _attachProfile(UserEntity user, int epoch) async {
+    if (!_ownsProfile(epoch, user.id)) return;
+    try {
+      final current = await _authRepository.ensureCurrentUserDoc(user.id);
+      if (!current) return;
+    } catch (_) {
+      // A transient profile read/write failure must not block authentication.
+      _logger.w('[Auth] profile bootstrap unavailable');
+    }
+    if (!_ownsProfile(epoch, user.id)) return;
+
+    if (_dailyStreakRecorded.add(user.id)) {
+      final gamification = _gamificationOverride ??
+          GamificationEngine(
+            api: BackendApiService(expectedFirebaseUid: user.id),
+          );
+      unawaited(
+        gamification.onAppOpened(user).then(
+          (_) {},
+          onError: (Object _) {
+            _logger.w('[Auth] activity notification unavailable');
+          },
+        ),
+      );
+    }
+    if (!_ownsProfile(epoch, user.id)) return;
+    try {
+      _firestoreSub =
+          _authRepository.firestoreUser.userDocStream(user.id).listen(
+        (data) {
+          if (!_ownsProfile(epoch, user.id)) return;
+          // The stream is already bound to users/{uid}; reject contradictory
+          // explicit owners too, rather than merge another profile's fields.
+          if (data != null &&
+              ((data['id'] != null && data['id'] != user.id) ||
+                  (data['userId'] != null && data['userId'] != user.id))) {
+            return;
+          }
+          try {
+            state = AuthState.authenticated(
+              _authRepository.mergeWithFirestoreData(state.user!, data),
+            );
+          } catch (_) {
+            _logger.w('[Auth] invalid profile data ignored');
+          }
+        },
+        onError: (Object error) {
+          if (_ownsProfile(epoch, user.id)) {
+            _logger.w('[Auth] profile stream unavailable');
+          }
+        },
+      );
+    } catch (_) {
+      if (_ownsProfile(epoch, user.id)) {
+        _logger.w('[Auth] profile subscription unavailable');
+      }
+    }
+  }
+
   @override
   void dispose() {
-    _firestoreSub?.cancel();
+    _invalidateProfile();
+    final subscription = _authSub;
+    _authSub = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel().catchError((Object _) {}));
+    }
     super.dispose();
   }
 
@@ -180,6 +215,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> signInWithEmail(String email, String password) async {
     _logger.i('[Auth] signInWithEmail: $email');
+    _invalidateProfile();
     state = AuthState.loading();
     try {
       final result = await _authRepository.signInWithEmailAndPassword(
@@ -208,6 +244,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String displayName,
   ) async {
     _logger.i('[Auth] signUp: $email');
+    _invalidateProfile();
     state = AuthState.loading();
     try {
       final result = await _authRepository.signUpWithEmailAndPassword(
@@ -233,6 +270,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> signInWithGoogle() async {
     _logger.i('[Auth] signInWithGoogle');
+    _invalidateProfile();
     state = AuthState.loading();
     try {
       final result = await _authRepository.signInWithGoogle();
@@ -258,6 +296,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> signOut() async {
     _logger.i('[Auth] signOut');
+    _invalidateProfile();
     state = AuthState.loading();
     try {
       final result = await _authRepository.signOut();
@@ -339,10 +378,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Auth identity). Required for App Store / Play Store compliance.
   Future<bool> deleteAccount({String? password}) async {
     _logger.w('[Auth] deleteAccount initiated');
+    _invalidateProfile();
     state = AuthState.loading();
     var result = await _authRepository.deleteAccount();
     final needsRecentLogin = result.fold(
-      (failure) => failure.message.toLowerCase().contains('session trop ancienne') ||
+      (failure) =>
+          failure.message.toLowerCase().contains('session trop ancienne') ||
           failure.message.toLowerCase().contains('reconnectez-vous'),
       (_) => false,
     );

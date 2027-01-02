@@ -519,8 +519,10 @@ class BackendApiService {
   }
 
   Future<Response<Map<String, dynamic>>> recordActivity() async {
-    return _dio
-        .post<Map<String, dynamic>>('/api/v1/gamification/record-activity');
+    return _dio.post<Map<String, dynamic>>(
+      '/api/v1/gamification/record-activity',
+      options: _ownerOptions,
+    );
   }
 
   Future<Response<Map<String, dynamic>>> getAvailableBadges() async {

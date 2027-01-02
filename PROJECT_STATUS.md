@@ -260,3 +260,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Compte absent / changement de compte | VALIDÉ, aucune écriture tardive |
 | Suite Flutter | 45/45 VALIDÉS, analyse 0 erreur/0 avertissement |
 | Recette sur appareil et stockage physique | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot L : cycle de vie Auth / profil
+| Contrôle | Statut |
+|---|---|
+| Ancien écouteur et XP d'un autre compte | Défaut reproduit puis corrigé |
+| Annulation, changement d'UID, bootstrap tardif et erreur du flux | VALIDÉ en tests synthétiques |
+| Suite Flutter | 49/49 VALIDÉS, analyse 0 erreur / 0 avertissement |
+| Cycle connexion, échange JWT, suppression après réauth et appareil | NON VÉRIFIÉ intégralement ; contrôles suivants |
