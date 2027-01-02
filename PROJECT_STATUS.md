@@ -977,3 +977,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 277/277 ; analyse CI0, 196 infos, zéro erreur/avertissement |
 | Backend/règles | Identiques au parent vérifié : 311/311 et 25/25 |
 | Galaxy S9+, signature APK, Firebase réel, production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CJ : Quiz Studio premium
+| Contrôle | Statut |
+|---|---|
+| Débordement compact et cast de métadonnées non valides | 2 défauts reproduits/corrigés |
+| Filtres accessibles, navigation valide, XP non confirmé | 4/4 widgets VALIDÉ |
+| Flutter | 281/281 ; analyse CI0, 192 infos, zéro erreur/avertissement |
+| Backend/règles | 311/311 et 25/25 précédents, code identique |
+| Appareil, signature APK, GitHub Actions, production | NON VÉRIFIÉ |

@@ -5,6 +5,17 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/quiz_catalog_provider.dart';
 
+const _supportedQuizTypes = {'movie', 'tv', 'anime', 'manga', 'comic'};
+String? _nonEmptyText(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
+int? _nonNegativeInt(Object? value) =>
+    value is int && value >= 0 ? value : null;
+bool _canOpenQuiz(QuizEntry quiz) =>
+    quiz['available'] == true &&
+    _nonEmptyText(quiz['id']) != null &&
+    _nonEmptyText(quiz['content_id']) != null &&
+    _supportedQuizTypes.contains(canonicalQuizType(quiz['content_type']));
+
 /// Quiz Studio — catalogue des quiz avec historique (réf. Kotlin
 /// `QuizHubContent`).
 class QuizHubScreen extends ConsumerStatefulWidget {
@@ -62,22 +73,27 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
         data: (catalog) {
           final attempts = catalog.attempts;
           final avg = catalog.hasConfirmedScores && attempts.isNotEmpty
-              ? (attempts.fold<int>(0, (sum, a) => sum + (a['score'] as int)) / attempts.length).round()
+              ? (attempts.fold<int>(0, (sum, a) => sum + (a['score'] as int)) /
+                      attempts.length)
+                  .round()
               : null;
           final perfect = catalog.hasConfirmedScores
-              ? attempts.where((a) => a['score'] == 100).length : null;
+              ? attempts.where((a) => a['score'] == 100).length
+              : null;
           final totalXp = catalog.hasConfirmedXp
-              ? attempts.fold<int>(0, (sum, a) => sum + (a['xp_earned'] as int)) : null;
+              ? attempts.fold<int>(0, (sum, a) => sum + (a['xp_earned'] as int))
+              : null;
           final quizzes = _selectedType.isEmpty
               ? catalog.quizzes
               : catalog.quizzes
-                  .where((q) =>
-                      canonicalQuizType(q['content_type']) == _selectedType)
+                  .where(
+                    (q) =>
+                        canonicalQuizType(q['content_type']) == _selectedType,
+                  )
                   .toList();
 
           return RefreshIndicator(
-            onRefresh: () =>
-                ref.read(quizCatalogProvider.notifier).refresh(),
+            onRefresh: () => ref.read(quizCatalogProvider.notifier).refresh(),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -88,72 +104,88 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                     color: context.palette.surface,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
-                    children: [
-                      _Kpi(label: 'Joués', value: catalog.attemptsComplete ? '${attempts.length}' : '${attempts.length}+'),
-                      _Kpi(
-                          label: 'Précision',
-                          value: avg == null ? '—' : '$avg%'),
-                      _Kpi(label: 'Parfaits', value: perfect == null ? '—' : '$perfect'),
-                      _Kpi(label: 'XP Quiz', value: totalXp == null ? '—' : '+$totalXp'),
-                    ],
-                  ),
-                ),
-                if (!catalog.quizzesComplete || !catalog.attemptsComplete || !catalog.hasConfirmedScores)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text('Catalogue ou historique partiellement confirmé. Les totaux non confirmés ne sont pas affichés.',
-                      style: TextStyle(color: context.palette.textSecondary),
-                    ),
-                  ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _filters.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (_, index) {
-                      final (label, type) = _filters[index];
-                      final active = _selectedType == type;
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedType = type),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? context.palette.primary
-                                : context.palette.surface,
-                            borderRadius: BorderRadius.circular(99),
-                            border: active
-                                ? null
-                                : Border.all(color: context.palette.border),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              color: active
-                                  ? Colors.white
-                                  : context.palette.textSecondary,
-                              fontSize: 13,
-                              fontWeight: active
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                            ),
-                          ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final scale =
+                          MediaQuery.textScalerOf(context).scale(16) / 16;
+                      final columns =
+                          constraints.maxWidth >= 300 && scale <= 1.3 ? 4 : 2;
+                      const gap = 8.0;
+                      final width =
+                          (constraints.maxWidth - gap * (columns - 1)) /
+                              columns;
+                      final metrics = [
+                        (
+                          'Joués',
+                          catalog.attemptsComplete
+                              ? '${attempts.length}'
+                              : '${attempts.length}+'
                         ),
+                        ('Précision', avg == null ? '—' : '$avg%'),
+                        ('Parfaits', perfect == null ? '—' : '$perfect'),
+                        ('XP Quiz', totalXp == null ? '—' : '+$totalXp'),
+                      ];
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: 12,
+                        children: [
+                          for (final (label, value) in metrics)
+                            SizedBox(
+                              width: width,
+                              child: _Kpi(label: label, value: value),
+                            ),
+                        ],
                       );
                     },
                   ),
                 ),
+                if (!catalog.quizzesComplete ||
+                    !catalog.attemptsComplete ||
+                    !catalog.hasConfirmedScores ||
+                    !catalog.hasConfirmedXp)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      'Catalogue ou historique partiellement confirmé. Les totaux non confirmés ne sont pas affichés.',
+                      style: TextStyle(color: context.palette.textSecondary),
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (label, type) in _filters)
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _selectedType == type,
+                        showCheckmark: false,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        visualDensity: VisualDensity.standard,
+                        onSelected: (_) => setState(() => _selectedType = type),
+                        selectedColor: context.palette.primary,
+                        backgroundColor: context.palette.surface,
+                        labelStyle: TextStyle(
+                          color: _selectedType == type
+                              ? Colors.white
+                              : context.palette.textSecondary,
+                          fontSize: 13,
+                          fontWeight: _selectedType == type
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 14),
                 if (quizzes.isEmpty)
                   Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
+                    padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
-                        catalog.quizzesComplete ? 'Aucun quiz dans cette catégorie.' : 'Aucun quiz chargé dans cette catégorie.',
+                        catalog.quizzesComplete
+                            ? 'Aucun quiz dans cette catégorie.'
+                            : 'Aucun quiz chargé dans cette catégorie.',
                         style: TextStyle(color: context.palette.textTertiary),
                       ),
                     ),
@@ -164,13 +196,17 @@ class _QuizHubScreenState extends ConsumerState<QuizHubScreen> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _QuizCard(
                         quiz: quiz,
-                        bestScore: catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
-                        attemptKnown: attempts.any((attempt) => attempt['quiz_id'] == quiz['id']),
+                        bestScore:
+                            catalog.bestScoreFor(quiz['id']?.toString() ?? ''),
+                        attemptKnown: attempts
+                            .any((attempt) => attempt['quiz_id'] == quiz['id']),
                         historyComplete: catalog.attemptsComplete,
-                        onTap: quiz['available'] == false ? null : () => context.push(
-                          '/quiz/${Uri.encodeComponent(quiz['content_id'].toString())}?type=${Uri.encodeQueryComponent(quiz['content_type'].toString())}',
-                          extra: quiz,
-                        ),
+                        onTap: !_canOpenQuiz(quiz)
+                            ? null
+                            : () => context.push(
+                                  '/quiz/${Uri.encodeComponent(quiz['content_id'].toString())}?type=${Uri.encodeQueryComponent(canonicalQuizType(quiz['content_type'])!)}',
+                                  extra: quiz,
+                                ),
                       ),
                     ),
                   ),
@@ -191,27 +227,24 @@ class _Kpi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            style: TextStyle(
-              color: context.palette.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+    return Column(
+      children: [
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: context.palette.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            style: TextStyle(
-                color: context.palette.textTertiary, fontSize: 11),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
+        ),
+      ],
     );
   }
 }
@@ -242,105 +275,116 @@ class _QuizCard extends StatelessWidget {
     };
     final type = canonicalQuizType(quiz['content_type']) ?? '';
     final accent = typeColors[type] ?? context.palette.accentCyan;
-    final total = quiz['total_questions'] as int?;
-    final difficulty = quiz['difficulty_level'] as String? ?? '';
-    final minutes = quiz['estimated_minutes'] as int?;
-    final category = quiz['category_label'] as String? ??
-        type.toUpperCase();
+    final total = _nonNegativeInt(quiz['total_questions']);
+    final difficulty = _nonEmptyText(quiz['difficulty_level']);
+    final minutes = _nonNegativeInt(quiz['estimated_minutes']);
+    final category = _nonEmptyText(quiz['category_label']) ??
+        (type.isEmpty ? 'Type non renseigné' : type.toUpperCase());
 
-    final (badgeText, badgeColor) = quiz['available'] == false
+    final (badgeText, badgeColor) = onTap == null
         ? ('Indisponible', context.palette.textTertiary)
         : switch (bestScore) {
-      null => (attemptKnown ? 'Résultat enregistré' : historyComplete ? 'Nouveau' : 'À confirmer', context.palette.primary),
-      100 => ('100% ★', context.palette.accentGreen),
-      final score => ('Record $score%', context.palette.accentGold),
-    };
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: context.palette.surface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 78,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: accent.withValues(alpha: 0.4)),
+            null => (
+                attemptKnown
+                    ? 'Résultat enregistré'
+                    : historyComplete
+                        ? 'Nouveau'
+                        : 'À confirmer',
+                context.palette.primary
               ),
-              child: Icon(_typeIcon(type), color: accent, size: 26),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            100 => ('100% ★', context.palette.accentGreen),
+            final score => ('Record $score%', context.palette.accentGold),
+          };
+
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: Material(
+        color: context.palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 78,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: accent.withValues(alpha: 0.4)),
+                  ),
+                  child: Icon(_typeIcon(type), color: accent, size: 26),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          category,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.palette.textTertiary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            category,
+                            style: TextStyle(
+                              color: context.palette.textTertiary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          Text(
+                            badgeText,
+                            style: TextStyle(
+                              color: badgeColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _nonEmptyText(quiz['title']) ?? 'Quiz sans titre',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(height: 3),
                       Text(
-                        badgeText,
+                        _nonEmptyText(quiz['description']) ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: badgeColor,
+                          color: context.palette.textSecondary,
+                          fontSize: 12,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${total ?? '—'} questions'
+                        '${difficulty != null ? '  •  $difficulty' : ''}'
+                        '${minutes != null ? '  •  ~$minutes min' : ''}',
+                        style: TextStyle(
+                          color: context.palette.textTertiary,
                           fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    quiz['title'] as String? ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.palette.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    quiz['description'] as String? ?? '',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.palette.textSecondary,
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${total ?? '—'} questions  •  $difficulty'
-                    '${minutes != null ? '  •  ~$minutes min' : ''}',
-                    style: TextStyle(
-                      color: context.palette.textTertiary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
