@@ -543,3 +543,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Épisodes et récompenses fictifs | Défauts corrigés |
 | Suite Flutter | 161/161 ; analyse zéro erreur/avertissement |
 | Appareil et CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AO : protection avant authentification
+| Contrôle | Statut |
+|---|---|
+| Verifier token exécuté avant refus quota | Défaut reproduit/corrigé |
+| Quota IP distinct, HMAC, fail closed, CORS | VALIDÉ local/simulation Redis |
+| Suite backend | 183/183 Auth+Firestore démo |
+| Redis réel, charge, NAT, proxy réel, CI | NON VÉRIFIÉ |

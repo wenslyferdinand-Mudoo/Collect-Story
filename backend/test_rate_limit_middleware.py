@@ -286,3 +286,97 @@ def test_health_probes_do_not_attempt_token_verification(monkeypatch):
     with create_client(monkeypatch) as client:
         assert client.get("/health", headers={"Authorization":"Bearer synthetic"}).status_code == 200
     assert verify.await_count == 0
+
+
+def test_bearer_admission_limits_before_authentication_and_keeps_user_quota(monkeypatch):
+    from app.core import security
+    calls = []
+
+    async def fake_auth(request, token):
+        calls.append(token)
+        return {"id": "synthetic-" + token, "auth_provider": "firebase"}
+
+    monkeypatch.setattr(security, "get_request_authentication", fake_auth)
+    consume = RateLimitMiddleware._consume_memory
+    monkeypatch.setattr(RateLimitMiddleware, "_consume_memory", lambda self, key, now=None: consume(self, key, now=100.0))
+    monkeypatch.setattr(settings, "RATE_LIMIT_REQUESTS_PER_MINUTE", 100)
+    monkeypatch.setattr(settings, "RATE_LIMIT_BURST_SIZE", 20)
+    monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
+    monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", False)
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "https://example.invalid")
+    app = FastAPI()
+    setup_middleware(app)
+
+    @app.get("/probe")
+    async def probe():
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        for i in range(120):
+            response = client.get("/probe", headers={"Authorization": f"Bearer synthetic-{i}", "X-Forwarded-For": f"192.0.2.{i+1}"})
+            assert response.status_code == 200
+            assert response.headers["X-RateLimit-Limit"] == "100"
+        denied = client.get("/probe", headers={"Authorization": "Bearer synthetic-denied", "X-Forwarded-For": "192.0.2.250", "Origin": "https://example.invalid"})
+        assert denied.status_code == 429
+        assert len(calls) == 120
+        assert "synthetic-denied" not in calls
+        assert denied.headers["X-RateLimit-Limit"] == "600"
+        assert denied.headers["Retry-After"]
+        assert denied.headers["Access-Control-Allow-Origin"] == "https://example.invalid"
+        assert denied.headers["Cache-Control"] == "no-store, max-age=0"
+        assert denied.headers["X-Request-Id"]
+        # Anonymous requests still use their own existing limiter, not a bearer bucket.
+        assert client.get("/probe").status_code == 200
+
+
+def test_production_rate_limit_unavailable_rejects_before_token_verification(monkeypatch):
+    from app.core import security
+    calls = []
+
+    async def fake_auth(request, token):
+        calls.append(token)
+        return None
+
+    monkeypatch.setattr(security, "get_request_authentication", fake_auth)
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "RATE_LIMIT_STORAGE_BACKEND", "memory")
+    monkeypatch.setattr(settings, "RATE_LIMIT_REDIS_FALLBACK", True)
+    app = FastAPI()
+    setup_middleware(app)
+
+    @app.get("/probe")
+    async def probe():
+        return {"ok": True}
+
+    with TestClient(app, base_url="https://collectstory.app") as client:
+        assert client.get("/probe", headers={"Authorization": "Bearer synthetic"}).status_code == 503
+        assert calls == []
+
+
+
+def test_admission_uses_separate_pseudonymous_redis_key_and_preserves_response_quota():
+    from starlette.responses import Response
+    from app.core.middleware import AuthenticationAdmissionMiddleware
+    from app.core.security import get_rate_limit_key
+
+    class FakeRedis:
+        def __init__(self):
+            self.keys = []
+        async def eval(self, script, count, key, *args):
+            self.keys.append(key)
+            return [1, 119, 0]
+
+    limiter = AuthenticationAdmissionMiddleware(lambda scope, receive, send: None,
+        requests_per_minute=600, burst_size=120, storage_backend="redis",
+        redis_fallback=False, production_required=True)
+    fake = FakeRedis()
+    limiter._redis = fake
+    request = make_request("203.0.113.10")
+    request.scope["headers"].append((b"authorization", b"Bearer synthetic"))
+    async def next_response(_):
+        return Response(headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "19"})
+    response = asyncio.run(limiter.dispatch(request, next_response))
+    assert fake.keys == ["auth_admission:" + get_rate_limit_key(None, "203.0.113.10")]
+    assert "203.0.113.10" not in fake.keys[0] and "synthetic" not in fake.keys[0]
+    assert response.headers["X-RateLimit-Limit"] == "100"
+    assert response.headers["X-RateLimit-Remaining"] == "19"

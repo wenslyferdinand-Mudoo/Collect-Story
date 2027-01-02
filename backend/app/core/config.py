@@ -109,6 +109,10 @@ class Settings(BaseSettings):
     # ====================
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = Field(default=100, env="RATE_LIMIT_REQUESTS_PER_MINUTE")
     RATE_LIMIT_BURST_SIZE: int = Field(default=20, env="RATE_LIMIT_BURST_SIZE")
+    # A separate, generous IP allowance protects expensive verification even
+    # when every supplied token is invalid or identifies a different account.
+    AUTH_ADMISSION_REQUESTS_PER_MINUTE: int = Field(default=600, gt=0, env="AUTH_ADMISSION_REQUESTS_PER_MINUTE")
+    AUTH_ADMISSION_BURST_SIZE: int = Field(default=120, gt=0, env="AUTH_ADMISSION_BURST_SIZE")
     RATE_LIMIT_STORAGE_BACKEND: str = Field(default="redis", env="RATE_LIMIT_STORAGE_BACKEND")
     RATE_LIMIT_REDIS_FALLBACK: bool = Field(default=True, env="RATE_LIMIT_REDIS_FALLBACK")
     TRUST_PROXY_HEADERS: bool = Field(default=False, env="TRUST_PROXY_HEADERS")

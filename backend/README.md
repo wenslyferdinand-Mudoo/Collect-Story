@@ -37,7 +37,7 @@ SaaS backend for Collect Story gamified collection tracking app.
 ### 🔐 Security Layers
 
 1. **CORS** - Restricted to known origins
-2. **Rate Limiting** - 100 requests/minute per user/IP
+2. **Rate Limiting** - 100 requests/minute per user/IP, plus separate pre-verification bearer admission per trusted client IP (default 600/minute, burst 120; configurable for shared networks; production requires shared fail-closed Redis).
 3. **JWT Authentication** - Firebase tokens + custom JWT
 4. **Firebase ID Token** - Required on TMDb, AniList, YouTube and search proxy routes. Prefer typed catalog endpoints. Legacy TMDb proxy accepts bounded public catalog reads only; legacy AniList GraphQL is closed unless exact query document SHA-256 hashes are explicitly reviewed and configured in ANILIST_PROXY_QUERY_HASHES. Never approve mutations, introspection or unbounded documents.
 5. **Firestore Rules** - User-isolation at database level

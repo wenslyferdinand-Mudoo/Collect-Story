@@ -99,6 +99,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Atomic Redis token bucket, with a configurable in-process fallback."""
 
+    admission_only = False
+
     def __init__(self, app, requests_per_minute: int = 100, burst_size: int = 20,
                  storage_backend: str = "redis", redis_url: Optional[str] = None,
                  redis_fallback: bool = True, trust_proxy_headers: bool = False,
@@ -218,8 +220,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path in {"/health", "/health/ready", "/docs", "/redoc", "/openapi.json"}:
             return await call_next(request)
         client_ip = get_client_ip(request, self.trust_proxy_headers, self.trusted_proxy_ips)
-        user_id = getattr(request.state, "user_id", None)
-        key = get_rate_limit_key(user_id, client_ip)
+        if self.admission_only:
+            scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not token:
+                return await call_next(request)
+            # A distinct pseudonymous IP bucket, never an unverified token or
+            # UID. The ordinary account/IP quota still runs after verification.
+            key = "auth_admission:" + get_rate_limit_key(None, client_ip)
+        else:
+            user_id = getattr(request.state, "user_id", None)
+            key = get_rate_limit_key(user_id, client_ip)
         try:
             allowed, remaining, retry_after = await self._consume(key)
         except HTTPException as exc:
@@ -241,10 +251,17 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 },
             )
         response = await call_next(request)
-        response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
-        response.headers["X-RateLimit-Burst"] = str(self.burst_size)
-        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        if not self.admission_only:
+            response.headers["X-RateLimit-Limit"] = str(self.requests_per_minute)
+            response.headers["X-RateLimit-Burst"] = str(self.burst_size)
+            response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response
+
+
+class AuthenticationAdmissionMiddleware(RateLimitMiddleware):
+    """Bound bearer verification work before attempting authenticated identity."""
+
+    admission_only = True
 
 
 def request_log_route(request: Request) -> str:
@@ -323,6 +340,19 @@ def setup_middleware(app: FastAPI):
     )
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(UserContextMiddleware)
+    # A higher, separate IP allowance wraps all bearer verification; successful
+    # requests keep the ordinary post-authentication user quota headers.
+    app.add_middleware(
+        AuthenticationAdmissionMiddleware,
+        requests_per_minute=settings.AUTH_ADMISSION_REQUESTS_PER_MINUTE,
+        burst_size=settings.AUTH_ADMISSION_BURST_SIZE,
+        storage_backend=settings.RATE_LIMIT_STORAGE_BACKEND,
+        redis_url=settings.REDIS_URL,
+        redis_fallback=settings.RATE_LIMIT_REDIS_FALLBACK,
+        trust_proxy_headers=settings.TRUST_PROXY_HEADERS,
+        trusted_proxy_ips=settings.trusted_proxy_ips,
+        production_required=settings.is_production,
+    )
     # CORS must wrap quota failures; host validation remains outside CORS.
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
