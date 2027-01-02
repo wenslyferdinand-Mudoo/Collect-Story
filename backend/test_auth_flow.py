@@ -10,7 +10,7 @@ import sys
 BASE_URL = "http://localhost:8000"
 
 
-def test_health_check():
+def check_health_check():
     """Test if server is running"""
     print("\n=== Testing Health Check ===")
     try:
@@ -24,7 +24,7 @@ def test_health_check():
         return False
 
 
-def test_unauthorized_access():
+def check_unauthorized_access():
     """Test that protected endpoints require auth"""
     print("\n=== Testing Unauthorized Access ===")
     try:
@@ -36,7 +36,7 @@ def test_unauthorized_access():
         return False
 
 
-def test_swagger_docs():
+def check_swagger_docs():
     """Test Swagger docs endpoint"""
     print("\n=== Testing Swagger Docs ===")
     try:
@@ -49,7 +49,7 @@ def test_swagger_docs():
         return False
 
 
-def test_auth_endpoints_structure():
+def check_auth_endpoints_structure():
     """Test that auth endpoints exist"""
     print("\n=== Testing Auth Endpoints Structure ===")
     try:
@@ -81,6 +81,50 @@ def test_auth_endpoints_structure():
     except Exception as e:
         print(f"ERROR: {e}")
         return False
+
+
+
+# Pytest must assert actual results. The manual CLI checks above return bool
+# deliberately, but pytest would otherwise treat False as a passing test.
+def _local_test_client():
+    from fastapi.testclient import TestClient
+    from main import app
+    return TestClient(app, raise_server_exceptions=True)
+
+
+def test_health_check():
+    client = _local_test_client()
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "healthy"
+
+
+def test_unauthorized_access():
+    client = _local_test_client()
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_swagger_docs():
+    from app.core.config import settings
+    client = _local_test_client()
+    assert client.get("/docs").status_code == (200 if settings.is_development else 404)
+
+
+def test_auth_endpoints_structure():
+    from app.core.config import settings
+    from main import app
+    client = _local_test_client()
+    if settings.is_development:
+        response = client.get("/openapi.json")
+        assert response.status_code == 200
+        paths = response.json()["paths"]
+    else:
+        assert client.get("/openapi.json").status_code == 404
+        paths = app.openapi()["paths"]
+    assert {
+        "/api/v1/auth/firebase", "/api/v1/auth/refresh",
+        "/api/v1/auth/logout", "/api/v1/auth/me",
+    }.issubset(paths)
 
 
 def print_test_instructions():
@@ -123,10 +167,10 @@ def main():
     results = []
 
     # Run tests
-    results.append(("Health Check", test_health_check()))
-    results.append(("Unauthorized Access", test_unauthorized_access()))
-    results.append(("Swagger Docs", test_swagger_docs()))
-    results.append(("Auth Endpoints Structure", test_auth_endpoints_structure()))
+    results.append(("Health Check", check_health_check()))
+    results.append(("Unauthorized Access", check_unauthorized_access()))
+    results.append(("Swagger Docs", check_swagger_docs()))
+    results.append(("Auth Endpoints Structure", check_auth_endpoints_structure()))
 
     # Print summary
     print("\n" + "="*50)

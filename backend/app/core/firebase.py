@@ -7,7 +7,8 @@ import os
 from typing import Optional, Dict, Any
 
 import firebase_admin
-from firebase_admin import credentials, auth, firestore, exceptions as firebase_exceptions
+from firebase_admin import credentials, auth, firestore
+from starlette.concurrency import run_in_threadpool
 from fastapi import HTTPException, status
 
 from app.core.config import settings
@@ -87,11 +88,10 @@ async def verify_firebase_token(token: str) -> Optional[Dict[str, Any]]:
     """Verify Firebase ID token"""
     try:
         initialize_firebase()
-        decoded_token = auth.verify_id_token(token)
+        decoded_token = await run_in_threadpool(auth.verify_id_token, token, check_revoked=True)
         return decoded_token
-    except firebase_exceptions.InvalidIdTokenError:
-        return None
-    except firebase_exceptions.ExpiredIdTokenError:
+    except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
+            auth.UserDisabledError, auth.UserNotFoundError, ValueError):
         return None
     except Exception:
         return None
@@ -101,7 +101,7 @@ async def get_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
     """Get user by Firebase UID"""
     try:
         initialize_firebase()
-        user = auth.get_user(uid)
+        user = await run_in_threadpool(auth.get_user, uid)
         return {
             "uid": user.uid,
             "email": user.email,
@@ -109,9 +109,10 @@ async def get_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
             "photo_url": user.photo_url,
             "email_verified": user.email_verified,
             "disabled": user.disabled,
+            "tokens_valid_after_timestamp": user.tokens_valid_after_timestamp,
             "custom_claims": user.custom_claims,
         }
-    except firebase_exceptions.UserNotFoundError:
+    except auth.UserNotFoundError:
         return None
 
 
@@ -132,13 +133,13 @@ async def revoke_refresh_tokens(uid: str):
     """Revoke all refresh tokens for user"""
     try:
         initialize_firebase()
-        auth.revoke_refresh_tokens(uid)
+        await run_in_threadpool(auth.revoke_refresh_tokens, uid)
         return True
-    except Exception as e:
+    except Exception as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to revoke tokens: {str(e)}"
-        )
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to revoke tokens; retry the request."
+        ) from exc
 
 
 # ====================

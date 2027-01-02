@@ -172,3 +172,14 @@ pas sur une modification du projet Firebase ou des données existantes.
 | Suite backend avec variables fictives | VALIDÉ localement (62 réussis, 5 sautés) |
 | Quota distribué, proxy de confiance et charge hébergée | NON VÉRIFIÉ |
 Aucune modification de données réelles ni déploiement.
+
+### 2027-01-01 — Lot D1 : identité et révocation Firebase
+| Contrôle | Statut |
+|---|---|
+| SDK Firebase invalid/revoked/disabled et JWT incomplet | VALIDÉ en tests isolés |
+| JWT backend ancré au compte Firebase actif | VALIDÉ en tests isolés |
+| Logout : refresh d'un autre compte refusé | VALIDÉ en tests isolés |
+| Autorité admin par claim Firebase signé | VALIDÉ en tests isolés |
+| Contrôles HTTP réels dans ASGI, suite backend | 72 réussis, 5 sautés |
+| Persistance inter-processus des rotations, recette Flutter/Firebase Auth | NON VÉRIFIÉ / restant |
+Aucune donnée réelle modifiée. Les anciens jetons non ancrés requièrent un nouvel échange Firebase.

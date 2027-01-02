@@ -14,8 +14,10 @@ from app.core.security import (
     get_current_user,
     is_refresh_jti_revoked,
     revoke_refresh_jti,
+    validate_firebase_session,
 )
 from app.core.firebase import verify_firebase_token, get_user_by_uid
+from app.core.config import settings
 from app.schemas.auth import TokenResponse, FirebaseAuthRequest, RefreshTokenRequest
 
 router = APIRouter()
@@ -43,13 +45,21 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
     email = firebase_user.get("email")
 
     # Get additional user info from Firebase
-    await get_user_by_uid(uid)
+    try:
+        account = await get_user_by_uid(uid)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from exc
+    firebase_iat = firebase_user.get("iat")
+    if (not account or account.get("disabled") is not False
+            or type(firebase_iat) is not int or type(account.get("tokens_valid_after_timestamp")) is not int
+            or firebase_iat * 1000 < account["tokens_valid_after_timestamp"]):
+        raise HTTPException(status_code=401, detail="Invalid Firebase session")
 
     # Create custom JWT tokens
     token_data = {
         "sub": uid,
         "email": email,
-        "firebase_claims": firebase_user.get("custom_claims", {})
+        "firebase_iat": firebase_iat
     }
 
     access_token = create_access_token(token_data)
@@ -59,7 +69,7 @@ async def authenticate_with_firebase(auth_request: FirebaseAuthRequest):
         access_token=access_token,
         refresh_token=refresh_token,
         token_type="bearer",
-        expires_in=1800,  # 30 minutes
+        expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user_id=uid,
         email=email,
     )
@@ -82,7 +92,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
 
     payload = decode_token(refresh_request.refresh_token)
 
-    if not payload or not verify_token_type(payload, "refresh"):
+    if not payload or not verify_token_type(payload, "refresh") or not await validate_firebase_session(payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired refresh token",
@@ -102,7 +112,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
     token_data = {
         "sub": payload["sub"],
         "email": payload.get("email"),
-        "firebase_claims": payload.get("firebase_claims", {}),
+        "firebase_iat": payload["firebase_iat"],
     }
 
     access_token = create_access_token(token_data)
@@ -112,7 +122,7 @@ async def refresh_access_token(refresh_request: RefreshTokenRequest):
         access_token=access_token,
         refresh_token=refresh_token,
         token_type="bearer",
-        expires_in=1800,
+        expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user_id=payload["sub"],
         email=payload.get("email"),
     )
@@ -136,6 +146,8 @@ async def logout(
     if refresh_request and refresh_request.refresh_token:
         payload = decode_token(refresh_request.refresh_token)
         if payload and verify_token_type(payload, "refresh"):
+            if payload["sub"] != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Refresh token belongs to another account")
             jti = payload.get("jti")
             if jti:
                 revoke_refresh_jti(jti)

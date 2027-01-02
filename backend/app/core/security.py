@@ -87,12 +87,35 @@ def create_refresh_token(data: Dict[str, Any]) -> str:
 def decode_token(token: str) -> Optional[Dict[str, Any]]:
     """Decode and validate JWT token"""
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        payload = jwt.decode(
+            token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "iat", "sub", "type", "jti", "firebase_iat"]},
+        )
+        uid, jti = payload.get("sub"), payload.get("jti")
+        if (not isinstance(uid, str) or not uid or len(uid) > 128 or "/" in uid
+                or not isinstance(jti, str) or not jti or len(jti) > 128
+                or type(payload.get("firebase_iat")) is not int
+                or payload["firebase_iat"] < 0 or payload["firebase_iat"] > payload["iat"]):
+            return None
         return payload
     except jwt.ExpiredSignatureError:
         return None
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, ValueError):
         return None
+
+
+async def validate_firebase_session(payload: Dict[str, Any]) -> bool:
+    """Backend JWTs cannot outlive the Firebase account/session that issued them."""
+    from app.core.firebase import get_user_by_uid
+
+    try:
+        account = await get_user_by_uid(payload["sub"])
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from exc
+    if not account or account.get("disabled") is not False:
+        return False
+    valid_after = account.get("tokens_valid_after_timestamp")
+    return type(valid_after) is int and payload["firebase_iat"] * 1000 >= valid_after
 
 
 def verify_token_type(payload: Dict[str, Any], expected_type: str) -> bool:
@@ -167,7 +190,7 @@ async def get_current_user(
 
     # Then try custom JWT
     payload = decode_token(token)
-    if payload and verify_token_type(payload, "access"):
+    if payload and verify_token_type(payload, "access") and await validate_firebase_session(payload):
         return {
             "id": payload.get("sub"),
             "email": payload.get("email"),
@@ -239,10 +262,10 @@ async def require_admin(
 ) -> Dict[str, Any]:
     """Dependency to require admin privileges"""
     # Check Firebase custom claims for admin
-    firebase_user = current_user.get("firebase_user", {})
-    claims = firebase_user.get("custom_claims", {})
+    firebase_user = current_user.get("firebase_user") or {}
 
-    if not claims.get("admin", False):
+    # Firebase ID tokens carry custom claims at the signed top level.
+    if current_user.get("auth_provider") != "firebase" or firebase_user.get("admin") is not True:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required"
