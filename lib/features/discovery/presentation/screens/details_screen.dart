@@ -27,14 +27,23 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _scheduleLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant DetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.contentId != widget.contentId || oldWidget.contentType != widget.contentType) {
+      _scheduleLoad();
+    }
+  }
+
+  void _scheduleLoad() {
+    final id = widget.contentId;
+    final type = widget.contentType;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref
-          .read(
-            contentDetailsProvider(
-              '${widget.contentId}:${widget.contentType}',
-            ).notifier,
-          )
-          .loadDetails(widget.contentId, widget.contentType);
+      if (!mounted || widget.contentId != id || widget.contentType != type) return;
+      ref.read(contentDetailsProvider('$id:$type').notifier).loadDetails(id, type);
     });
   }
 
@@ -121,9 +130,15 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                     const SizedBox(height: 20),
                     _OverviewSection(overview: d.overview!),
                   ],
-                  if (d.hasVideos) ...[
+                  if ({'movie', 'tv', 'anime'}.contains(d.type)) ...[
                     const SizedBox(height: 24),
-                    _VideoSection(videosByCategory: d.videosByCategory),
+                    _VideoSection(
+                      key: ValueKey('${d.type}:${d.id}'),
+                      categories: state.videoCategories,
+                      onLoad: (category) => ref.read(
+                        contentDetailsProvider('${widget.contentId}:${widget.contentType}').notifier,
+                      ).loadVideoCategory(category),
+                    ),
                   ],
                   if (d.cast.isNotEmpty) ...[
                     const SizedBox(height: 24),
@@ -484,8 +499,9 @@ class _OverviewSectionState extends State<_OverviewSection> {
 }
 
 class _VideoSection extends StatefulWidget {
-  const _VideoSection({required this.videosByCategory});
-  final Map<String, List<VideoItem>> videosByCategory;
+  const _VideoSection({super.key, required this.categories, required this.onLoad});
+  final Map<String, AsyncValue<List<VideoItem>>> categories;
+  final Future<void> Function(String) onLoad;
 
   @override
   State<_VideoSection> createState() => _VideoSectionState();
@@ -499,27 +515,12 @@ class _VideoSectionState extends State<_VideoSection> {
     ('fan', 'Fan content', Icons.favorite_border),
   ];
 
-  late String _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = _tabs
-        .firstWhere(
-          (t) => (widget.videosByCategory[t.$1] ?? []).isNotEmpty,
-          orElse: () => _tabs.first,
-        )
-        .$1;
-  }
+  String _selected = 'trailer';
 
   @override
   Widget build(BuildContext context) {
-    final visibleTabs = _tabs
-        .where((t) => (widget.videosByCategory[t.$1] ?? []).isNotEmpty)
-        .toList();
-    if (visibleTabs.isEmpty) return const SizedBox.shrink();
-
-    final videos = widget.videosByCategory[_selected] ?? [];
+    final state = widget.categories[_selected];
+    final videos = state?.valueOrNull ?? const <VideoItem>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,12 +531,15 @@ class _VideoSectionState extends State<_VideoSection> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: visibleTabs.map((t) {
+            children: _tabs.map((t) {
               final isSelected = _selected == t.$1;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: GestureDetector(
-                  onTap: () => setState(() => _selected = t.$1),
+                  onTap: () {
+                    setState(() => _selected = t.$1);
+                    widget.onLoad(t.$1);
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(
@@ -577,7 +581,36 @@ class _VideoSectionState extends State<_VideoSection> {
           ),
         ),
         const SizedBox(height: 12),
-        if (videos.isEmpty)
+        if (state == null || state.hasError)
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: context.palette.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: context.palette.border),
+            ),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              children: [
+                Icon(Icons.play_circle_outline, size: 28, color: context.palette.textSecondary),
+                const SizedBox(height: 8),
+                Text(state?.hasError == true
+                    ? 'Vidéos temporairement indisponibles.'
+                    : 'Explorez les vidéos associées à ce titre.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.palette.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => widget.onLoad(_selected),
+                  child: Text(state?.hasError == true ? 'Réessayer' : 'Charger les vidéos'),
+                ),
+              ],
+            ),
+          )
+        else if (state.isLoading)
+          const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+        else if (videos.isEmpty)
           SizedBox(
             height: 120,
             child: Center(

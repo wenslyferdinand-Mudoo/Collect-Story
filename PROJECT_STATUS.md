@@ -488,3 +488,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Lecture catalogue bornée, hash query explicite, mutations refusées | VALIDÉ tests synthétiques |
 | Suite backend | 175/175 démo ; lint fatal OK |
 | Anciennes apps, quota provider et production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AK : détails et vidéos à la demande
+| Contrôle | Statut |
+|---|---|
+| Panne optionnelle, quatre recherches automatiques | Défauts reproduits/corrigés |
+| Chargement par onglet, réponse tardive, URL et identité | VALIDÉ tests widget/synthétiques |
+| Suite Flutter | 140/140 ; analyse 0 erreur/avertissement |
+| Appareil, fournisseur, quota et CI | NON VÉRIFIÉ |
