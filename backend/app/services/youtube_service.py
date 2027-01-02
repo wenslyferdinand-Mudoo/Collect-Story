@@ -187,10 +187,10 @@ class YouTubeService:
                 response.raise_for_status()
                 data = response.json()
         except httpx.HTTPStatusError as e:
-            logger.error(f"YouTube search.list HTTP error: {e.response.status_code} — {e.response.text}")
+            logger.error(f"YouTube search.list HTTP error: {e.response.status_code}")
             return []
-        except Exception as e:
-            logger.error(f"YouTube search.list error: {e}")
+        except Exception:
+            logger.error("YouTube search.list unavailable")
             return []
 
         items = data.get("items", [])
@@ -240,10 +240,10 @@ class YouTubeService:
                 response.raise_for_status()
                 data = response.json()
         except httpx.HTTPStatusError as e:
-            logger.error(f"YouTube videos.list HTTP error: {e.response.status_code} — {e.response.text}")
+            logger.error(f"YouTube videos.list HTTP error: {e.response.status_code}")
             return {}
-        except Exception as e:
-            logger.error(f"YouTube videos.list error: {e}")
+        except Exception:
+            logger.error("YouTube videos.list unavailable")
             return {}
 
         details: Dict[str, Dict[str, Any]] = {}

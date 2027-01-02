@@ -17,7 +17,7 @@ Usage:
     from app.core.logging_config import configure_logging, get_logger
     configure_logging()
     log = get_logger(__name__)
-    log.info("user.signed_in", uid=user.id)
+    log.info("user.signed_in")
 """
 from __future__ import annotations
 
@@ -55,6 +55,19 @@ def _inject_request_id(
 # Public API
 # ─────────────────────────────────────────────────────────────────────────────
 
+class _ServerExceptionFilter(logging.Filter):
+    """Keep lifecycle logs without serializing arbitrary exception data."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.exc_info or record.exc_text or record.stack_info:
+            record.msg = "ASGI server exception"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
+        return True
+
+
 def configure_logging() -> None:
     """Idempotent structlog + stdlib logging configuration.
 
@@ -72,6 +85,15 @@ def configure_logging() -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setLevel(log_level)
     root.addHandler(handler)
+
+    # httpx logs full URLs (including provider keys/query parameters) even on
+    # successful requests; our service-specific status events remain available.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.CRITICAL + 1)
+    logging.getLogger("uvicorn.access").disabled = True
+    server_logger = logging.getLogger("uvicorn.error")
+    if not any(isinstance(f, _ServerExceptionFilter) for f in server_logger.filters):
+        server_logger.addFilter(_ServerExceptionFilter())
 
     shared_processors = [
         structlog.contextvars.merge_contextvars,

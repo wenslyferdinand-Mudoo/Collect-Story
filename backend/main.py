@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from app.core.config import settings
 from app.core.logging_config import configure_logging
-from app.core.middleware import setup_middleware
+from app.core.middleware import setup_middleware, request_log_route
 from app.core.security import get_current_user, get_current_user_optional, require_internal_api_key
 from app.api.v1.router import api_router
 
@@ -172,12 +172,12 @@ async def general_exception_handler(request, exc):
     """General exception handler"""
     import structlog
     logger = structlog.get_logger()
-    logger.error("Unhandled exception", error=str(exc), path=request.url.path)
+    logger.error("Unhandled exception", path=request_log_route(request))
 
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
-            "error": "Internal server error" if settings.is_production else str(exc),
+            "error": "Internal server error",
             "status_code": 500,
         },
     )
@@ -325,5 +325,6 @@ if __name__ == "__main__":
         host=settings.APP_HOST,
         port=settings.APP_PORT,
         reload=settings.is_development,
+        access_log=False,
         workers=1 if settings.is_development else 4,
     )

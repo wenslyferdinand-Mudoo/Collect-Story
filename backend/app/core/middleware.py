@@ -76,7 +76,7 @@ def get_client_ip(request: Request, trust_proxy_headers: bool = False,
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+        request_id = uuid.uuid4().hex  # Never echo arbitrary caller-controlled log content.
         token = request_id_ctx.set(request_id)
         request.state.request_id = request_id
         try:
@@ -127,7 +127,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 )
             except Exception:
                 self._redis_failed = True
-                logger.exception("Unable to initialize Redis rate-limit storage")
+                logger.error("Unable to initialize Redis rate-limit storage")
 
     def _consume_memory(self, key: str, now: Optional[float] = None) -> Tuple[bool, int, int]:
         current = now if now is not None else time.monotonic()
@@ -164,13 +164,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return bool(int(result[0])), int(float(result[1])), int(result[2])
             except Exception:
                 if not self.redis_fallback:
-                    logger.exception("Redis rate-limit storage unavailable; failing closed")
+                    logger.error("Redis rate-limit storage unavailable; failing closed")
                     raise HTTPException(
                         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                         detail="Rate limiting service unavailable",
                     )
                 self._redis_failed = True
-                logger.exception("Redis rate-limit storage unavailable; using memory fallback")
+                logger.error("Redis rate-limit storage unavailable; using memory fallback")
         return self._consume_memory(key)
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
@@ -206,28 +206,37 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def request_log_route(request: Request) -> str:
+    """Log only the matched route template, never the caller's URL."""
+    route = request.scope.get("route")
+    template = getattr(route, "path", None)
+    return template if isinstance(template, str) else "unmatched"
+
+
+def request_log_method(request: Request) -> str:
+    return request.method if request.method in {
+        "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS",
+    } else "OTHER"
+
+
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         started = time.time()
         import structlog
         logger_http = structlog.get_logger("http")
-        client_ip = get_client_ip(request, settings.TRUST_PROXY_HEADERS, settings.trusted_proxy_ips)
-        user_agent = request.headers.get("User-Agent", "Unknown")
         try:
             response = await call_next(request)
             elapsed = time.time() - started
             logger_http.info(
-                "Request completed", method=request.method, path=request.url.path,
+                "Request completed", method=request_log_method(request), path=request_log_route(request),
                 status_code=response.status_code, duration_ms=round(elapsed * 1000, 2),
-                client_ip=client_ip, user_agent=user_agent,
             )
             response.headers["X-Process-Time"] = str(round(elapsed, 3))
             return response
-        except Exception as exc:
+        except Exception:
             logger_http.error(
-                "Request failed", method=request.method, path=request.url.path,
-                error=str(exc), duration_ms=round((time.time() - started) * 1000, 2),
-                client_ip=client_ip,
+                "Request failed", method=request_log_method(request), path=request_log_route(request),
+                duration_ms=round((time.time() - started) * 1000, 2),
             )
             raise
 

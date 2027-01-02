@@ -48,10 +48,9 @@ def _derive_fernet_key() -> bytes:
             # Validate length (Fernet requires 32 raw bytes -> 44-char b64).
             Fernet(explicit.encode())
             return explicit.encode()
-        except Exception as exc:  # pragma: no cover - defensive
+        except Exception:  # pragma: no cover - defensive
             logger.warning(
-                "ANILIST_TOKEN_ENCRYPTION_KEY is invalid, falling back to derived key: %s",
-                exc,
+                "ANILIST_TOKEN_ENCRYPTION_KEY is invalid, falling back to derived key",
             )
 
     digest = hashlib.sha256(settings.JWT_SECRET.encode("utf-8")).digest()

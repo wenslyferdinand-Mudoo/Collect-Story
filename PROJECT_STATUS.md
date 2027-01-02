@@ -424,3 +424,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Exceptions SDK/Google, UID et chemin réseau | VALIDÉ marqueurs synthétiques |
 | Suite Flutter | 135/135 ; analyse 0 erreur/avertissement |
 | Journaux backend, SDK réel, CI et appareil | NON VÉRIFIÉ / lot suivant |
+
+### 2027-01-02 — Lot AC : confidentialité des journaux backend
+| Contrôle | Statut |
+|---|---|
+| Route, Request-ID, User-Agent et exception amont privée | Défauts reproduits/corrigés |
+| HTTPX URL, Uvicorn access/error, exception 500 | VALIDÉ tests synthétiques/configuration |
+| Suite backend | 140/140 Auth+Firestore démo ; lint fatal OK |
+| Sentry, autres erreurs API, Docker réel, hébergement, CI | NON VÉRIFIÉ |
