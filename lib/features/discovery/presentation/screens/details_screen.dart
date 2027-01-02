@@ -845,9 +845,7 @@ class _SimilarSection extends StatelessWidget {
                 ),
                 child: PosterCard(
                   title: item.title,
-                  posterUrl: item.posterPath != null
-                      ? 'https://image.tmdb.org/t/p/w342${item.posterPath}'
-                      : null,
+                  posterUrl: item.posterPath,
                   rating: item.rating ?? 0.0,
                 ),
               );

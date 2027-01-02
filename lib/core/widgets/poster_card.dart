@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../utils/tmdb_image.dart';
 
 class PosterCard extends StatelessWidget {
   const PosterCard({
@@ -25,6 +26,7 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final imageUrl = TmdbImage.poster(posterUrl);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -55,9 +57,9 @@ class PosterCard extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               // Poster Image
-              if (posterUrl != null)
+              if (imageUrl != null)
                 CachedNetworkImage(
-                  imageUrl: posterUrl!,
+                  imageUrl: imageUrl,
                   fit: BoxFit.cover,
                   placeholder: (context, url) => ColoredBox(
                     color: context.palette.surfaceVariant,

@@ -358,3 +358,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Région exacte, lien TMDb vérifié | VALIDÉ en tests synthétiques ; catalogue réel non vérifié |
 | Suite Flutter | 107/107 VALIDÉS ; analyse 210 infos, 0 erreur/avertissement |
 | Recette appareil, fournisseurs et région personnalisée | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot T : catalogue fidèle et affiches
+| Contrôle | Statut |
+|---|---|
+| TMDb série/genres, métadonnées AniList, résultat mixte, URLs | Défauts reproduits puis corrigés |
+| Dates partielles, échec catalogue vs liste vide, identité | VALIDÉ par fixtures synthétiques |
+| Suite Flutter | 113/113 VALIDÉS ; analyse 206 infos, 0 erreur/avertissement |
+| Catalogue réel, fallback serveur, comics et appareil | NON VÉRIFIÉ |

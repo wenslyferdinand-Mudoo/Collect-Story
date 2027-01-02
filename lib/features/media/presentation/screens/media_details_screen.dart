@@ -142,7 +142,6 @@ class _SliverAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = TmdbImage.backdrop(media.backdropPath) ??
-        media.backdropPath ??
         TmdbImage.poster(media.posterPath);
     return SliverAppBar(
       expandedHeight: 300,
@@ -1081,9 +1080,7 @@ class _RecommendationsSection extends StatelessWidget {
                 ),
                 child: PosterCard(
                   title: item.title,
-                  posterUrl: item.posterPath != null
-                      ? 'https://image.tmdb.org/t/p/w342${item.posterPath}'
-                      : null,
+                  posterUrl: item.posterPath,
                   rating: item.rating ?? 0.0,
                 ),
               );

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/utils/tmdb_image.dart';
 import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../../domain/entities/content_entity.dart';
 import '../../../../domain/repositories/content_repository.dart';
@@ -56,11 +57,9 @@ class ContentDetails {
   final String? watchProviderLink;
 
   String get posterUrl =>
-      posterPath != null ? 'https://image.tmdb.org/t/p/w500$posterPath' : '';
+      TmdbImage.poster(posterPath, size: 'w500') ?? '';
 
-  String get backdropUrl => backdropPath != null
-      ? 'https://image.tmdb.org/t/p/w780$backdropPath'
-      : '';
+  String get backdropUrl => TmdbImage.backdrop(backdropPath) ?? '';
 
   VideoItem? get trailer {
     final fromCategory = videosByCategory['trailer'] ?? [];
@@ -111,7 +110,7 @@ class CastMember {
   final int? order;
 
   String get profileUrl =>
-      profilePath != null ? 'https://image.tmdb.org/t/p/w185$profilePath' : '';
+      TmdbImage.poster(profilePath, size: 'w185') ?? '';
 }
 
 class WatchProvider {
@@ -128,7 +127,7 @@ class WatchProvider {
   final int? displayPriority;
 
   String get logoUrl =>
-      logoPath != null ? 'https://image.tmdb.org/t/p/original$logoPath' : '';
+      TmdbImage.original(logoPath) ?? '';
 }
 
 class VideoItem {
