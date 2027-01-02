@@ -26,8 +26,9 @@ class _CollectStoryAppState extends ConsumerState<CollectStoryApp>
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          didChangeAppLifecycleState(WidgetsBinding.instance.lifecycleState ??
-              AppLifecycleState.resumed,);
+          didChangeAppLifecycleState(
+            WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+          );
         }
       });
     }
@@ -83,10 +84,12 @@ class _CollectStoryAppState extends ConsumerState<CollectStoryApp>
                           color: palette.error,
                           child: const Padding(
                             padding: EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8,),
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
                             child: Center(
                               child: Text(
-                                'Pas de connexion internet',
+                                'Connexion réseau indisponible',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.white,

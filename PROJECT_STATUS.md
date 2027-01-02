@@ -618,3 +618,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Confirmation, conservation cache et bandeau | VALIDÉ tests Flutter |
 | Suite Flutter | 182/182 ; analyse zéro erreur/avertissement |
 | Collection >10 000, vraie charge/consommation, appareil et CI | NON VÉRIFIÉ / pagination progressive à prévoir |
+
+### 2027-01-02 — Lot AX : état réseau
+| Contrôle | Statut |
+|---|---|
+| Check initial absent, race et abonnement non annulé | Défauts reproduits/corrigés |
+| Service, provider, bandeau 320dp/texte 2× | VALIDÉ Flutter |
+| Flutter | 187/187 ; analyse zéro erreur/avertissement |
+| Réseau réel, appareil et CI | NON VÉRIFIÉ |
