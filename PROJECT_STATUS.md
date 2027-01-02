@@ -496,3 +496,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Chargement par onglet, réponse tardive, URL et identité | VALIDÉ tests widget/synthétiques |
 | Suite Flutter | 140/140 ; analyse 0 erreur/avertissement |
 | Appareil, fournisseur, quota et CI | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AL : progression Quiz et objectifs
+| Contrôle | Statut |
+|---|---|
+| XP fictifs objectifs et ancien score collection | Défauts reproduits/corrigés |
+| Historique confirmé / état inconnu, max XP serveur | VALIDÉ tests synthétiques |
+| Suite backend / Flutter | 175/175 démo ; 144/144 Flutter ; analyse 0 erreur/avertissement |
+| Pagination et autres métriques, CI/appareil | NON VÉRIFIÉ / lots suivants |

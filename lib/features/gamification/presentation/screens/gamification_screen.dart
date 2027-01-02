@@ -13,6 +13,7 @@ import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../models/progression_insights.dart';
+import '../providers/quiz_catalog_provider.dart';
 
 class GamificationScreen extends ConsumerStatefulWidget {
   const GamificationScreen({super.key});
@@ -43,8 +44,11 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
     final cState = ref.watch(collectionProvider);
     final user = ref.watch(authProvider).user;
 
+    final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
+      confirmedQuizAttempts: quizCatalog?.attempts,
+      availableQuizCount: quizCatalog?.quizzes.length,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,
@@ -58,6 +62,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         onRefresh: () async {
           await ref.read(gamificationProvider.notifier).refresh();
           await ref.read(collectionProvider.notifier).refresh();
+          await ref.read(quizCatalogProvider.notifier).refresh();
         },
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -219,7 +224,7 @@ class _GamificationScreenState extends ConsumerState<GamificationScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      const _SectionTitle('Recommandations IA', actionLabel: 'Voir tout'),
+      const _SectionTitle('Suggestions personnelles', actionLabel: 'Voir tout'),
       ...i.aiRecommendations.map(
         (e) => Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -1436,7 +1441,7 @@ class _GoalMiniCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${goal.current}/${goal.target} • ${goal.periodLabel}',
+            goal.isVerified ? '${goal.current}/${goal.target} • ${goal.periodLabel}' : 'Progression non actualisée',
             style:
                 TextStyle(color: context.palette.textSecondary, fontSize: 11),
           ),
@@ -1510,7 +1515,7 @@ class _GoalCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${goal.current}/${goal.target} • ${goal.periodLabel}',
+                  goal.isVerified ? '${goal.current}/${goal.target} • ${goal.periodLabel}' : 'Progression non actualisée',
                   style: TextStyle(
                     color: context.palette.textSecondary,
                     fontSize: 12,
@@ -1529,6 +1534,7 @@ class _GoalCard extends StatelessWidget {
               ],
             ),
           ),
+          if (goal.rewardXp != null) ...[
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1547,6 +1553,7 @@ class _GoalCard extends StatelessWidget {
               ),
             ],
           ),
+          ],
         ],
       ),
     );
@@ -1566,7 +1573,7 @@ class _GoalDoneCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '${goal.title} • +${goal.rewardXp} XP',
+              goal.rewardXp == null ? goal.title : '${goal.title} • +${goal.rewardXp} XP',
               style: TextStyle(
                 color: context.palette.textPrimary,
                 fontWeight: FontWeight.w600,
@@ -2134,14 +2141,14 @@ class _QuizStudioCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                i.quizAttemptsCount == 0
-                    ? '15 quiz • Jusqu\'à +60 XP'
-                    : '${i.quizAttemptsCount} terminés • '
-                        'Précision ${i.quizAverageScore}%',
-                style: TextStyle(
-                  color: context.palette.textTertiary,
-                  fontSize: 11,
+              Flexible(
+                child: Text(
+                  !i.quizHistoryConfirmed ? 'Historique non actualisé'
+                    : i.quizAttemptsCount == 0
+                        ? (i.availableQuizCount == null ? 'Catalogue non actualisé' : '${i.availableQuizCount} quiz au catalogue')
+                        : '${i.quizAttemptsCount} terminés • Précision ${i.quizAverageScore}%',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: context.palette.textTertiary, fontSize: 11),
                 ),
               ),
             ],
@@ -2151,24 +2158,24 @@ class _QuizStudioCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _QuizMetric(
-                    label: 'Joués', value: '${i.quizAttemptsCount}'),
+                    label: 'Joués', value: i.quizHistoryConfirmed ? '${i.quizAttemptsCount}' : '—'),
               ),
               Expanded(
                 child: _QuizMetric(
                   label: 'Moyenne',
                   value:
-                      i.quizAttemptsCount == 0 ? '--' : '${i.quizAverageScore}%',
+                      !i.quizHistoryConfirmed || i.quizAttemptsCount == 0 ? '—' : '${i.quizAverageScore}%',
                 ),
               ),
               Expanded(
                 child: _QuizMetric(
                   label: 'Record',
-                  value: i.quizAttemptsCount == 0 ? '--' : '${i.quizBestScore}%',
+                  value: !i.quizHistoryConfirmed || i.quizAttemptsCount == 0 ? '—' : '${i.quizBestScore}%',
                 ),
               ),
               Expanded(
                 child: _QuizMetric(
-                    label: 'Solides', value: '${i.quizSolidCount}'),
+                    label: 'Solides', value: i.quizHistoryConfirmed ? '${i.quizSolidCount}' : '—'),
               ),
             ],
           ),

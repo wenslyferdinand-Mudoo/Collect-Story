@@ -11,16 +11,25 @@ import 'package:collect_story/domain/entities/user_entity.dart';
 import 'package:collect_story/domain/repositories/content_repository.dart';
 import 'package:collect_story/features/auth/presentation/providers/auth_provider.dart';
 import 'package:collect_story/features/discovery/presentation/screens/home_screen.dart';
+import 'package:collect_story/features/gamification/presentation/providers/quiz_catalog_provider.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
 import 'package:collect_story/presentation/providers/discovery_provider.dart';
 import 'package:collect_story/presentation/providers/gamification_provider.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FakeApi extends Fake implements BackendApiService {}
+class _FakeApi extends Fake implements BackendApiService {
+  @override
+  Future<Response<Map<String,dynamic>>> getAvailableQuizzes() async =>
+      Response(requestOptions: RequestOptions(path:'/quiz/available'),statusCode:200,data:{'userId':'synthetic','quizzes':[]});
+  @override
+  Future<Response<Map<String,dynamic>>> getQuizHistory() async =>
+      Response(requestOptions: RequestOptions(path:'/quiz/history'),statusCode:200,data:{'userId':'synthetic','attempts':[]});
+}
 
 class _FakeContent extends Fake implements ContentRepository {}
 
@@ -110,6 +119,7 @@ Future<_Collection> pumpHome(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authProvider.overrideWith((ref) => _Auth()),
+      quizApiProvider('synthetic').overrideWithValue(_FakeApi()),
       discoveryProvider.overrideWith((ref) => _Discovery(catalogue ?? [series])),
       collectionProvider.overrideWith((ref) => collection),
       gamificationProvider

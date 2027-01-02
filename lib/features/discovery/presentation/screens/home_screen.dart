@@ -17,6 +17,7 @@ import '../../../../presentation/providers/discovery_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import '../../../gamification/presentation/models/progression_insights.dart';
 import '../widgets/cinematic_hero_card.dart';
+import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -221,8 +222,11 @@ class _ProgressionStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final gState = ref.watch(gamificationProvider);
     final cState = ref.watch(collectionProvider);
+    final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
+      confirmedQuizAttempts: quizCatalog?.attempts,
+      availableQuizCount: quizCatalog?.quizzes.length,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,

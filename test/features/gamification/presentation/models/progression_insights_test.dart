@@ -32,6 +32,48 @@ void main() {
     );
   }
 
+  test('local goals do not invent an XP payment', () {
+    final insights=ProgressionInsights.from(
+      items: const [], gamificationState: const GamificationState(),
+      allBadges: const [], unlockedBadges: const [],
+    );
+    expect(insights.activeGoals.every((goal)=>goal.rewardXp == null),isTrue);
+    expect(insights.aiRecommendations.every((item)=>!item.description.contains('+60 XP')),isTrue);
+  });
+  test('legacy collection quiz fields are not authoritative attempts', () {
+    final insights=ProgressionInsights.from(
+      items: [const CollectionItemEntity(id:'legacy',userId:'u1',contentId:'42',contentType:'movie',quizCompleted:true,quizScore:90)],
+      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+    );
+    expect(insights.quizAttemptsCount,0);
+  });
+  test('confirmed quiz history is used without legacy duplication', () {
+    final insights=ProgressionInsights.from(
+      items: [const CollectionItemEntity(id:'legacy',userId:'u1',contentId:'42',contentType:'movie',quizCompleted:true,quizScore:100)],
+      confirmedQuizAttempts: [
+        {'quiz_id':'a','score':80}, {'quiz_id':'b','score':60},
+      ],
+      availableQuizCount: 4,
+      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+    );
+    expect(insights.quizHistoryConfirmed,isTrue);
+    expect(insights.quizAttemptsCount,2);
+    expect(insights.quizAverageScore,70);
+    expect(insights.quizBestScore,80);
+    expect(insights.availableQuizCount,4);
+    expect(insights.activeGoals.firstWhere((g)=>g.id=='quiz_expert').current,1);
+  });
+  test('malformed or duplicate quiz history is not presented as verified zero', () {
+    final insights=ProgressionInsights.from(
+      items: const [],
+      confirmedQuizAttempts:[
+        {'quiz_id':'a','score':90}, {'quiz_id':'a','score':90},
+      ],
+      gamificationState: const GamificationState(), allBadges: const [], unlockedBadges: const [],
+    );
+    expect(insights.quizHistoryConfirmed,isFalse);
+    expect(insights.activeGoals.firstWhere((g)=>g.id=='quiz_expert').isVerified,isFalse);
+  });
   test('computes score in valid range', () {
     final insights = ProgressionInsights.from(
       items: [

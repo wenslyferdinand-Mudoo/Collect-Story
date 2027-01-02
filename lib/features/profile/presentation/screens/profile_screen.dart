@@ -9,6 +9,7 @@ import '../../../gamification/presentation/models/progression_insights.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../../../../presentation/providers/gamification_provider.dart';
 import 'sub/privacy_settings_screen.dart';
+import '../../../gamification/presentation/providers/quiz_catalog_provider.dart';
 
 /// Parité Kotlin `ProfileScreen` : identité, XP, résumé, premium,
 /// activité récente réelle, menu compte et déconnexion confirmée.
@@ -22,8 +23,11 @@ class ProfileScreen extends ConsumerWidget {
     final gState = ref.watch(gamificationProvider);
     final isPrivate = ref.watch(privacyProvider).privateProfile;
 
+    final quizCatalog = ref.watch(quizCatalogProvider).valueOrNull;
     final insights = ProgressionInsights.from(
       items: cState.items,
+      confirmedQuizAttempts: quizCatalog?.attempts,
+      availableQuizCount: quizCatalog?.quizzes.length,
       gamificationState: gState,
       allBadges: gState.allBadges,
       unlockedBadges: gState.unlockedBadges,

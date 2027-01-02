@@ -574,12 +574,15 @@ class _QuizEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final catalogAsync = ref.watch(quizCatalogProvider);
-    final quiz = catalogAsync.valueOrNull?.quizForContent(
+    final catalog = catalogAsync.valueOrNull;
+    final quiz = catalog?.quizForContent(
       media.id,
       contentType: media.type,
       tmdbId: int.tryParse(media.id),
     );
     if (quiz == null) return const SizedBox.shrink();
+    final completed = catalog?.attempts.any((attempt) => attempt['quiz_id'] == quiz['id']) ?? false;
+    final maximum = quiz['max_xp'];
 
     return GestureDetector(
       onTap: () => context.push(
@@ -613,8 +616,8 @@ class _QuizEntry extends ConsumerWidget {
                     ),
                   ),
                   Text(
-                    '${quiz['total_questions'] ?? '?'} questions • '
-                    'Jusqu\'à +60 XP',
+                    '${quiz['total_questions'] ?? '?'} questions'
+                    '${completed ? ' • Déjà validé' : maximum is int && maximum > 0 ? ' • Jusqu’à $maximum XP' : ''}',
                     style: TextStyle(
                       color: context.palette.textSecondary,
                       fontSize: 11,

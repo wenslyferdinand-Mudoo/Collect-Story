@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, StrictInt
 
 from app.core.security import get_current_firebase_user
 from app.core.firebase import get_firestore_client
-from app.services.authoritative_gamification import complete_verified_quiz
+from app.services.authoritative_gamification import complete_verified_quiz, QUIZ_XP_MAX
 
 router = APIRouter()
 
@@ -48,6 +48,7 @@ async def get_available_quizzes(current_user: dict = Depends(get_current_firebas
             "content_id": data.get("content_id"),
             "content_type": data.get("content_type"),
             "total_questions": len(data.get("questions", [])),
+            "max_xp": QUIZ_XP_MAX,
             "category_label": data.get("category_label"),
             "difficulty_level": data.get("difficulty_level"),
             "estimated_minutes": data.get("estimated_minutes"),

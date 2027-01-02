@@ -39,7 +39,9 @@ def test_quiz_reads_are_owner_scoped_and_questions_whitelisted(monkeypatch):
     owner = {"id": "a"}
     app.dependency_overrides[quiz.get_current_firebase_user] = lambda: owner
     with TestClient(app) as http:
-        assert http.get("/available").json()["userId"] == "a"
+        available = http.get("/available").json()
+        assert available["userId"] == "a"
+        assert available["quizzes"][0]["max_xp"] == quiz.QUIZ_XP_MAX
         assert http.get("/history").json()["attempts"][0]["score"] == 100
         details = http.get("/quiz-1").json()
         assert details["userId"] == "a"

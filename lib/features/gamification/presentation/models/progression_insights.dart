@@ -10,7 +10,8 @@ class GoalProgress {
     required this.title,
     required this.current,
     required this.target,
-    required this.rewardXp,
+    this.rewardXp,
+    this.isVerified = true,
     required this.periodLabel,
     this.done = false,
   });
@@ -19,7 +20,8 @@ class GoalProgress {
   final String title;
   final int current;
   final int target;
-  final int rewardXp;
+  final int? rewardXp;
+  final bool isVerified;
   final String periodLabel;
   final bool done;
 
@@ -140,6 +142,8 @@ class ProgressionInsights {
     required this.badges,
     required this.unlockedBadges,
     required this.inProgressBadges,
+    required this.quizHistoryConfirmed,
+    required this.availableQuizCount,
     required this.quizAttemptsCount,
     required this.quizAverageScore,
     required this.quizBestScore,
@@ -202,6 +206,8 @@ class ProgressionInsights {
   final List<BadgeEntity> unlockedBadges;
   final List<BadgeEntity> inProgressBadges;
 
+  final bool quizHistoryConfirmed;
+  final int? availableQuizCount;
   final int quizAttemptsCount;
   final int quizAverageScore;
   final int quizBestScore;
@@ -290,6 +296,8 @@ class ProgressionInsights {
     required List<BadgeEntity> allBadges,
     required List<BadgeEntity> unlockedBadges,
     String? displayName,
+    List<Map<String, dynamic>>? confirmedQuizAttempts,
+    int? availableQuizCount,
   }) {
     final normalizedItems = List<CollectionItemEntity>.from(items);
     final now = DateTime.now();
@@ -332,6 +340,19 @@ class ProgressionInsights {
 
     final ratings = <double>[];
     final quizScores = <int>[];
+    final quizIds = <String>{};
+    var quizHistoryConfirmed = confirmedQuizAttempts != null;
+    for (final attempt in confirmedQuizAttempts ?? const <Map<String, dynamic>>[]) {
+      final id = attempt['quiz_id'];
+      final score = attempt['score'];
+      if (id is! String || id.isEmpty || !quizIds.add(id) ||
+          score is! int || score < 0 || score > 100) {
+        quizHistoryConfirmed = false;
+        break;
+      }
+      quizScores.add(score);
+    }
+    if (!quizHistoryConfirmed) quizScores.clear();
 
     final monthStart = DateTime(now.year, now.month);
     final weekStart = now.subtract(Duration(days: now.weekday - 1));
@@ -379,11 +400,6 @@ class ProgressionInsights {
         if (label.isNotEmpty) {
           memoryTagCount[label] = (memoryTagCount[label] ?? 0) + 1;
         }
-      }
-
-      if (item.quizCompleted) {
-        final score = item.quizScore;
-        if (score != null) quizScores.add(score);
       }
 
       final runtime = item.content?.runtime ?? _runtimeForType(type);
@@ -498,7 +514,6 @@ class ProgressionInsights {
       title: 'Archive 10 films dans ta collection',
       current: movies.clamp(0, 10),
       target: 10,
-      rewardXp: 120,
       periodLabel: 'Collection',
       done: movies >= 10,
     );
@@ -507,7 +522,6 @@ class ProgressionInsights {
       title: 'Rédige 8 critiques personnelles',
       current: reviewedCount.clamp(0, 8),
       target: 8,
-      rewardXp: 100,
       periodLabel: 'Éditorial',
       done: reviewedCount >= 8,
     );
@@ -516,7 +530,6 @@ class ProgressionInsights {
       title: 'Explore 6 genres différents',
       current: genreCount.length.clamp(0, 6),
       target: 6,
-      rewardXp: 90,
       periodLabel: 'Découverte',
       done: genreCount.length >= 6,
     );
@@ -525,9 +538,9 @@ class ProgressionInsights {
       title: 'Réussis 3 quiz avec 80% ou plus',
       current: quizSolidCount.clamp(0, 3),
       target: 3,
-      rewardXp: 150,
       periodLabel: 'Quiz Studio',
-      done: quizSolidCount >= 3,
+      done: quizHistoryConfirmed && quizSolidCount >= 3,
+      isVerified: quizHistoryConfirmed,
     );
 
     final goals = [watchGoal, reviewGoal, diversityGoal, quizGoal];
@@ -582,7 +595,7 @@ class ProgressionInsights {
         label: 'Maîtrise',
         score: masteryPillar,
         maxScore: 25,
-        detail: '$reviewedCount avis • $quizSolidCount quiz ≥80%',
+        detail: quizHistoryConfirmed ? '$reviewedCount avis • $quizSolidCount quiz ≥80%' : '$reviewedCount avis • Quiz non actualisés',
       ),
     ];
 
@@ -590,6 +603,7 @@ class ProgressionInsights {
       totalItems: totalItems,
       streak: currentStreak,
       genreCount: genreCount,
+      quizHistoryConfirmed: quizHistoryConfirmed,
       quizAttemptsCount: quizAttemptsCount,
       quizAverageScore: quizAverageScore,
       activeGoals: activeGoals,
@@ -670,6 +684,8 @@ class ProgressionInsights {
       inProgressBadges: allBadges
           .where((b) => !unlockedBadges.any((u) => u.id == b.id))
           .toList(growable: false),
+      quizHistoryConfirmed: quizHistoryConfirmed,
+      availableQuizCount: availableQuizCount,
       quizAttemptsCount: quizAttemptsCount,
       quizAverageScore: quizAverageScore,
       quizBestScore: quizBestScore,
@@ -831,6 +847,7 @@ class ProgressionInsights {
     required int totalItems,
     required int streak,
     required Map<String, int> genreCount,
+    required bool quizHistoryConfirmed,
     required int quizAttemptsCount,
     required int quizAverageScore,
     required List<GoalProgress> activeGoals,
@@ -859,21 +876,21 @@ class ProgressionInsights {
       );
     }
 
-    if (quizAttemptsCount == 0) {
+    if (quizHistoryConfirmed && quizAttemptsCount == 0) {
       recs.add(
         const AiRecommendation(
           title: 'Lance ton premier Quiz',
           description:
-              'Teste tes connaissances sur tes œuvres préférées pour débloquer jusqu\'à +60 XP.',
+              'Teste tes connaissances sur tes œuvres préférées et découvre la récompense vérifiée dans le Quiz Studio.',
           priority: 'Haute',
         ),
       );
-    } else if (quizAverageScore < 80) {
+    } else if (quizHistoryConfirmed && quizAverageScore < 80) {
       recs.add(
         const AiRecommendation(
           title: 'Affûte ton score Quiz',
           description:
-              'Vise 80%+ de précision pour maximiser ton pilier Maîtrise et le bonus vitesse.',
+              'Vise au moins 80% de précision pour améliorer ton pilier Maîtrise.',
           priority: 'Moyenne',
         ),
       );
