@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
+import '../../../../presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
-
 
 class AddToCollectionScreen extends ConsumerStatefulWidget {
   const AddToCollectionScreen({
@@ -25,6 +26,14 @@ class AddToCollectionScreen extends ConsumerStatefulWidget {
 }
 
 class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
+  late final String? _ownerId;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownerId = ref.read(authProvider).user?.id;
+  }
+
   // A title already in the collection is edited: the server keeps the stored
   // values when the same content is added a second time.
   late final CollectionItemEntity? _existing = widget.existingItem ??
@@ -86,15 +95,23 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
   Future<void> _submit() async {
     setState(() => _isSaving = true);
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-      if (uid.isEmpty) throw StateError('Utilisateur non authentifié');
+      final uid = _ownerId;
+      if (uid == null ||
+          uid.isEmpty ||
+          ref.read(authProvider).user?.id != uid ||
+          FirebaseAuth.instance.currentUser?.uid != uid) {
+        throw StateError('Le compte a changé.');
+      }
+      if (_existing != null && _existing!.userId != uid) {
+        throw StateError('Le compte a changé.');
+      }
       final review = _reviewController.text.trim();
       final existing = _existing;
       final item = CollectionItemEntity(
         id: existing?.id ?? '',
         userId: uid,
         contentId: widget.content.id,
-        contentType: widget.content.type,
+        contentType: _normalizeType(widget.content.type),
         title: widget.content.title,
         posterPath: widget.content.posterPath,
         content: existing?.content,
@@ -120,8 +137,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
       } else {
         await notifier.addToCollection(item);
       }
-      if (mounted) {
-        if (!mounted) return;
+      if (mounted && ref.read(authProvider).user?.id == _ownerId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -135,11 +151,11 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
         );
         Navigator.pop(context, true);
       }
-    } catch (e) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && ref.read(authProvider).user?.id == _ownerId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erreur : $e'),
+            content: const Text('Modification non confirmée. Réessayez.'),
             backgroundColor: context.palette.error,
             behavior: SnackBarBehavior.floating,
           ),
@@ -152,6 +168,14 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_ownerId == null || ref.watch(authProvider).user?.id != _ownerId) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Collection')),
+        body: const Center(
+          child: Text('Le compte a changé. Rouvrez cette page.'),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
@@ -256,8 +280,7 @@ class _AddToCollectionScreenState extends ConsumerState<AddToCollectionScreen> {
               children: [
                 Checkbox(
                   value: _watchlist,
-                  onChanged: (v) =>
-                      setState(() => _watchlist = v ?? false),
+                  onChanged: (v) => setState(() => _watchlist = v ?? false),
                   activeColor: context.palette.primary,
                   side: BorderSide(color: context.palette.textTertiary),
                 ),
@@ -446,7 +469,9 @@ class _ChoiceChip extends StatelessWidget {
               : context.palette.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? context.palette.primary : context.palette.surfaceVariant,
+            color: selected
+                ? context.palette.primary
+                : context.palette.surfaceVariant,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -460,7 +485,9 @@ class _ChoiceChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: selected ? context.palette.primary : context.palette.textSecondary,
+                color: selected
+                    ? context.palette.primary
+                    : context.palette.textSecondary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 fontSize: 13,
               ),

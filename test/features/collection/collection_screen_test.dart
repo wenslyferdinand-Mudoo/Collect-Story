@@ -3,8 +3,8 @@ import 'package:collect_story/data/services/gamification_engine.dart';
 import 'package:collect_story/domain/entities/collection_item_entity.dart';
 import 'package:collect_story/domain/entities/content_entity.dart';
 import 'package:collect_story/presentation/providers/collection_provider.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('CollectionState filters by type and search query', () {
@@ -68,7 +68,6 @@ void main() {
     expect(state.filteredItems.first.id, 'c1');
   });
 
-
   test('CollectionNotifier loads every cursor page beyond 50 items', () async {
     final api = PaginatedFakeBackendApiService();
     final notifier = CollectionNotifier(
@@ -87,7 +86,9 @@ void main() {
     expect(notifier.currentState.items.last.id, 'movie_119');
   });
 
-  test('CollectionNotifier refreshStats calculates correct metrics for empty and populated items', () async {
+  test(
+      'CollectionNotifier refreshStats calculates correct metrics for empty and populated items',
+      () async {
     final notifier = CollectionNotifier(
       FakeBackendApiService(),
       ownerId: 'u1',
@@ -168,7 +169,6 @@ extension CollectionNotifierTestExt on CollectionNotifier {
   }
 }
 
-
 class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
   int calls = 0;
 
@@ -196,6 +196,7 @@ class PaginatedFakeBackendApiService extends Fake implements BackendApiService {
     final hasMore = end < 120;
     return Response<Map<String, dynamic>>(
       requestOptions: RequestOptions(path: '/api/v1/collections/'),
+      statusCode: 200,
       data: {
         'collections': items,
         'has_more': hasMore,

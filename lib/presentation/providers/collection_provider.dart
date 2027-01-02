@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -151,13 +152,32 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
   }
 
   Timer? _syncTimer;
+  Future<void>? _initializing;
+  bool _initialized = false;
+  Future<void> _mutationTail = Future.value();
+  Future<void> _cacheTail = Future.value();
+  int _pendingMutations = 0;
+  int _loadEpoch = 0;
+  int _collectionRevision = 0;
+  int _statsEpoch = 0;
 
-  Future<void> initialize() async {
-    if (!_active) return;
-    await _hydrateFromCache();
-    if (!_active) return;
-    await loadCollection();
-    if (_active) _startRealtimeSync();
+  Future<void> initialize() {
+    if (!_active || _initialized) return Future.value();
+    return _initializing ??= _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _hydrateFromCache();
+      if (!_active) return;
+      await loadCollection();
+      if (_active) {
+        _initialized = true;
+        _startRealtimeSync();
+      }
+    } finally {
+      _initializing = null;
+    }
   }
 
   void _startRealtimeSync() {
@@ -190,8 +210,13 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
           .map(CollectionItemModel.fromJson)
           .where((item) => item.userId == _ownerId)
           .toList(growable: false);
-      if (_active && cached.isNotEmpty) {
-        state = state.copyWith(items: cached, totalCount: cached.length);
+      if (_active && _collectionRevision == 0 && cached.isNotEmpty) {
+        state = state.copyWith(
+          items: cached,
+          totalCount: cached.length,
+          favorites:
+              cached.where((item) => item.isFavorite).toList(growable: false),
+        );
         await refreshStats();
       }
     } catch (_) {
@@ -199,35 +224,47 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
     }
   }
 
-  Future<void> _persistCache(List<CollectionItemEntity> items) async {
-    if (!_cacheEnabled || !_active) return;
-    try {
-      final box = await Hive.openBox<dynamic>(_cacheBoxName);
-      if (!_active) return;
-      final payload = items
-          .where((item) => item.userId == _ownerId)
-          .map((e) => CollectionItemModel.fromEntity(e).toJson())
-          .toList(growable: false);
-      await box.put(_cacheKey, payload);
-    } catch (_) {
-      // Keep silent: runtime behavior should not fail on cache write issues.
-    }
+  Future<void> _persistCache(List<CollectionItemEntity> items, int revision) {
+    if (!_cacheEnabled || !_active) return Future.value();
+    final operation = _cacheTail.then((_) async {
+      if (!_active || revision != _collectionRevision) return;
+      try {
+        final box = await Hive.openBox<dynamic>(_cacheBoxName);
+        if (!_active || revision != _collectionRevision) return;
+        final payload = items
+            .where((item) => item.userId == _ownerId)
+            .map((e) => CollectionItemModel.fromEntity(e).toCacheJson())
+            .toList(growable: false);
+        await box.put(_cacheKey, payload);
+      } catch (_) {
+        // Server success remains authoritative even if local snapshot fails.
+      }
+    });
+    _cacheTail = operation;
+    return operation;
   }
 
-  List<Map<String, dynamic>> _extractCollectionList(dynamic raw) {
-    if (raw is List) {
-      return raw.whereType<Map<String, dynamic>>().map((e) => e).toList();
+  Future<void> _commitItems(List<CollectionItemEntity> items) async {
+    _requireActive();
+    final revision = ++_collectionRevision;
+    state = state.copyWith(
+      items: items,
+      totalCount: items.length,
+      favorites: items.where((item) => item.isFavorite).toList(growable: false),
+      isLoading: false,
+    );
+    await _persistCache(items, revision);
+    if (_active && revision == _collectionRevision) await refreshStats();
+  }
+
+  List<Map<String, dynamic>> _extractCollectionList(Map<String, dynamic> data) {
+    final nested = data['collections'];
+    if (nested is! List || nested.any((item) => item is! Map)) {
+      throw StateError('Unconfirmed collection page');
     }
-    if (raw is Map<String, dynamic>) {
-      final nested = raw['collections'];
-      if (nested is List) {
-        return nested
-            .whereType<Map<dynamic, dynamic>>()
-            .map(Map<String, dynamic>.from)
-            .toList();
-      }
-    }
-    return const [];
+    return nested
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
   }
 
   List<CollectionItemEntity> _dedupe(List<CollectionItemEntity> items) {
@@ -251,163 +288,185 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> loadCollection({bool silent = false}) async {
     if (!_active) return;
-    if (!silent) {
-      state = state.copyWith(isLoading: true);
+    while (_pendingMutations > 0) {
+      if (silent) return;
+      await _mutationTail;
+      if (!_active) return;
     }
+    final epoch = ++_loadEpoch;
+    bool current() => _active && epoch == _loadEpoch;
+    if (!silent) state = state.copyWith(isLoading: true);
     try {
       String? cursor;
       var hasMore = true;
       final allItems = <CollectionItemEntity>[];
       final seenCursors = <String>{};
-      while (hasMore && _active) {
-        final response = await _api.getUserCollections(
-          startAfter: cursor,
-        );
-        if (!_active) return;
-        final data = response.data ?? const <String, dynamic>{};
-        final rawList = _extractCollectionList(data);
-        final pageItems = rawList.map(CollectionItemModel.fromJson).toList();
+      while (hasMore && current()) {
+        final response = await _api.getUserCollections(startAfter: cursor);
+        if (!current()) return;
+        final data = response.data;
+        if (response.statusCode != 200 ||
+            data == null ||
+            data['has_more'] is! bool) {
+          throw StateError('Unconfirmed collection page');
+        }
+        final pageItems = _extractCollectionList(data)
+            .map(CollectionItemModel.fromJson)
+            .toList();
         for (final item in pageItems) {
           _requireOwner(item);
+          if (item.id.isEmpty) throw StateError('Missing collection identity');
         }
         allItems.addAll(pageItems);
         hasMore = data['has_more'] == true;
-        final nextCursor = data['next_cursor'] as String?;
-        if (!hasMore || nextCursor == null || !seenCursors.add(nextCursor)) {
-          hasMore = false;
-        } else {
+        final nextCursor = data['next_cursor'];
+        if (hasMore) {
+          if (nextCursor is! String ||
+              nextCursor.isEmpty ||
+              !seenCursors.add(nextCursor) ||
+              pageItems.isEmpty) {
+            throw StateError('Incomplete collection pagination');
+          }
           cursor = nextCursor;
         }
       }
-      if (!_active) return;
-      final deduped = _dedupe(allItems);
-      state = state.copyWith(
-        isLoading: false,
-        items: deduped,
-        totalCount: deduped.length,
-      );
-      await _persistCache(deduped);
-      await refreshStats();
-    } catch (e) {
-      if (!_active) return;
-      state = state.copyWith(
-        isLoading: false,
-        error: state.items.isEmpty ? e.toString() : null,
-      );
-    }
-  }
-
-  Future<void> addToCollection(CollectionItemEntity item) async {
-    _requireActive();
-    _requireOwner(item);
-    final body = CollectionItemModel.fromEntity(item).toJson();
-    try {
-      final response = await _api.addToCollection(body);
-      _requireActive();
-      final created = CollectionItemModel.fromJson(response.data ?? body);
-      _requireOwner(created);
-      final newItems = _dedupe([...state.items, created]);
-      state = state.copyWith(items: newItems, totalCount: newItems.length);
-      await _persistCache(newItems);
-      await refreshStats();
-    } catch (error) {
-      // Never report an offline optimistic item as persisted: the backend is
-      // the only writer and the only authority for XP, streaks and counters.
-      await loadCollection(silent: true);
-      rethrow;
-    }
-  }
-
-  Future<void> removeFromCollection(String id) async {
-    _requireActive();
-    final newItems = state.items.where((i) => i.id != id).toList();
-    state = state.copyWith(items: newItems, totalCount: newItems.length);
-    await _persistCache(newItems);
-    await refreshStats();
-    try {
-      _requireActive();
-      await _api.removeFromCollection(id);
+      if (!current()) return;
+      await _commitItems(_dedupe(allItems));
     } catch (_) {
-      await loadCollection();
+      if (!current()) return;
+      state = state.copyWith(
+        isLoading: false,
+        error:
+            'Collection indisponible. Dernières données confirmées conservées.',
+      );
     }
   }
 
-  Future<void> toggleFavorite(String id) async {
-    await _toggleBoolean(
-      id,
-      (item) => item.copyWith(isFavorite: !item.isFavorite),
-    );
+  // All mutations are committed only after backend confirmation. They are
+  // serialized so two taps cannot send equivalent toggles from a stale state.
+  Future<void> _mutate(Future<void> Function() operation) async {
+    _requireActive();
+    _pendingMutations++;
+    _loadEpoch++;
+    if (state.isLoading) state = state.copyWith(isLoading: false);
+    final task = _mutationTail.then((_) async {
+      try {
+        _requireActive();
+        await operation();
+      } catch (_) {
+        if (_active) {
+          state =
+              state.copyWith(error: 'Modification non confirmée. Réessayez.');
+        }
+        rethrow;
+      } finally {
+        _pendingMutations--;
+      }
+    });
+    _mutationTail =
+        task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return task;
   }
 
-  Future<void> toggleWatchlist(String id) async {
-    await _toggleBoolean(
-      id,
-      (item) => item.copyWith(watchlist: !item.watchlist),
-    );
+  String _canonicalType(String type) => type == 'series' ? 'tv' : type;
+
+  CollectionItemEntity _confirmedItem(
+    Response<Map<String, dynamic>> response,
+    CollectionItemEntity expected, {
+    bool creating = false,
+  }) {
+    final data = response.data;
+    if (response.statusCode != 200 || data == null) {
+      throw StateError('Modification non confirmée');
+    }
+    final item = CollectionItemModel.fromJson(data);
+    _requireOwner(item);
+    final type = _canonicalType(expected.contentType);
+    if (item.id.isEmpty ||
+        (!creating && item.id != expected.id) ||
+        item.contentId != expected.contentId ||
+        _canonicalType(item.contentType) != type) {
+      throw StateError('Identité de collection non confirmée');
+    }
+    return item;
   }
 
-  Future<void> _toggleBoolean(
+  CollectionItemEntity _findItem(String id) {
+    final item = state.items.where((item) => item.id == id).firstOrNull;
+    if (item == null) {
+      throw StateError('Élément absent de la collection confirmée');
+    }
+    _requireOwner(item);
+    return item;
+  }
+
+  Future<void> addToCollection(CollectionItemEntity item) => _mutate(() async {
+        _requireOwner(item);
+        final response = await _api
+            .addToCollection(CollectionItemModel.fromEntity(item).toJson());
+        _requireActive();
+        final created = _confirmedItem(response, item, creating: true);
+        await _commitItems(_dedupe([...state.items, created]));
+      });
+
+  Future<void> removeFromCollection(String id) => _mutate(() async {
+        _findItem(id);
+        final response = await _api.removeFromCollection(id);
+        _requireActive();
+        if (response.statusCode != 200 || response.data?['item_id'] != id) {
+          throw StateError('Suppression non confirmée');
+        }
+        await _commitItems(state.items.where((item) => item.id != id).toList());
+      });
+
+  Future<void> _updateConfirmed(
     String id,
-    CollectionItemEntity Function(CollectionItemEntity) transform,
-  ) async {
-    _requireActive();
-    final idx = state.items.indexWhere((i) => i.id == id);
-    if (idx == -1) return;
-    final updated = transform(state.items[idx]);
-    final newItems = [...state.items]..[idx] = updated;
-    state = state.copyWith(items: newItems);
-    await _persistCache(newItems);
-    await refreshStats();
-    try {
-      _requireActive();
-      final response = await _api.updateCollection(
-        id,
-        CollectionItemModel.fromEntity(updated).toJson(),
-      );
-      _requireActive();
-      final serverItem = CollectionItemModel.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-      _requireOwner(serverItem);
-      final syncedItems =
-          newItems.map((i) => i.id == id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
-      await _persistCache(syncedItems);
-      await refreshStats();
-    } catch (_) {
-      await loadCollection();
-    }
-  }
+    Map<String, dynamic> Function(CollectionItemEntity) patch,
+  ) =>
+      _mutate(() async {
+        final existing = _findItem(id);
+        final response = await _api.updateCollection(id, patch(existing));
+        _requireActive();
+        final updated = _confirmedItem(response, existing);
+        await _commitItems(
+          state.items.map((item) => item.id == id ? updated : item).toList(),
+        );
+      });
 
-  Future<void> updateItem(CollectionItemEntity item) async {
-    _requireActive();
-    _requireOwner(item);
-    final newItems =
-        state.items.map((i) => i.id == item.id ? item : i).toList();
-    state = state.copyWith(items: newItems);
-    await _persistCache(newItems);
-    await refreshStats();
-    try {
-      _requireActive();
-      final response = await _api.updateCollection(
-        item.id,
-        CollectionItemModel.fromEntity(item).toJson(),
-      );
-      _requireActive();
-      final serverItem = CollectionItemModel.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-      _requireOwner(serverItem);
-      final syncedItems =
-          newItems.map((i) => i.id == item.id ? serverItem : i).toList();
-      state = state.copyWith(items: syncedItems);
-      await _persistCache(syncedItems);
-      await refreshStats();
-    } catch (_) {
-      await loadCollection(silent: true);
-      rethrow;
-    }
-  }
+  Future<void> toggleFavorite(String id) =>
+      _updateConfirmed(id, (item) => {'isFavorite': !item.isFavorite});
+  Future<void> toggleWatchlist(String id) =>
+      _updateConfirmed(id, (item) => {'watchlist': !item.watchlist});
+  Future<void> logRewatch(String id) => _updateConfirmed(id, (item) {
+        if (item.watchlist) {
+          throw StateError('Le titre doit déjà avoir été regardé.');
+        }
+        return {
+          'isRewatched': true,
+          'rewatchCount': (item.rewatchCount ?? 0) + 1,
+        };
+      });
+
+  Future<void> updateItem(CollectionItemEntity item) =>
+      _updateConfirmed(item.id, (existing) {
+        _requireOwner(item);
+        if (item.contentId != existing.contentId ||
+            _canonicalType(item.contentType) !=
+                _canonicalType(existing.contentType)) {
+          throw StateError('Identité de collection modifiée');
+        }
+        // Edit only user-editable fields. Never send the old cached reward/rewatch
+        // count or replace the authoritative catalog identity.
+        return {
+          'rating': item.rating,
+          'memoryTag': item.memoryTag,
+          'review': item.review,
+          'recommendations': item.recommendations,
+          'isFavorite': item.isFavorite,
+          'watchlist': item.watchlist,
+          'watchedDate': item.watchedDate?.toIso8601String(),
+        };
+      });
 
   void setTypeFilter(String? type) {
     if (!_active) return;
@@ -438,8 +497,9 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
 
   Future<void> refreshStats() async {
     if (!_active) return;
+    final epoch = ++_statsEpoch;
     final totalXp = await _loadAuthoritativeXp();
-    if (!_active) return;
+    if (!_active || epoch != _statsEpoch) return;
     final items = state.items;
     if (items.isEmpty) {
       state = state.copyWith(

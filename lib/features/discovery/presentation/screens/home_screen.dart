@@ -694,14 +694,14 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
               addedAt: DateTime.now(),
             ),
           );
-      if (mounted) {
+      if (mounted && ref.read(authProvider).user?.id == user.id) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('«${item.title}» ajouté à votre liste.'),
           behavior: SnackBarBehavior.floating,
         ),);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && ref.read(authProvider).user?.id == user.id) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Ajout impossible. Réessayez dans un instant.'),
           behavior: SnackBarBehavior.floating,

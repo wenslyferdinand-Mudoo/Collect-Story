@@ -50,7 +50,8 @@ Map<String, dynamic> _item(String owner, String id) => {
 Response<Map<String, dynamic>> _response(List<Map<String, dynamic>> items) =>
     Response(
       requestOptions: RequestOptions(path: '/api/v1/collections/'),
-      data: {'collections': items},
+      statusCode: 200,
+      data: {'collections': items, 'has_more': false, 'next_cursor': null},
     );
 
 class _AuthRepo extends Fake implements AuthRepositoryImpl {

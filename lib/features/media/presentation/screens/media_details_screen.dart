@@ -412,41 +412,74 @@ class _PrimaryActions extends ConsumerWidget {
               icon: Icons.check_circle,
               label: 'Déjà vu',
               isActive: actions.isInCollection,
-              onTap: () => _onWatched(context, ref),
+              onTap: actions.isLoading ? null : () => _onWatched(context, ref),
             ),
             _ActionChip(
               icon: Icons.add,
               label: 'À regarder',
               isActive: actions.isWatchlist,
-              onTap: () => notifier.toggleWatchlist(
-                title: media.title,
-                posterPath: media.posterPath,
-              ),
+              onTap: actions.isLoading
+                  ? null
+                  : () => _runAction(
+                        context,
+                        () => notifier.toggleWatchlist(
+                          title: media.title,
+                          posterPath: media.posterPath,
+                        ),
+                      ),
             ),
             _ActionChip(
               icon: Icons.favorite,
               label: 'Favori',
               isActive: actions.isFavorite,
-              onTap: () => notifier.toggleFavorite(
-                title: media.title,
-                posterPath: media.posterPath,
-              ),
+              onTap: actions.isLoading
+                  ? null
+                  : () => _runAction(
+                        context,
+                        () => notifier.toggleFavorite(
+                          title: media.title,
+                          posterPath: media.posterPath,
+                        ),
+                      ),
             ),
             _ActionChip(
               icon: Icons.bookmark,
               label: 'Ma liste',
               isActive: actions.isInCollection,
-              onTap: () => _onAddToList(context, ref, actions.isInCollection),
+              onTap: actions.isLoading
+                  ? null
+                  : () => _runAction(
+                        context,
+                        () =>
+                            _onAddToList(context, ref, actions.isInCollection),
+                      ),
             ),
           ],
         ),
         if (actions.isLoading)
           Padding(
-            padding: EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 12),
             child: LinearProgressIndicator(color: context.palette.primary),
           ),
       ],
     );
+  }
+
+  Future<void> _runAction(
+    BuildContext context,
+    Future<void> Function() operation,
+  ) async {
+    try {
+      await operation();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Modification non confirmée. Réessayez.'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _onWatched(BuildContext context, WidgetRef ref) async {
@@ -469,7 +502,7 @@ class _PrimaryActions extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Expérience enregistrée ! +XP'),
+            content: const Text('Expérience enregistrée.'),
             backgroundColor: context.palette.primary,
             behavior: SnackBarBehavior.floating,
           ),
@@ -479,7 +512,9 @@ class _PrimaryActions extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Erreur : $e'), backgroundColor: context.palette.error),
+            content: Text('Erreur : $e'),
+            backgroundColor: context.palette.error,
+          ),
         );
       }
     }
@@ -702,7 +737,7 @@ class _ActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool isActive;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -715,15 +750,19 @@ class _ActionChip extends StatelessWidget {
           color: isActive ? context.palette.primary : context.palette.surface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: isActive ? context.palette.primary : context.palette.surfaceVariant,
+            color: isActive
+                ? context.palette.primary
+                : context.palette.surfaceVariant,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 18,
-                color: isActive ? Colors.white : context.palette.textSecondary),
+            Icon(
+              icon,
+              size: 18,
+              color: isActive ? Colors.white : context.palette.textSecondary,
+            ),
             const SizedBox(width: 8),
             Text(
               label,

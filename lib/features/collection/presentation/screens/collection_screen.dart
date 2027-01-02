@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/tmdb_image.dart';
 import '../../../../domain/entities/collection_item_entity.dart';
 import '../../../../domain/entities/content_entity.dart';
+import '../../../../presentation/providers/auth_provider.dart';
 import '../../../../presentation/providers/collection_provider.dart';
 import '../models/collection_view.dart';
 import '../widgets/collection_item_sheet.dart';
@@ -51,6 +52,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   }
 
   void _editItem(CollectionItemEntity item) {
+    if (!mounted || ref.read(authProvider).user?.id != item.userId) return;
     context.push(
       AppConstants.routeAddToCollection,
       extra: {
@@ -66,9 +68,27 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     );
   }
 
+  Future<void> _runCollectionAction(
+    CollectionItemEntity item,
+    Future<void> Function(CollectionNotifier) action,
+  ) async {
+    if (!mounted || ref.read(authProvider).user?.id != item.userId) return;
+    try {
+      await action(ref.read(collectionProvider.notifier));
+    } catch (_) {
+      if (mounted && ref.read(authProvider).user?.id == item.userId) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Modification non confirmée. Réessayez.'),
+          ),
+        );
+      }
+    }
+  }
+
   void _toggleFavorite(CollectionItemEntity item) {
     HapticFeedback.selectionClick();
-    ref.read(collectionProvider.notifier).toggleFavorite(item.id);
+    _runCollectionAction(item, (notifier) => notifier.toggleFavorite(item.id));
   }
 
   void _openItemActions(CollectionItemEntity item) {
@@ -76,14 +96,14 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       context,
       item,
       CollectionItemActions(
-        onToggleWatchlist: () =>
-            ref.read(collectionProvider.notifier).toggleWatchlist(item.id),
-        onLogRewatch: () => ref
-            .read(collectionProvider.notifier)
-            .updateItem(item.copyWith(
-              isRewatched: true,
-              rewatchCount: (item.rewatchCount ?? 0) + 1,
-            )),
+        onToggleWatchlist: () => _runCollectionAction(
+          item,
+          (notifier) => notifier.toggleWatchlist(item.id),
+        ),
+        onLogRewatch: () => _runCollectionAction(
+          item,
+          (notifier) => notifier.logRewatch(item.id),
+        ),
         onToggleFavorite: () => _toggleFavorite(item),
         onEdit: () => _editItem(item),
         onDelete: () => _confirmDelete(item),
@@ -119,8 +139,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         ],
       ),
     );
-    if (confirmed == true && mounted) {
-      await ref.read(collectionProvider.notifier).removeFromCollection(item.id);
+    if ((confirmed ?? false) && mounted) {
+      await _runCollectionAction(
+        item,
+        (notifier) => notifier.removeFromCollection(item.id),
+      );
     }
   }
 

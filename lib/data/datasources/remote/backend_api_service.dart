@@ -412,7 +412,9 @@ class BackendApiService {
     final content = body['content'] as Map<String, dynamic>?;
     final backendBody = <String, dynamic>{
       'content_id': body['contentId'] ?? body['content_id'] ?? '',
-      'content_type': body['contentType'] ?? body['content_type'] ?? 'movie',
+      'content_type': (body['contentType'] ?? body['content_type']) == 'series'
+          ? 'tv'
+          : (body['contentType'] ?? body['content_type'] ?? 'movie'),
       'title': content?['title'] ?? body['title'] ?? '',
       'poster_url':
           content?['posterPath'] ?? body['posterPath'] ?? body['poster_url'],
@@ -435,8 +437,10 @@ class BackendApiService {
     );
   }
 
-  Future<Response<void>> removeFromCollection(String itemId) async {
-    return _dio.delete<void>(
+  Future<Response<Map<String, dynamic>>> removeFromCollection(
+    String itemId,
+  ) async {
+    return _dio.delete<Map<String, dynamic>>(
       '/api/v1/collections/items/$itemId',
       options: _ownerOptions,
     );

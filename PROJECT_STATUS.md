@@ -295,3 +295,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Miroir Firestore non confirmé, URL non HTTPS | VALIDÉ en tests synthétiques |
 | Suite Flutter | 73/73 VALIDÉS ; analyse sans erreur ni avertissement |
 | Recette Firebase réelle, appareil et multi-appareils | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot P : écritures collection confirmées
+| Contrôle | Statut |
+|---|---|
+| Suppression locale avec échec backend | Reproduite puis corrigée |
+| Double toggle, réponse tardive, page incomplète, confirmation exacte | VALIDÉ sur API mockée et Hive temporaire |
+| Préservation cache XP / quiz en lecture seule | VALIDÉ en tests |
+| Suite Flutter | 79/79 VALIDÉS ; 0 erreur/0 avertissement analyse |
+| UX historique/XP réel, multi-appareils et appareil | NON VÉRIFIÉ |

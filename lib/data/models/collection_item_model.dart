@@ -189,6 +189,16 @@ class CollectionItemModel extends CollectionItemEntity {
     };
   }
 
+  /// Local snapshot of server-confirmed values only. Keep read-only fields
+  /// out of request serialization but preserve them across offline restarts.
+  Map<String, dynamic> toCacheJson() => {
+        ...toJson(),
+        'xpEarned': xpEarned,
+        'quizCompleted': quizCompleted,
+        'quizScore': quizScore,
+        'source': source,
+      };
+
   CollectionItemModel copyWithModel({
     String? id,
     String? userId,
