@@ -213,7 +213,10 @@ void main() {
     api.next = {'message': 'unexpected'};
     await expectLater(n.deleteEntry('old'), throwsStateError);
     expect(container.read(provider).entries.single.id, 'old');
-    api.next = {'message': 'Entry deleted'};
+    api.next = {'message': 'Entry deleted', 'entry_id': 'wrong'};
+    await expectLater(n.deleteEntry('old'), throwsStateError);
+    expect(container.read(provider).entries.single.id, 'old');
+    api.next = {'message': 'Entry deleted', 'entry_id': 'old'};
     await n.deleteEntry('old');
     expect(container.read(provider).entries, isEmpty);
     final before = api.writes;

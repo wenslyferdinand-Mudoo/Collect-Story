@@ -322,3 +322,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Date exacte / période inconnue | VALIDÉ en tests d'état ; recette UI physique non vérifiée |
 | Suite Flutter | 94/94 VALIDÉS ; analyse 0 erreur / 0 avertissement (215 infos) |
 | Idempotence POST historique, atomicité serveur, appareil | NON VÉRIFIÉ ; prochain lot |
+
+### 2027-01-02 — Lot Q3A : autorisation historique atomique
+| Contrôle | Statut |
+|---|---|
+| Modification/suppression entre vérification et écriture | Défauts reproduits puis corrigés |
+| UID, garde après commit, champs immuables | VALIDÉ synthétique |
+| Auth/Firestore démo | 120/120 suite incluant nouveau test réel de concurrence ; 5/5 tests ciblés finaux |
+| Flutter DELETE identité exacte | 94/94 suite ; analyse 0 erreur/avertissement |
+| Idempotence création expérience, prod et Galaxy | NON VÉRIFIÉ |

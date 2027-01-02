@@ -6,7 +6,7 @@ Tracks every time a user watches or reads a piece of content.
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.firebase import get_db_service
@@ -60,7 +60,7 @@ class ViewingHistoryUpdate(BaseModel):
 
 
 @router.get("/")
-async def get_viewing_history(
+def get_viewing_history(
     content_id: Optional[str] = None,
     content_type: Optional[str] = None,
     limit: int = Query(default=100, ge=1, le=100),
@@ -76,45 +76,33 @@ async def get_viewing_history(
 
 
 @router.post("/")
-async def add_viewing_history(
+def add_viewing_history(
     entry: ViewingHistoryEntry,
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
-    data = entry.dict()
+    data = entry.model_dump()
     data["createdAt"] = datetime.utcnow().isoformat()
     result = db.create_viewing_history(current_user["id"], data)
     return result
 
 
 @router.put("/{entry_id}")
-async def update_viewing_history(
+def update_viewing_history(
     entry_id: str,
     updates: ViewingHistoryUpdate,
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
-    existing = db.db.collection("viewingHistory").document(entry_id).get().to_dict()
-    if not existing or existing.get("userId") != current_user["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Entry not found",
-        )
-    result = db.update_viewing_history(entry_id, updates.dict(exclude_unset=True))
-    return result
+    return db.update_viewing_history(
+        current_user["id"], entry_id, updates.model_dump(exclude_unset=True),
+    )
 
 
 @router.delete("/{entry_id}")
-async def delete_viewing_history(
+def delete_viewing_history(
     entry_id: str,
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
-    existing = db.db.collection("viewingHistory").document(entry_id).get().to_dict()
-    if not existing or existing.get("userId") != current_user["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Entry not found",
-        )
-    db.delete_viewing_history(entry_id)
-    return {"message": "Entry deleted"}
+    return db.delete_viewing_history(current_user["id"], entry_id)

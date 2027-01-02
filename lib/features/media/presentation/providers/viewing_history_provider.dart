@@ -201,7 +201,8 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
         final response = await _api.deleteViewingHistory(entryId);
         _requireActive();
         if (response.statusCode != 200 ||
-            response.data?['message'] != 'Entry deleted') {
+            response.data?['message'] != 'Entry deleted' ||
+            response.data?['entry_id'] != entryId) {
           throw StateError('Suppression non confirmée.');
         }
         state = state.copyWith(

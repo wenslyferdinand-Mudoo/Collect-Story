@@ -327,18 +327,48 @@ class FirestoreService:
         saved = doc_ref.get().to_dict() or {}
         return {"id": doc_ref.id, **saved}
 
-    def update_viewing_history(self, entry_id: str, data: Dict[str, Any]):
-        """Update a viewing history entry."""
-        data["updatedAt"] = firestore.SERVER_TIMESTAMP
+    def update_viewing_history(self, user_id: str, entry_id: str, data: Dict[str, Any]):
+        """Authorize and update the same document in one Firestore transaction."""
+        allowed = {
+            "viewingDate", "viewingContext", "emotionalReactions",
+            "personalNote", "score", "impactScore",
+        }
+        patch = {key: value for key, value in data.items() if key in allowed}
         doc_ref = self.db.collection("viewingHistory").document(entry_id)
-        doc_ref.update(data)
-        saved = doc_ref.get().to_dict() or {}
-        return {"id": entry_id, **saved}
 
-    def delete_viewing_history(self, entry_id: str):
-        """Delete a viewing history entry."""
-        self.db.collection("viewingHistory").document(entry_id).delete()
-        return {"message": "Entry removed", "entry_id": entry_id}
+        @firestore.transactional
+        def apply(transaction):
+            snapshot = doc_ref.get(transaction=transaction)
+            current = snapshot.to_dict() or {}
+            if not snapshot.exists or current.get("userId") != user_id:
+                raise HTTPException(status_code=404, detail="Entry not found")
+            changes = {key: value for key, value in patch.items() if current.get(key) != value}
+            if changes:
+                changes["updatedAt"] = firestore.SERVER_TIMESTAMP
+                transaction.update(doc_ref, changes)
+
+        run_transaction(self.db, apply)
+        # A subsequent concurrent delete/replacement may happen after commit.
+        # Never disclose a response belonging to another account.
+        saved = doc_ref.get().to_dict() or {}
+        if saved.get("userId") != user_id:
+            raise HTTPException(status_code=404, detail="Entry not found")
+        return {**saved, "id": entry_id}
+
+    def delete_viewing_history(self, user_id: str, entry_id: str):
+        """Authorize the delete atomically against the current owner."""
+        doc_ref = self.db.collection("viewingHistory").document(entry_id)
+
+        @firestore.transactional
+        def apply(transaction):
+            snapshot = doc_ref.get(transaction=transaction)
+            current = snapshot.to_dict() or {}
+            if not snapshot.exists or current.get("userId") != user_id:
+                raise HTTPException(status_code=404, detail="Entry not found")
+            transaction.delete(doc_ref)
+
+        run_transaction(self.db, apply)
+        return {"message": "Entry deleted", "entry_id": entry_id}
 
     # Content Cache
     def get_cached_content(self, content_id: str, content_type: str) -> Optional[Dict[str, Any]]:
