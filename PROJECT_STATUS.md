@@ -233,3 +233,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Historique et événement orphelin | Conservés ; reconstruction refusée |
 | Suite backend Auth + Firestore demo | 116/116 VALIDÉS |
 | Recette quiz Flutter/Kotlin sur appareil, catalogue réel | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot H : direction artistique et accessibilité Home
+| Contrôle | Statut |
+|---|---|
+| Identité type+ID et double tap « Ma liste » | VALIDÉ en widgets Flutter |
+| Hero, rails et catégories à 320dp / texte x2 | VALIDÉ en tests, 0 overflow observé |
+| CTA min. 48dp, état désactivé et action sémantique | VALIDÉ en tests |
+| Suite Flutter | 33/33 VALIDÉS ; analyse 0 erreur et 0 avertissement |
+| Aperçu rendu véritable / catalogue réel / appareil | Aperçu synthétique VALIDÉ ; catalogue et appareil NON VÉRIFIÉS |
