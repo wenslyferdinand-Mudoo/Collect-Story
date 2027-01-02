@@ -193,3 +193,13 @@ Aucune donnée réelle modifiée. Les anciens jetons non ancrés requièrent un 
 | Suite backend, tests Firestore opt-in | 76 réussis, 3 sautés |
 | Recette intégrée Flutter / Firebase Auth réel, purge et quotas | NON VÉRIFIÉ |
 Aucune règle déployée ni utilisation de Firebase réel.
+
+### 2027-01-01 — Lot E : Flutter et rotation sûre
+| Contrôle | Statut |
+|---|---|
+| Reproduction du défaut de refresh parallèle | Trois rotations au lieu d'une, corrigé |
+| Contrôles session Flutter (adaptateur HTTP et stockage mockés) | 12/12 VALIDÉS |
+| Suite Flutter avec Flutter 3.50.3/Dart 3.14.3 | 22/22 VALIDÉS, 0 erreur/avertissement analyse |
+| Verrou SDK et dépendances reproduits | VALIDÉ hors ligne, workflow distant non exécuté |
+| APK, Google/Firebase Auth, Galaxy S9+ | NON VÉRIFIÉ |
+Aucune production modifiée.

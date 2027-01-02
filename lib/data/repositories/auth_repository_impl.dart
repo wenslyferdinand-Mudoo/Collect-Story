@@ -538,7 +538,9 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(_mapFirebaseAuthError(e));
     } on DioException catch (e) {
       final responseData = e.response?.data;
-      final detail = responseData is Map ? responseData['detail']?.toString() : null;
+      final detail = responseData is Map
+          ? (responseData['detail'] ?? responseData['error'])?.toString()
+          : null;
       if (detail == 'requires-recent-login') {
         return const Left(
           AuthenticationFailure(

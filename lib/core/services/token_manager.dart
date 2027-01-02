@@ -17,6 +17,16 @@ class TokenManager {
     ),
   );
 
+  // All TokenManager instances share the same secure-storage keys. Serialize
+  // migrations and updates so a late network response cannot undo logout.
+  static Future<void> _pending = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+
   Future<void> _migrateFromSharedPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_migrationDoneKey) ?? false) return;
@@ -41,13 +51,11 @@ class TokenManager {
     await prefs.setBool(_migrationDoneKey, true);
   }
 
-  /// Save both access and refresh tokens
-  Future<void> saveTokens({
+  Future<void> _storeTokens({
     required String accessToken,
     required String refreshToken,
     DateTime? expiry,
   }) async {
-    await _migrateFromSharedPreferences();
     await _secureStorage.write(key: _accessTokenKey, value: accessToken);
     await _secureStorage.write(key: _refreshTokenKey, value: refreshToken);
     if (expiry != null) {
@@ -55,30 +63,62 @@ class TokenManager {
         key: _tokenExpiryKey,
         value: expiry.toIso8601String(),
       );
+    } else {
+      await _secureStorage.delete(key: _tokenExpiryKey);
     }
   }
 
-  /// Get access token
-  Future<String?> getAccessToken() async {
+  /// Save both access and refresh tokens.
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+    DateTime? expiry,
+  }) => _serialized(() async {
+    await _migrateFromSharedPreferences();
+    await _storeTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expiry: expiry,
+    );
+  });
+
+  /// Commit a rotation only if logout/new login has not changed storage.
+  Future<bool> replaceTokensIfRefreshMatches({
+    required String expectedRefresh,
+    required String accessToken,
+    required String refreshToken,
+    DateTime? expiry,
+  }) => _serialized(() async {
+    await _migrateFromSharedPreferences();
+    if (await _secureStorage.read(key: _refreshTokenKey) != expectedRefresh) {
+      return false;
+    }
+    await _storeTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expiry: expiry,
+    );
+    return true;
+  });
+
+  /// Get access token.
+  Future<String?> getAccessToken() => _serialized(() async {
     await _migrateFromSharedPreferences();
     return _secureStorage.read(key: _accessTokenKey);
-  }
+  });
 
-  /// Get refresh token
-  Future<String?> getRefreshToken() async {
+  /// Get refresh token.
+  Future<String?> getRefreshToken() => _serialized(() async {
     await _migrateFromSharedPreferences();
     return _secureStorage.read(key: _refreshTokenKey);
-  }
+  });
 
-  /// Get token expiry
-  Future<DateTime?> getTokenExpiry() async {
+  /// Get token expiry.
+  Future<DateTime?> getTokenExpiry() => _serialized(() async {
     await _migrateFromSharedPreferences();
     final expiryStr = await _secureStorage.read(key: _tokenExpiryKey);
-    if (expiryStr != null) {
-      return DateTime.tryParse(expiryStr);
-    }
-    return null;
-  }
+    return expiryStr == null ? null : DateTime.tryParse(expiryStr);
+  });
 
   /// Check if token is expired
   Future<bool> isTokenExpired() async {
@@ -93,23 +133,40 @@ class TokenManager {
     return accessToken != null && accessToken.isNotEmpty;
   }
 
-  /// Clear all tokens (logout)
-  Future<void> clearTokens() async {
-    await _migrateFromSharedPreferences();
+  Future<void> _clearStoredTokens() async {
     await _secureStorage.delete(key: _accessTokenKey);
     await _secureStorage.delete(key: _refreshTokenKey);
     await _secureStorage.delete(key: _tokenExpiryKey);
   }
 
-  /// Update only access token (after refresh)
-  Future<void> updateAccessToken(String accessToken, {DateTime? expiry}) async {
+  /// Clear all tokens (logout).
+  Future<void> clearTokens() => _serialized(() async {
     await _migrateFromSharedPreferences();
-    await _secureStorage.write(key: _accessTokenKey, value: accessToken);
-    if (expiry != null) {
-      await _secureStorage.write(
-        key: _tokenExpiryKey,
-        value: expiry.toIso8601String(),
-      );
-    }
-  }
+    await _clearStoredTokens();
+  });
+
+  /// Do not clear a new login after a failed old refresh.
+  Future<bool> clearTokensIfRefreshMatches(String expectedRefresh) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        if (await _secureStorage.read(key: _refreshTokenKey) !=
+            expectedRefresh) {
+          return false;
+        }
+        await _clearStoredTokens();
+        return true;
+      });
+
+  /// Update only access token (after refresh).
+  Future<void> updateAccessToken(String accessToken, {DateTime? expiry}) =>
+      _serialized(() async {
+        await _migrateFromSharedPreferences();
+        await _secureStorage.write(key: _accessTokenKey, value: accessToken);
+        if (expiry != null) {
+          await _secureStorage.write(
+            key: _tokenExpiryKey,
+            value: expiry.toIso8601String(),
+          );
+        }
+      });
 }
