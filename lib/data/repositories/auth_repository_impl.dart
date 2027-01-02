@@ -324,46 +324,67 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Either<Failure, UserEntity>> updateProfile({
+    required String expectedUid,
     String? displayName,
     String? photoUrl,
   }) async {
     try {
       final user = _firebaseAuth.currentUser;
-
-      if (user == null) {
-        return const Left(
-          AuthenticationFailure(message: 'No user is currently signed in'),
-        );
+      if (user == null || user.uid != expectedUid) {
+        return const Left(_changedAccount);
       }
-
-      if (displayName != null) {
-        await user.updateDisplayName(displayName);
+      final name = displayName?.trim();
+      if (name != null && (name.length < 2 || name.length > 32)) {
+        return const Left(AuthenticationFailure(message: 'Nom invalide.'));
       }
-
+      if (photoUrl != null) {
+        final uri = Uri.tryParse(photoUrl);
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty ||
+            photoUrl.length > 2048 ||
+            photoUrl.contains(RegExp(r'[\r\n]'))) {
+          return const Left(
+            AuthenticationFailure(message: 'URL de photo invalide.'),
+          );
+        }
+      }
+      if (name != null) {
+        await user.updateDisplayName(name);
+        if (currentFirebaseUid != expectedUid) {
+          return const Left(_changedAccount);
+        }
+      }
       if (photoUrl != null) {
         await user.updatePhotoURL(photoUrl);
+        if (currentFirebaseUid != expectedUid) {
+          return const Left(_changedAccount);
+        }
       }
-
       await user.reload();
-
-      // Mirror auth-side changes to Firestore so other clients stay in sync.
-      try {
-        await _firestoreUserService.updateUserDoc(user.uid, {
-          if (displayName != null) 'displayName': displayName,
-          if (photoUrl != null) 'photoUrl': photoUrl,
-          'lastLoginAt': FieldValue.serverTimestamp(),
-        });
-      } catch (e) {
-        _logger.w('Could not mirror profile update to Firestore: $e');
+      if (currentFirebaseUid != expectedUid) return const Left(_changedAccount);
+      // Only allowed profile fields; never modify server-owned progression.
+      if (name != null || photoUrl != null) {
+        try {
+          await _firestoreUserService.updateUserDoc(expectedUid, {
+            if (name != null) 'displayName': name,
+            if (photoUrl != null) 'photoUrl': photoUrl,
+          });
+        } catch (_) {
+          return const Left(
+            AuthenticationFailure(
+              message:
+                  'Profil Firebase Auth modifié, synchronisation Firestore non confirmée. Réessayez.',
+            ),
+          );
+        }
       }
-
-      _logger.i('User profile updated: ${user.uid}');
+      if (currentFirebaseUid != expectedUid) return const Left(_changedAccount);
       return Right(_mapFirebaseUserToEntity(_firebaseAuth.currentUser!));
     } on FirebaseAuthException catch (e) {
-      _logger.e('Firebase Auth Error: ${e.code} - ${e.message}');
       return Left(_mapFirebaseAuthError(e));
-    } catch (e) {
-      _logger.e('Error updating profile: $e');
+    } catch (_) {
       return const Left(
         AuthenticationFailure(message: 'Failed to update profile'),
       );

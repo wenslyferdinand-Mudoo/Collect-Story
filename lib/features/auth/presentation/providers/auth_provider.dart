@@ -97,6 +97,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   int _profileEpoch = 0;
   int _operationEpoch = 0;
   bool _deletionInProgress = false;
+  bool _profileUpdateInProgress = false;
 
   bool _ownsProfile(int epoch, String uid) =>
       mounted &&
@@ -394,24 +395,59 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return user.getIdToken();
   }
 
-  /// Update the user's profile (displayName / photoUrl).
-  /// Returns `true` on success, sets [AuthState.error] on failure.
-  Future<bool> updateProfile({String? displayName, String? photoUrl}) async {
-    _logger.i('[Auth] updateProfile name=$displayName photo=$photoUrl');
-    final result = await _authRepository.updateProfile(
-      displayName: displayName,
-      photoUrl: photoUrl,
-    );
-    return result.fold(
-      (failure) {
-        state = AuthState.error(failure.message);
-        return false;
-      },
-      (user) {
-        state = AuthState.authenticated(user);
-        return true;
-      },
-    );
+  /// Update only editable identity fields, preserving server-owned profile data.
+  Future<bool> updateProfile({
+    required String expectedUid,
+    String? displayName,
+    String? photoUrl,
+  }) async {
+    if (_profileUpdateInProgress ||
+        _deletionInProgress ||
+        !state.isAuthenticated ||
+        state.user?.id != expectedUid ||
+        _authRepository.currentFirebaseUid != expectedUid) {
+      return false;
+    }
+    _profileUpdateInProgress = true;
+    final epoch = _profileEpoch;
+    bool current() =>
+        _ownsProfile(epoch, expectedUid) &&
+        _authRepository.currentFirebaseUid == expectedUid;
+    try {
+      final result = await _authRepository.updateProfile(
+        expectedUid: expectedUid,
+        displayName: displayName,
+        photoUrl: photoUrl,
+      );
+      if (!current()) return false;
+      return result.fold(
+        (failure) {
+          state = AuthState.authenticated(state.user!, error: failure.message);
+          return false;
+        },
+        (user) {
+          if (user.id != expectedUid) return false;
+          final hydrated = state.user!;
+          state = AuthState.authenticated(
+            hydrated.copyWith(
+              displayName: displayName != null ? user.displayName : null,
+              photoUrl: photoUrl != null ? user.photoUrl : null,
+            ),
+          );
+          return true;
+        },
+      );
+    } catch (_) {
+      if (current()) {
+        state = AuthState.authenticated(
+          state.user!,
+          error: 'Mise à jour du profil impossible.',
+        );
+      }
+      return false;
+    } finally {
+      _profileUpdateInProgress = false;
+    }
   }
 
   /// Permanently delete the current user account (Firestore doc + Firebase

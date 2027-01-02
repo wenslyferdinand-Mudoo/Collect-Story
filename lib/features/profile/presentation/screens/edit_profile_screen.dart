@@ -21,11 +21,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _photoUrlController;
   bool _saving = false;
+  late final String? _ownerId;
 
   @override
   void initState() {
     super.initState();
     final user = ref.read(authProvider).user;
+    _ownerId = user?.id;
     _nameController = TextEditingController(text: user?.displayName ?? '');
     _photoUrlController = TextEditingController(text: user?.photoUrl ?? '');
   }
@@ -38,9 +40,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    final owner = _ownerId;
+    if (_saving ||
+        owner == null ||
+        ref.read(authProvider).user?.id != owner ||
+        !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
     setState(() => _saving = true);
     final ok = await ref.read(authProvider.notifier).updateProfile(
+          expectedUid: owner,
           displayName: _nameController.text.trim(),
           photoUrl: _photoUrlController.text.trim().isEmpty
               ? null
@@ -48,6 +57,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         );
     if (!mounted) return;
     setState(() => _saving = false);
+    if (ref.read(authProvider).user?.id != owner) return;
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -57,12 +67,34 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
       context.pop();
     }
-    // Errors are surfaced via the AuthState listener in the parent screen.
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ref.read(authProvider).error ?? 'Profil non confirmé. Réessayez.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
+    if (_ownerId == null || user?.id != _ownerId) {
+      return Scaffold(
+        backgroundColor: context.palette.background,
+        appBar: AppBar(title: const Text('Modifier le profil')),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Le compte a changé. Rouvrez le profil.'),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: context.palette.background,
       appBar: AppBar(
@@ -84,7 +116,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 Center(
                   child: CircleAvatar(
                     radius: 48,
-                    backgroundColor: context.palette.primary.withValues(alpha: 0.2),
+                    backgroundColor:
+                        context.palette.primary.withValues(alpha: 0.2),
                     backgroundImage: (user?.photoUrl ?? '').isNotEmpty
                         ? NetworkImage(user!.photoUrl!)
                         : null,

@@ -286,3 +286,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | AuthNotifier : réponse périmée et nouveau compte | VALIDÉ en tests synthétiques |
 | Suite Flutter | 66/66 VALIDÉS ; analyse 0 erreur/0 avertissement |
 | Firebase et téléphone réels, crash disque, profil concurrent | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot O : profil et progression
+| Contrôle | Statut |
+|---|---|
+| Réinitialisation XP lors d'une modification du profil | Reproduite puis corrigée |
+| Profil lié au compte, changement asynchrone et écran réel | VALIDÉ en tests synthétiques |
+| Miroir Firestore non confirmé, URL non HTTPS | VALIDÉ en tests synthétiques |
+| Suite Flutter | 73/73 VALIDÉS ; analyse sans erreur ni avertissement |
+| Recette Firebase réelle, appareil et multi-appareils | NON VÉRIFIÉ |
