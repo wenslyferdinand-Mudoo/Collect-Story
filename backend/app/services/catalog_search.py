@@ -5,7 +5,8 @@ from typing import Any, Optional
 from fastapi import HTTPException
 
 
-def _catalog_items(payload: Any, source: str, requested_type: Optional[str]) -> list[dict]:
+def catalog_items(payload: Any, source: str, requested_type: Optional[str]) -> tuple[list[dict], bool]:
+    """Validate identity and type; distinguish intentional exclusion from damage."""
     if source == "tmdb":
         items = payload.get("results") if isinstance(payload, dict) else None
     else:
@@ -13,23 +14,30 @@ def _catalog_items(payload: Any, source: str, requested_type: Optional[str]) -> 
     if not isinstance(items, list):
         raise ValueError("Invalid provider result")
     valid = []
+    malformed = False
     for item in items:
         if not isinstance(item, dict):
+            malformed = True
             continue
         kind = item.get("media_type") or item.get("type") or requested_type
         if kind == "series":
             kind = "tv"
+        # Explicitly excluded records are legitimate provider successes.
+        if (source == "tmdb" and kind == "person") or item.get("adult") is True:
+            continue
         allowed = {"movie", "tv"} if source == "tmdb" else {"anime", "manga"}
         title = item.get("title") or item.get("name")
         identity = item.get("id")
-        if (not isinstance(kind, str) or kind not in allowed or (requested_type is not None and kind != requested_type)
+        if (not isinstance(kind, str) or kind not in allowed
+                or (requested_type is not None and kind != requested_type)
                 or type(identity) is not int or identity <= 0
-                or not isinstance(title, str) or not title.strip()
-                or item.get("adult") is True):
+                or not isinstance(title, str) or not title.strip()):
+            malformed = True
             continue
         valid.append({**item, "title": title, "media_type": kind, "source": source})
-    # People are legitimate TMDb multi-search results but not catalogue items.
-    return valid
+    if malformed and not valid:
+        raise ValueError("No verified catalogue records in malformed response")
+    return valid, malformed
 
 
 async def collect_search(tmdb, anilist, query: str, media_type: Optional[str], page: int) -> dict:
@@ -50,13 +58,14 @@ async def collect_search(tmdb, anilist, query: str, media_type: Optional[str], p
 
     async def fetch(source, kind, service):
         response = await service.search(query, kind, page)
-        return _catalog_items(response, source, kind)
+        return catalog_items(response, source, kind)
 
     responses = await asyncio.gather(
         *(fetch(source, kind, service) for source, kind, service in plans),
         return_exceptions=True,
     )
     failures = []
+    incomplete = []
     results = {}
     for (source, kind, _), result in zip(plans, responses):
         if isinstance(result, BaseException):
@@ -64,7 +73,10 @@ async def collect_search(tmdb, anilist, query: str, media_type: Optional[str], p
                 raise result
             failures.append(f"{source}:{kind}" if kind else source)
             continue
-        for item in result:
+        rows, malformed = result
+        if malformed:
+            incomplete.append(f"{source}:{kind}" if kind else source)
+        for item in rows:
             results.setdefault((item["media_type"], item["id"]), item)
     if len(failures) == len(plans):
         raise HTTPException(status_code=503, detail="Catalogue search unavailable")
@@ -72,8 +84,9 @@ async def collect_search(tmdb, anilist, query: str, media_type: Optional[str], p
         "query": query,
         "results": list(results.values()),
         "total": len(results),
-        "partial": bool(failures),
+        "partial": bool(failures or incomplete),
         "unavailable_sources": failures,
+        "incomplete_sources": incomplete,
     }
 
 

@@ -89,3 +89,41 @@ def test_malformed_provider_and_whitespace_query_do_not_fake_success(qa):
     assert http.get("/content/search", params={"query": "test", "media_type": "movie"}).status_code == 503
     assert http.get("/search/", params={"q": "  ", "type": "movie"}).status_code == 422
     assert http.get("/search/suggestions", params={"q": "t", "type": "movie"}).status_code == 503
+
+
+def test_nonempty_malformed_response_is_not_a_verified_empty_page(qa):
+    http, tmdb, ani = qa
+    tmdb.search.return_value = {"results": [None, {"id": "wrong", "title": "Malformed"}]}
+    response = http.get("/content/search", params={"query": "test", "media_type": "movie"})
+    assert response.status_code == 503
+    async def by_type(_query, kind, _page):
+        return [{"id": 42, "title": "Valid", "type": "anime"}] if kind == "anime" else []
+    ani.search.side_effect = by_type
+    response = http.get("/content/search", params={"query": "test"})
+    assert response.status_code == 200
+    assert response.json()["partial"] is True
+    assert response.json()["unavailable_sources"] == ["tmdb"]
+
+
+def test_mixed_malformed_rows_are_explicitly_partial(qa):
+    http, tmdb, _ = qa
+    tmdb.search.return_value = {"results": [
+        {"id": 5, "title": "Valid"}, {"id": 6, "title": None}, None,
+    ]}
+    response = http.get("/content/search", params={"query": "test", "media_type": "movie"})
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["results"]] == [5]
+    assert response.json()["partial"] is True
+    assert response.json()["incomplete_sources"] == ["tmdb:movie"]
+
+
+def test_legitimate_people_and_explicitly_excluded_adult_results_are_not_outages(qa):
+    http, tmdb, _ = qa
+    tmdb.search.return_value = {"results": [
+        {"id": 4, "name": "Synthetic person", "media_type": "person"},
+        {"id": 5, "title": "Excluded", "media_type": "movie", "adult": True},
+    ]}
+    response = http.get("/content/search", params={"query": "test"})
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+    assert response.json()["partial"] is False

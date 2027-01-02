@@ -101,3 +101,48 @@ def test_anilist_partial_date_never_fabricates_january_first():
     })
     assert item["release_date"] is None
     assert item["start_date"]["year"] == 2027
+
+
+def test_trending_does_not_publish_people_or_relabel_wrong_type(qa, monkeypatch):
+    http, _ = qa
+    tmdb = AsyncMock()
+    tmdb.get_trending.return_value = {"results": [
+        {"id": 1, "title": "Film", "media_type": "movie"},
+        {"id": 2, "name": "Person", "media_type": "person"},
+        {"id": 3, "name": "Series", "media_type": "tv"},
+    ]}
+    monkeypatch.setattr(content, "tmdb_service", tmdb)
+    response = http.get("/trending")
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["results"]] == [1, 3]
+    assert response.json().get("partial", False) is False
+    response = http.get("/trending", params={"media_type": "movie"})
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["results"]] == [1]
+    assert response.json()["partial"] is True
+
+
+def test_invalid_nonempty_page_uses_explicit_fallback_or_503(qa, monkeypatch):
+    http, cache = qa
+    tmdb = AsyncMock()
+    tmdb.get_popular.return_value = {"results": [{"id": 9, "title": None}, None]}
+    monkeypatch.setattr(content, "tmdb_service", tmdb)
+    response = http.get("/popular")
+    assert response.status_code == 200
+    assert response.json()["fallback"] is True
+    assert [row["id"] for row in response.json()["results"]] == [1]
+    cache.docs = []
+    assert http.get("/popular").status_code == 503
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["get_trending_anime", "get_popular_anime"])
+async def test_anilist_browse_distinguishes_malformed_page_from_legitimate_empty(monkeypatch, method):
+    from app.services.anilist_service import AniListService
+    service = AniListService()
+    fake = AsyncMock(return_value={"data": {"Page": {}}})
+    monkeypatch.setattr(service, "_make_request", fake)
+    with pytest.raises(RuntimeError):
+        await getattr(service, method)()
+    fake.return_value = {"data": {"Page": {"media": []}}}
+    assert await getattr(service, method)() == []

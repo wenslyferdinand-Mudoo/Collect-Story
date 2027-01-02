@@ -96,10 +96,7 @@ class AniListService:
         }
 
         result = await self._make_request(graphql_query, variables)
-        media_list = (result.get("data") or {}).get("Page") or {}
-        media_list = media_list.get("media")
-        if not isinstance(media_list, list):
-            raise RuntimeError("AniList search response unavailable")
+        media_list = self._page_media(result)
 
         # Transform to standard format
         return [self._transform_media(m) for m in media_list]
@@ -240,6 +237,15 @@ class AniListService:
 
         return self._transform_media(media)
 
+    @staticmethod
+    def _page_media(result: dict) -> list:
+        data = result.get("data") if isinstance(result, dict) else None
+        page = data.get("Page") if isinstance(data, dict) else None
+        media = page.get("media") if isinstance(page, dict) else None
+        if not isinstance(media, list):
+            raise RuntimeError("AniList catalogue page unavailable")
+        return media
+
     async def get_trending_anime(self, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
         """Get trending anime"""
         query = """
@@ -247,6 +253,7 @@ class AniListService:
             Page(page: $page, perPage: $perPage) {
                 media(type: ANIME, sort: TRENDING_DESC) {
                     id
+                    type
                     title {
                         romaji
                         english
@@ -262,7 +269,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"page": page, "perPage": per_page})
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = self._page_media(result)
         return [self._transform_media(m) for m in media_list]
 
     async def get_popular_anime(self, page: int = 1, per_page: int = 20) -> List[Dict[str, Any]]:
@@ -272,6 +279,7 @@ class AniListService:
             Page(page: $page, perPage: $perPage) {
                 media(type: ANIME, sort: POPULARITY_DESC) {
                     id
+                    type
                     title {
                         romaji
                         english
@@ -287,7 +295,7 @@ class AniListService:
         """
 
         result = await self._make_request(query, {"page": page, "perPage": per_page})
-        media_list = result.get("data", {}).get("Page", {}).get("media", [])
+        media_list = self._page_media(result)
         return [self._transform_media(m) for m in media_list]
 
     async def get_recommendations(self, media_id: int, media_type: str = "anime") -> List[Dict[str, Any]]:

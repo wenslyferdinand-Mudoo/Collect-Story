@@ -60,4 +60,5 @@ async def get_search_suggestions(
         "suggestions": suggestions,
         "partial": payload["partial"],
         "unavailable_sources": payload["unavailable_sources"],
+        "incomplete_sources": payload["incomplete_sources"],
     }

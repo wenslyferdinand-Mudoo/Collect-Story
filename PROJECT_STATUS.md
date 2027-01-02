@@ -721,3 +721,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 228/228 ; analyse zéro erreur/avertissement |
 | Backend/règles | 218/218 et 25/25 précédents, code inchangé |
 | Livraison push, appareil, APK, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BJ : catalogue fiable
+| Contrôle | Statut |
+|---|---|
+| Page corrompue 200 vide, contenu mal classé et fallback non signalé | Défauts reproduits/corrigés |
+| Exclusions légitimes, pages mixtes et identité | VALIDÉ tests synthétiques |
+| Backend | 225/225 ; CLI0 et lint fatal0 |
+| Flutter/règles | 228/228 et 25/25 précédents, code inchangé |
+| Affichage client de la nouvelle information partial | EN COURS |
+| Fournisseurs réels, appareil, CI/production | NON VÉRIFIÉ |

@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.core.firebase import get_db_service
 from app.services.tmdb_service import TmdbService
 from app.services.anilist_service import AniListService, AniListContentNotFound
-from app.services.catalog_search import collect_search
+from app.services.catalog_search import catalog_items, collect_search
 
 router = APIRouter()
 
@@ -101,10 +101,21 @@ def _normalize_anilist_for_catalog(item: dict) -> dict:
     }
 
 
-def _catalog_rows(data) -> list:
-    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
-        raise ValueError("Invalid catalogue page")
-    return data["results"]
+def _catalog_page(data, requested_type: str, page: int) -> dict:
+    rows, malformed = catalog_items(
+        data, "tmdb", None if requested_type == "all" else requested_type,
+    )
+    # A stale or mismatched upstream page is not verified as the requested one.
+    if "page" in data and (type(data["page"]) is not int or data["page"] != page):
+        raise ValueError("Inconsistent catalogue page")
+    result = {
+        "results": rows,
+        "page": page,
+        "total_pages": data.get("total_pages", 1),
+    }
+    if malformed:
+        result["partial"] = True
+    return result
 
 
 def _cache_fallback_rows(media_type: str) -> list:
@@ -180,9 +191,7 @@ async def get_trending(
     try:
         data = await tmdb_service.get_trending(media_type, time_window, page)
         return {
-            "results": _catalog_rows(data),
-            "page": data.get("page", 1),
-            "total_pages": data.get("total_pages", 1),
+            **_catalog_page(data, media_type, page),
             "total_results": data.get("total_results", 0),
         }
     except Exception:
@@ -490,11 +499,7 @@ async def get_popular_content(
     """Get popular movies or TV series from TMDb."""
     try:
         data = await tmdb_service.get_popular(media_type, page)
-        return {
-            "results": _catalog_rows(data),
-            "page": data.get("page", 1),
-            "total_pages": data.get("total_pages", 1),
-        }
+        return _catalog_page(data, media_type, page)
     except Exception:
         if page != 1:
             raise HTTPException(status_code=503, detail="Catalogue page unavailable") from None
@@ -516,11 +521,7 @@ async def get_top_rated_content(
     """Get top-rated movies or TV series from TMDb."""
     try:
         data = await tmdb_service.get_top_rated(media_type, page)
-        return {
-            "results": _catalog_rows(data),
-            "page": data.get("page", 1),
-            "total_pages": data.get("total_pages", 1),
-        }
+        return _catalog_page(data, media_type, page)
     except Exception:
         if page != 1:
             raise HTTPException(status_code=503, detail="Catalogue page unavailable") from None
@@ -560,11 +561,7 @@ async def discover_content(
             sort_by=sort_by,
             page=page
         )
-        return {
-            "results": _catalog_rows(data),
-            "page": data.get("page", 1),
-            "total_pages": data.get("total_pages", 1),
-        }
+        return _catalog_page(data, media_type, page)
     except Exception:
         if page != 1 or genre is not None or year is not None or sort_by != "popularity.desc":
             raise HTTPException(status_code=503, detail="Filtered catalogue unavailable") from None
