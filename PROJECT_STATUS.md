@@ -592,3 +592,11 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Réactivité synthétique et initialisation concurrente | VALIDÉ tests |
 | Suite backend | 194/194 Auth+Firestore démo |
 | Débit, latence et charge réelle | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot AU : Quiz compact
+| Contrôle | Statut |
+|---|---|
+| Débordements texte x2 et choix en attente | Défaut reproduit/corrigé |
+| Parcours quiz/résultat clair et sombre 320×640 dp | VALIDÉ widgets |
+| Flutter | 174/174 ; analyse zéro erreur/avertissement |
+| Appareil, APK et CI | NON VÉRIFIÉ |
