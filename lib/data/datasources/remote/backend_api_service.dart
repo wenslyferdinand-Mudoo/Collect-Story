@@ -102,8 +102,9 @@ class BackendApiService {
       '/api/v1/users/me',
       queryParameters: {
         if (displayName != null) 'display_name': displayName,
-        if (preferences != null) 'preferences': preferences,
       },
+      data: preferences,
+      options: _ownerOptions,
     );
   }
 

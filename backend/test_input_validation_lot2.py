@@ -210,3 +210,27 @@ def test_public_profile_route_is_private_until_server_opt_in_exists(monkeypatch)
             assert "email" not in own.json()
     asyncio.run(run())
     assert reads == ["alice"]
+
+
+def test_profile_patch_rejects_missing_or_misplaced_update_fields(monkeypatch):
+    app = FastAPI()
+    app.include_router(users.router, prefix="/users")
+    app.dependency_overrides[get_current_user] = lambda: {"id": "alice"}
+    writes = []
+    monkeypatch.setattr(users, "get_db_service", lambda: type("DB", (), {
+        "update_user_doc": lambda self, uid, data: writes.append(data)
+    })())
+
+    async def run():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for params in ({}, {"preferences[timezone]": "UTC"},
+                           {"display_name": "New Name", "preferences": "UTC"},
+                           [("display_name", "One"), ("display_name", "Two")]):
+                response = await client.patch("/users/me", params=params)
+                assert response.status_code == 422, response.text
+            valid = await client.patch("/users/me", params={"display_name": "New Name"},
+                                       json={"timezone": "America/Port-au-Prince"})
+            assert valid.status_code == 200
+    import asyncio
+    asyncio.run(run())
+    assert writes == [{"displayName": "New Name", "preferences": {"timezone": "America/Port-au-Prince"}}]

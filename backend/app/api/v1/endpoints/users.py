@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from starlette.concurrency import run_in_threadpool
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from firebase_admin import auth as firebase_auth
 
 from app.core.security import get_current_user, get_current_firebase_user
@@ -41,12 +41,18 @@ async def get_my_profile(current_user: dict = Depends(get_current_user)):
 
 @router.patch("/me")
 async def update_my_profile(
+    request: Request,
     display_name: Optional[str] = Query(default=None, min_length=1, max_length=256),
     preferences: Optional[dict] = None,
     current_user: dict = Depends(get_current_user)
 ):
     """Update only user-editable profile fields; authoritative state stays server-owned."""
     update_data: Dict[str, Any] = {}
+
+    # A misspelled/misplaced preference must not be silently reported as saved.
+    if (set(request.query_params) - {"display_name"}
+            or len(request.query_params.getlist("display_name")) > 1):
+        raise HTTPException(status_code=422, detail="Only display_name may be sent as a query parameter")
 
     if display_name is not None:
         normalized_name = " ".join(display_name.split())
@@ -64,7 +70,7 @@ async def update_my_profile(
         if unknown_keys:
             raise HTTPException(
                 status_code=422,
-                detail=f"Unsupported profile preference(s): {', '.join(sorted(unknown_keys))}",
+                detail="Unsupported profile preference(s)",
             )
         timezone_name = preferences.get("timezone")
         if not isinstance(timezone_name, str) or not 1 <= len(timezone_name) <= 64:
@@ -77,9 +83,10 @@ async def update_my_profile(
             raise HTTPException(status_code=422, detail="preferences exceeds the 4096-byte limit")
         update_data["preferences"] = preferences
 
-    if update_data:
-        db = await run_in_threadpool(get_db_service)
-        await run_in_threadpool(db.update_user_doc, current_user["id"], update_data)
+    if not update_data:
+        raise HTTPException(status_code=422, detail="No editable profile fields supplied")
+    db = await run_in_threadpool(get_db_service)
+    await run_in_threadpool(db.update_user_doc, current_user["id"], update_data)
 
     return {"message": "Profile updated successfully"}
 

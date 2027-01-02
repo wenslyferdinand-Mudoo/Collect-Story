@@ -794,3 +794,13 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Flutter | 243/243 ; analyse zéro erreur/avertissement |
 | Backend/règles | 232/232 et 25/25 précédents, inchangés |
 | Appareil, réseau image réel, APK, CI/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot BQ : préférences de profil
+| Contrôle | Statut |
+|---|---|
+| PATCH mal encodé ou vide, perte de préférences anciennes | Défauts reproduits/corrigés |
+| Fusion transactionnelle et profil legacy malformé | VALIDÉ Firestore démo |
+| Backend | 237/237, CLI0 ; lint0 |
+| Flutter | 244/244, analyse zéro erreur/avertissement |
+| Règles | 25/25 précédentes, inchangées |
+| Appareil, application native, CI/production | NON VÉRIFIÉ |

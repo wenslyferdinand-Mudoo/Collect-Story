@@ -207,9 +207,21 @@ class FirestoreService:
         @firestore.transactional
         def apply(transaction):
             require_account_writable(self.db, transaction, user_id)
-            if not doc_ref.get(transaction=transaction).exists:
+            snapshot = doc_ref.get(transaction=transaction)
+            if not snapshot.exists:
                 raise HTTPException(status_code=404, detail="Account not found")
-            transaction.update(doc_ref, payload)
+            updates = {**payload}
+            if "preferences" in updates:
+                existing = (snapshot.to_dict() or {}).get("preferences")
+                incoming = updates["preferences"]
+                if not isinstance(incoming, dict):
+                    raise HTTPException(status_code=422, detail="Invalid profile preferences")
+                if existing is not None and not isinstance(existing, dict):
+                    raise HTTPException(status_code=409, detail="Legacy profile preferences require review")
+                # Transactional merge of just the requested preferences. An
+                # older profile may contain unknown keys that must survive.
+                updates["preferences"] = {**(existing or {}), **incoming}
+            transaction.update(doc_ref, updates)
 
         run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}

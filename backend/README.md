@@ -122,6 +122,16 @@ openssl rand -hex 32
 
 Collection traversal uses ascending Firestore document ID, so it includes legacy items without an `addedAt` date. Clients should finish the traversal before replacing a confirmed snapshot and sort by date locally if desired. Continue while `has_more` is true, passing the returned document ID; the anchor can be deleted without making its position invalid. Separate pages do not imply a transactional snapshot across concurrent changes. An ownership inconsistency returns HTTP 409 without the conflicting content; preserve the last confirmed snapshot and reconcile the data separately. No default identity is fabricated for missing owner fields, and no record is rewritten by a read.
 
+### Owner profile
+- `GET /api/v1/users/me`: current owner's profile.
+- `PATCH /api/v1/users/me?display_name=...`: optional account display name;
+  a timezone preference uses JSON body `{"timezone":"America/Port-au-Prince"}`,
+  not a query parameter. Empty, ambiguous or misplaced fields are rejected.
+  The transaction merges a valid preference map rather than replacing legacy
+  keys; malformed legacy data returns 409 without any partial write.
+- `DELETE /api/v1/users/me`: recent Firebase ID token required; never exercise
+  this endpoint on real user data during QA.
+
 ### Gamification (Firebase ID token required)
 - `GET /api/v1/gamification/stats` - XP, level, progress
 - `GET /api/v1/gamification/streak` - Current streak
