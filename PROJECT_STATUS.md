@@ -904,3 +904,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Backend | 310/310 ; CLI0, lint0 |
 | Flutter/règles | 251/251 et 25/25 précédentes |
 | Concurrence bootstrap SDK Flutter, CI/APK/production | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot CB : bootstrap Flutter concurrent
+| Contrôle | Statut |
+|---|---|
+| Course backend/client et set merge profil | Défauts reproduits/corrigés |
+| Transaction SDK retry absent→existant, champs limités | VALIDÉ transport Pigeon simulé |
+| Flutter | 253/253, analyse CI0, 198 infos historiques |
+| Backend/règles | 310/310 et 25/25 précédents |
+| Appareil, concurrence réelle multi-clients, CI/production | NON VÉRIFIÉ |

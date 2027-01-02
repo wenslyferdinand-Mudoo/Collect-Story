@@ -56,7 +56,7 @@ void main() {
     final capture = _Capture();
     await Firebase.initializeApp();
     const channel =
-        'dev.flutter.pigeon.cloud_firestore_platform_interface.FirebaseFirestoreHostApi.documentReferenceSet';
+        'dev.flutter.pigeon.cloud_firestore_platform_interface.FirebaseFirestoreHostApi.documentReferenceUpdate';
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var writes = 0;
@@ -71,7 +71,7 @@ void main() {
     );
     await fs.updateUserDoc(
       'SYNTHETIC_PRIVATE_UID',
-      {'SYNTHETIC_PRIVATE_FIELD': 'synthetic'},
+      {'displayName': 'SYNTHETIC_PRIVATE_FIELD'},
     );
     expect(writes, 1);
     final logs = capture.lines.join(' ');
