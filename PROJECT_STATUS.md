@@ -3,18 +3,18 @@
 > Tableau de bord courant. Le registre historique détaillé est conservé dans [`docs/PROJECT_MEMORY.md`](https://github.com/wenslyferdinand-Mudoo/Collect-Story/blob/fix/audit-complet-20261211/docs/PROJECT_MEMORY.md) sur la branche de la PR #21. Ce fichier résume l'état vérifié à la date indiquée ci-dessous ; il ne remplace pas les preuves GitHub ni les validations techniques.
 
 - **Dépôt :** https://github.com/wenslyferdinand-Mudoo/Collect-Story
-- **Date de mise à jour :** 2026-12-12 09:34 UTC−05:00 (EST)
+- **Date de mise à jour :** 2027-01-02 14:40 UTC−05:00 (EST)
 - **Branche de référence :** `main`
-- **Commit de `main` observé :** `f796f74e3d87a605b76515ea78d1919e998a8b9f`
-- **État général :** EN COURS — PR #24 ouverte avec CI en échec ; priorité P0 #14 non validée opérationnellement.
+- **Commit de `main` observé :** `7394c85441907d437985e123f498a59ea994b169`
+- **État général :** CONSOLIDATION FUSIONNÉE — PR #34 (parité Kotlin, 237 commits) fusionnée dans `main` ; CI post-merge 10/10 verte. #32 et #24 marquées merged (contenus ancêtres de #34). Restent ouvertes : #29, #27, #19, #18 (drafts).
 
 ## 1. Synthèse exécutive
 
 | Sujet | Statut | État observé |
 |---|---|---|
 | Issue #14 — sécurité Firestore | EN COURS / NON VALIDÉ | Toujours ouverte. La validation opérationnelle, y compris la preuve des règles réellement déployées, n'est pas démontrée. |
-| PR #21 — registre mémoire | BLOQUÉE | Ouverte, non fusionnée ; GitHub indique `mergeable=false`. Le dernier run connu de cette PR (#74) est en échec. |
-| PR #24 — Lot C | EN COURS / BLOQUÉE PAR CI | Ouverte, non fusionnée, non draft ; 17 commits, 18 fichiers modifiés. Run #167 en échec sur le job Android. |
+| PR #21 — registre mémoire | FUSIONNÉE | Fusionnée le 2026-12-29 dans `main`. |
+| PR #24 — Lot C | FUSIONNÉE | Marquée merged le 2027-01-02 : son contenu était ancêtre de #34. |
 | Lot B / PR #23 | CONFIRMÉ | Fusion squashée dans `main` au commit `f796f74e...`; CI post-merge #158 réussie. |
 | Google Labs Jules | NON VÉRIFIÉ | Déclenchement de la tâche Jules non démontré. |
 | Lot D | NON AUTORISÉ | Ne pas commencer sans GO explicite. |
@@ -1032,3 +1032,14 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Plugin Gradle officiel 3.0.8, génération identité, uploads mapping/symboles désactivés | Correctif candidat, 2/2 tests statiques (1 rouge initial), lint ciblé OK |
 | Consentement et minification release | Inchangés |
 | Compilation Gradle et démarrage R8 du nouveau SHA | À VÉRIFIER sur CI ; aucune fusion avant réussite |
+
+### 2027-01-02 — Fusion #34 dans main et QA appareil post-merge
+| Contrôle | Statut |
+|---|---|
+| PR #34 (parité Kotlin, 237 commits) | FUSIONNÉE le 2027-01-02 17:41:55Z, merge `7394c85` |
+| PR #32 (hardening lots 1–4) et #24 (lot C) | Marquées merged à 17:41:57Z — contenus ancêtres de #34 |
+| CI post-merge `main` (`7394c85`) | 10/10 SUCCESS, dont smoke R8 API 29/34 → lot CO validé sur CI réelle |
+| PR ouvertes restantes | #29, #27 (docs drafts), #19, #18 (P0 drafts — clôture à décider) |
+| QA S9+ : APK debug `2e48578` installée + lancée | CONFIRMÉ — backend local pile modernisée, tous endpoints 200, navigation réelle (fiche film), Progression « Année 2027 », score 16/100 |
+| Disque hôte | C: plein pendant le build → caches Gradle régénérables nettoyés (8.11.1 + build-cache-1), 6,6 Go libérés |
+| APK signé réel, production Firebase, iOS | NON VÉRIFIÉ |
