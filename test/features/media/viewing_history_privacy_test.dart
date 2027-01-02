@@ -56,17 +56,22 @@ class _Api extends Fake implements BackendApiService {
   Map<String, dynamic> next = _entry('created');
   int writes = 0;
   Map<String, dynamic>? lastPatch;
+  final requestKeys = <Object?>[];
   Completer<Response<Map<String, dynamic>>>? pending;
   @override
   Future<Response<Map<String, dynamic>>> addViewingHistory(
-      Map<String, dynamic> body,) async {
+    Map<String, dynamic> body,
+  ) async {
     writes++;
+    requestKeys.add(body['clientRequestId']);
     return pending == null ? _mutation(next) : await pending!.future;
   }
 
   @override
   Future<Response<Map<String, dynamic>>> updateViewingHistory(
-      String id, Map<String, dynamic> body,) async {
+    String id,
+    Map<String, dynamic> body,
+  ) async {
     writes++;
     lastPatch = body;
     return _mutation(next);
@@ -175,7 +180,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         provider.overrideWith(
-            (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),),
+          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -197,7 +203,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         provider.overrideWith(
-            (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),),
+          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -231,7 +238,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         provider.overrideWith(
-            (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),),
+          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -243,7 +251,36 @@ void main() {
     await n.addEntry(ViewingHistoryEntryModel.fromJson(_entry('')));
     api.reads[1].complete(_page([_entry('old')]));
     await late;
-    expect(container.read(provider).entries.map((e) => e.id),
-        containsAll(['old', 'created']),);
+    expect(
+      container.read(provider).entries.map((e) => e.id),
+      containsAll(['old', 'created']),
+    );
+  });
+
+  test(
+      'uncertain creation reuses the same request key, confirmed new viewing uses a new key',
+      () async {
+    final api = _Api();
+    final provider = viewingHistoryProvider('42:movie');
+    final container = ProviderContainer(overrides: [
+      provider.overrideWith(
+          (ref) => ViewingHistoryNotifier(api, '42', 'movie', ownerId: 'a'),),
+    ],);
+    addTearDown(container.dispose);
+    final n = container.read(provider.notifier);
+    api.reads[0].complete(_page([]));
+    await Future<void>.delayed(Duration.zero);
+    final entry = ViewingHistoryEntryModel.fromJson(_entry(''));
+    api.next = {'message': 'unconfirmed'};
+    await expectLater(n.addEntry(entry), throwsStateError);
+    api.next = _entry('1');
+    await n.addEntry(entry);
+    api.next = _entry('2');
+    await n.addEntry(entry);
+    expect(api.requestKeys, hasLength(3));
+    expect(api.requestKeys.first, isA<String>());
+    expect(api.requestKeys[0], api.requestKeys[1]);
+    expect(api.requestKeys[1], isNot(api.requestKeys[2]));
+    expect(container.read(provider).entries, hasLength(2));
   });
 }

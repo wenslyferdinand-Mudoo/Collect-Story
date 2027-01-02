@@ -28,6 +28,7 @@ def _validate_emotional_reactions(value):
 
 
 class ViewingHistoryEntry(BaseModel):
+    clientRequestId: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     contentId: str = Field(min_length=1, max_length=128)
     contentType: str = Field(min_length=1, max_length=20)
     title: str = Field(min_length=1, max_length=200)
@@ -81,9 +82,9 @@ def add_viewing_history(
     current_user: dict = Depends(get_current_user),
 ):
     db = get_db_service()
-    data = entry.model_dump()
+    data = entry.model_dump(exclude={"clientRequestId"})
     data["createdAt"] = datetime.utcnow().isoformat()
-    result = db.create_viewing_history(current_user["id"], data)
+    result = db.create_viewing_history(current_user["id"], data, client_request_id=entry.clientRequestId)
     return result
 
 

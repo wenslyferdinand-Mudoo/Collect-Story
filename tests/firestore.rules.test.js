@@ -362,3 +362,21 @@ test('server session records cannot be read or mutated by any client', async () 
     await assertFails(deleteDoc(doc(db, path)));
   }
 });
+
+test('viewing history request markers are server-only, even after deletion', async () => {
+  const path = 'users/alice/viewingHistoryRequests/synthetic-request';
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), { entryId: 'opaque-synthetic' });
+  });
+  for (const db of [
+    env.authenticatedContext('alice', { email: 'alice@example.test' }).firestore(),
+    env.authenticatedContext('bob', { email: 'bob@example.test' }).firestore(),
+    env.unauthenticatedContext().firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(getDocs(collection(db, 'users/alice/viewingHistoryRequests')));
+    await assertFails(setDoc(doc(db, 'users/alice/viewingHistoryRequests/new'), { entryId: 'fake' }));
+    await assertFails(updateDoc(doc(db, path), { entryId: 'fake' }));
+    await assertFails(deleteDoc(doc(db, path)));
+  }
+});

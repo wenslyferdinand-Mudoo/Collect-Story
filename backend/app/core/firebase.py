@@ -4,6 +4,8 @@ Server-side Firebase operations with Admin SDK
 """
 
 import os
+import hashlib
+from uuid import UUID
 from typing import Optional, Dict, Any
 
 import firebase_admin
@@ -318,14 +320,60 @@ class FirestoreService:
         )
         return [{"id": doc.id, **doc.to_dict()} for doc in docs]
 
-    def create_viewing_history(self, user_id: str, data: Dict[str, Any]):
-        """Create a viewing history entry."""
-        data["userId"] = user_id
-        data["viewedAt"] = data.get("viewedAt") or firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection("viewingHistory").document()
-        doc_ref.set(data)
+    def create_viewing_history(
+        self, user_id: str, data: Dict[str, Any], client_request_id: Optional[str] = None,
+    ):
+        """Create an experience; keyed clients can safely retry an uncertain response."""
+        payload = {**data, "userId": user_id}
+        payload.pop("id", None)
+        payload["viewedAt"] = payload.get("viewedAt") or firestore.SERVER_TIMESTAMP
+        history = self.db.collection("viewingHistory")
+        if client_request_id is None:
+            # Backward compatibility for existing clients without a request key.
+            doc_ref = history.document()
+            doc_ref.set(payload)
+        else:
+            try:
+                parsed = UUID(client_request_id)
+                if parsed.version != 4 or str(parsed) != client_request_id:
+                    raise ValueError("not a canonical UUID v4")
+            except (ValueError, TypeError, AttributeError):
+                raise HTTPException(status_code=422, detail="Invalid request key") from None
+            owner_ref = self.db.collection("users").document(user_id)
+            request_ref = owner_ref.collection("viewingHistoryRequests").document(client_request_id)
+            identity = hashlib.sha256(f"{user_id}\0{client_request_id}".encode()).hexdigest()
+            doc_ref = history.document(f"vh_{identity}")
+
+            @firestore.transactional
+            def apply(transaction):
+                owner = owner_ref.get(transaction=transaction)
+                request = request_ref.get(transaction=transaction)
+                existing = doc_ref.get(transaction=transaction)
+                if not owner.exists:
+                    raise HTTPException(status_code=404, detail="Account not found")
+                if request.exists:
+                    marker = request.to_dict() or {}
+                    current = existing.to_dict() or {}
+                    # A deleted experience cannot be resurrected with its old key.
+                    if (marker.get("entryId") != doc_ref.id or not existing.exists
+                            or current.get("userId") != user_id
+                            or current.get("contentId") != payload.get("contentId")
+                            or current.get("contentType") != payload.get("contentType")):
+                        raise HTTPException(status_code=409, detail="Request key already used")
+                    return
+                if existing.exists:
+                    raise HTTPException(status_code=409, detail="Request key already used")
+                transaction.set(doc_ref, payload)
+                # Contains only the opaque ID, not title/notes/reactions. This
+                # private marker survives entry deletion to reject stale replays.
+                # Account cascade deletes the owner's entire subcollection.
+                transaction.set(request_ref, {"entryId": doc_ref.id})
+
+            run_transaction(self.db, apply)
         saved = doc_ref.get().to_dict() or {}
-        return {"id": doc_ref.id, **saved}
+        if saved.get("userId") != user_id:
+            raise HTTPException(status_code=409, detail="Experience no longer available")
+        return {**saved, "id": doc_ref.id}
 
     def update_viewing_history(self, user_id: str, entry_id: str, data: Dict[str, Any]):
         """Authorize and update the same document in one Firestore transaction."""

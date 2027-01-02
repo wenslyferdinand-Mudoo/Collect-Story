@@ -49,6 +49,7 @@ def _seed(client, uid):
     user.collection("collection").document("movie_1").set({"userId": uid})
     user.collection("xpHistory").document("event_1").set({"awardedXp": 10})
     user.collection("authSessions").document("synthetic-session").set({"revoked": False})
+    user.collection("viewingHistoryRequests").document("synthetic-request").set({"entryId": "opaque-synthetic"})
     user.collection("integrations").document("anilist").collection("tokens").document("primary").set({"token": "test"})
     client.collection("userStats").document(uid).set({"totalXp": 42})
     client.collection("streaks").document(uid).set({"currentStreak": 3})
@@ -102,6 +103,7 @@ def test_delete_account_emulator_cleans_all_data_and_retries_idempotently(monkey
         f"users/{uid}/collection/movie_1",
         f"users/{uid}/xpHistory/event_1",
         f"users/{uid}/authSessions/synthetic-session",
+        f"users/{uid}/viewingHistoryRequests/synthetic-request",
         f"users/{uid}/integrations/anilist/tokens/primary",
         f"userStats/{uid}",
         f"streaks/{uid}",

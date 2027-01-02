@@ -331,3 +331,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Auth/Firestore démo | 120/120 suite incluant nouveau test réel de concurrence ; 5/5 tests ciblés finaux |
 | Flutter DELETE identité exacte | 94/94 suite ; analyse 0 erreur/avertissement |
 | Idempotence création expérience, prod et Galaxy | NON VÉRIFIÉ |
+
+### 2027-01-02 — Lot Q3B : création idempotente des expériences
+| Contrôle | Statut |
+|---|---|
+| POST concurrent même clé, rejeu après suppression | Défauts reproduits puis corrigés sur Firestore démo |
+| UID individuel, conflit contenu, ancienne API | VALIDÉ en tests d'intégration |
+| Marqueur privé, cascade compte | VALIDÉ : 23/23 règles + tests Auth/Firestore démo |
+| Suite backend / Flutter | 124/124 backend + 3/3 ciblés finaux ; 95/95 Flutter, 0 erreur/avertissement analyse |
+| Rétention des marqueurs, reprise après redémarrage, Native et production | NON VÉRIFIÉ / décision propriétaire |

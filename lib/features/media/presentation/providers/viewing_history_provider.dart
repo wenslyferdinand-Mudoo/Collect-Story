@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../data/datasources/remote/backend_api_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -51,6 +55,9 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
   int _readEpoch = 0;
   bool _mutating = false;
   bool _hasCompleteRead = false;
+  // Scoped to this account/content instance. Keep a bounded in-memory key
+  // only for unconfirmed attempts; never put private viewing notes in storage.
+  final Map<String, String> _pendingCreates = {};
 
   bool get _active =>
       mounted &&
@@ -168,14 +175,35 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
 
   Future<void> addEntry(ViewingHistoryEntryModel entry) => _mutate(() async {
         _requireContent(entry);
-        final response = await _api.addViewingHistory(
-          entry.copyWith(contentType: _contentType).toJson(),
-        );
-        _requireActive();
-        if (response.statusCode != 200) {
-          throw StateError('Création non confirmée.');
+        final payload = entry.copyWith(contentType: _contentType).toJson();
+        final fingerprint = jsonEncode(payload);
+        if (!_pendingCreates.containsKey(fingerprint) &&
+            _pendingCreates.length >= 16) {
+          _pendingCreates.remove(_pendingCreates.keys.first);
         }
-        _upsert(_entry(response.data));
+        final requestId = _pendingCreates.putIfAbsent(
+          fingerprint,
+          () => const Uuid().v4(),
+        );
+        try {
+          final response = await _api.addViewingHistory({
+            ...payload,
+            'clientRequestId': requestId,
+          });
+          _requireActive();
+          if (response.statusCode != 200) {
+            throw StateError('Création non confirmée.');
+          }
+          _upsert(_entry(response.data));
+          _pendingCreates.remove(fingerprint);
+        } on DioException catch (e) {
+          // A confirmed conflict is not automatically replayed. Another
+          // explicit action may start a new experience; network errors retain the key.
+          if (e.response?.statusCode == 409) {
+            _pendingCreates.remove(fingerprint);
+          }
+          rethrow;
+        }
       });
 
   Future<void> updateEntry(ViewingHistoryEntryModel entry) => _mutate(() async {
@@ -211,6 +239,11 @@ class ViewingHistoryNotifier extends StateNotifier<ViewingHistoryState> {
           ),
         );
       });
+  @override
+  void dispose() {
+    _pendingCreates.clear();
+    super.dispose();
+  }
 }
 
 final viewingHistoryApiProvider = Provider.family<BackendApiService, String>(

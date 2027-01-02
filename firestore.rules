@@ -105,6 +105,11 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // Opaque request markers prevent replay of deleted viewing experiences.
+      match /viewingHistoryRequests/{requestId} {
+        allow read, write: if false;
+      }
+
       match /xpHistory/{eventId} {
         allow read: if isOwner(uid);
         allow write: if false;
