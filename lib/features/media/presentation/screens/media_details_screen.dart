@@ -411,18 +411,18 @@ class _PrimaryActions extends ConsumerWidget {
             _ActionChip(
               icon: Icons.check_circle,
               label: 'Déjà vu',
-              isActive: actions.isInCollection,
+              isActive: actions.isWatched,
               onTap: actions.isLoading ? null : () => _onWatched(context, ref),
             ),
             _ActionChip(
               icon: Icons.add,
               label: 'À regarder',
               isActive: actions.isWatchlist,
-              onTap: actions.isLoading
+              onTap: actions.isLoading || actions.isWatchlist
                   ? null
                   : () => _runAction(
                         context,
-                        () => notifier.toggleWatchlist(
+                        () => notifier.addToWatchlist(
                           title: media.title,
                           posterPath: media.posterPath,
                         ),
@@ -483,6 +483,7 @@ class _PrimaryActions extends ConsumerWidget {
   }
 
   Future<void> _onWatched(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(mediaActionsProvider(keyString).notifier);
     final entry = await showModalBottomSheet<ViewingHistoryEntryModel>(
       context: context,
       isScrollControlled: true,
@@ -494,11 +495,12 @@ class _PrimaryActions extends ConsumerWidget {
         posterPath: media.posterPath,
       ),
     );
-    if (entry == null) return;
+    if (entry == null || !context.mounted ||
+        !identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+      return;
+    }
     try {
-      await ref
-          .read(mediaActionsProvider(keyString).notifier)
-          .markAsWatched(entry);
+      await notifier.markAsWatched(entry);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -508,11 +510,14 @@ class _PrimaryActions extends ConsumerWidget {
           ),
         );
       }
-    } catch (e) {
-      if (context.mounted) {
+    } catch (_) {
+      if (context.mounted && identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+        final watched = ref.read(mediaActionsProvider(keyString)).isWatched;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erreur : $e'),
+            content: Text(watched
+                ? 'Titre regardé ; expérience non confirmée. Réessayez.'
+                : 'Modification non confirmée. Réessayez.'),
             backgroundColor: context.palette.error,
           ),
         );
@@ -525,15 +530,35 @@ class _PrimaryActions extends ConsumerWidget {
     WidgetRef ref,
     bool isInCollection,
   ) async {
+    final notifier = ref.read(mediaActionsProvider(keyString).notifier);
     if (isInCollection) {
-      await ref
-          .read(mediaActionsProvider(keyString).notifier)
-          .removeFromCollection();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Retirer de ma liste'),
+          content: Text('Retirer « ${media.title} » de votre collection ?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Annuler'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Retirer'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted ||
+          !identical(notifier, ref.read(mediaActionsProvider(keyString).notifier))) {
+        return;
+      }
+      await notifier.removeFromCollection();
     } else {
-      await ref.read(mediaActionsProvider(keyString).notifier).addToCollection(
-            title: media.title,
-            posterPath: media.posterPath,
-          );
+      await notifier.addToCollection(
+        title: media.title,
+        posterPath: media.posterPath,
+      );
     }
   }
 }

@@ -304,3 +304,12 @@ Les preuves de cette branche ne valent pas preuve de production. Code natif AI S
 | Préservation cache XP / quiz en lecture seule | VALIDÉ en tests |
 | Suite Flutter | 79/79 VALIDÉS ; 0 erreur/0 avertissement analyse |
 | UX historique/XP réel, multi-appareils et appareil | NON VÉRIFIÉ |
+
+### 2027-01-01 — Lot Q1 : actions média et récompenses
+| Contrôle | Statut |
+|---|---|
+| Favori / Ma liste sans visionnage | Défauts reproduits puis corrigés ; 0 XP conditionnel au backend existant |
+| À regarder idempotent, Déjà vu explicite, date et UID | VALIDÉ en tests synthétiques |
+| Échec collection, historique partiel, reprise sans répétition du changement de statut | VALIDÉ en tests |
+| Suite Flutter | 87/87 VALIDÉS ; analyse 0 erreur / 0 avertissement (217 infos) |
+| Sécurité API historique et déduplication, recette physique | NON VÉRIFIÉ, lot Q2 |

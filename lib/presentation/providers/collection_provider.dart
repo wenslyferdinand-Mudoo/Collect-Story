@@ -437,6 +437,13 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
       _updateConfirmed(id, (item) => {'isFavorite': !item.isFavorite});
   Future<void> toggleWatchlist(String id) =>
       _updateConfirmed(id, (item) => {'watchlist': !item.watchlist});
+  Future<void> markForLater(String id) =>
+      _updateConfirmed(id, (item) => {'watchlist': true});
+  Future<void> markWatched(String id, DateTime watchedAt) =>
+      _updateConfirmed(id, (item) => {
+            'watchlist': false,
+            'watchedDate': watchedAt.toIso8601String(),
+          });
   Future<void> logRewatch(String id) => _updateConfirmed(id, (item) {
         if (item.watchlist) {
           throw StateError('Le titre doit déjà avoir été regardé.');
